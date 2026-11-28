@@ -13,6 +13,7 @@ import { ProjectsService } from '../projects/projects.service';
 import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
+import { validateProfile } from '../customers/profile-required';
 
 // Decided 2026-10-06: the Engine now owns the whole onboarding form, not
 // just the data store behind it - WP no longer sends this email or hosts
@@ -139,6 +140,8 @@ export class OnboardingService {
     const customer = await this.findByToken(token);
     if (dto.profile) {
       const incoming = normalizeProfile(dto.profile);
+      const problems = validateProfile(incoming, true);
+      if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = { ...(customer.profile ?? {}), ...incoming };
       const brandName = incoming['brand_name'];
       if (typeof brandName === 'string' && brandName.trim()) {
@@ -153,6 +156,9 @@ export class OnboardingService {
       customer.notificationEmail = dto.notificationEmail.trim() || null;
     }
     if (dto.complete) {
+      // The whole Company Profile must meet the mandatory fields before it can be marked complete.
+      const problems = validateProfile(customer.profile ?? {}, false);
+      if (problems.length) throw new BadRequestException(`Profile incomplete - ${problems.join('; ')}.`);
       customer.onboardingCompletedAt = new Date();
       if (customer.status === CustomerStatus.ONBOARDING) {
         customer.status = CustomerStatus.ACTIVE;

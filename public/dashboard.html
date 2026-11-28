@@ -148,7 +148,7 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261028b"></script>
+<script src="profile-fields.js?v=20261128a"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -2284,7 +2284,7 @@
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
     var h = '<section class="card"><h2><span class="layer-tag">Layer 2 · Day 2</span>' + escapeHtml(LAYER_TITLES[2]) + '</h2>' +
-      '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own. No field is mandatory — use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved.</p>';
+      '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own. Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved.</p>';
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt
         ? '<span class="badge ok">Submitted</span> ' + escapeHtml(fmtDate(cust.onboardingCompletedAt))
@@ -2305,12 +2305,8 @@
         var isLong = LONGTEXT_PROFILE_FIELDS.indexOf(key) !== -1;
         var value = isArray ? (Array.isArray(raw) ? raw.join('\n') : (raw || '')) : (raw || '');
         h += '<label class="profile-field' + (isArray || isLong ? ' wide' : '') + '"><span>' + escapeHtml(label) +
-          (isArray ? ' <small>(one per line)</small>' : '') + '</span>';
-        if (isArray || isLong) {
-          h += '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '">' + escapeHtml(value) + '</textarea>';
-        } else {
-          h += '<input data-key="' + key + '" value="' + escapeHtml(value) + '" />';
-        }
+          (isArray && key !== 'ownership' ? ' <small>(one per line)</small>' : '') + ProfileFields.reqMark(key) + '</span>';
+        h += ProfileFields.controlHtml(key, value, isArray, isLong);
         h += '</label>';
       });
       h += '</div><div class="group-save-row"><button type="button" class="primary group-save-btn" data-group-index="' + gi + '">Save this section</button>' +
@@ -2364,6 +2360,12 @@
     var msg = document.getElementById('profileSaveMsg_' + groupIndex);
     var btn = groupEl.querySelector('.group-save-btn');
     var cid = state.cid;
+    // Mandatory fields (Openink Business Profile sheet): the WHOLE form must pass before any section saves.
+    var formEl = document.getElementById('profileForm');
+    var problems = ProfileFields.validate(ProfileFields.collectAll(formEl));
+    ProfileFields.highlight(formEl, problems);
+    if (problems.length) { msg.textContent = ProfileFields.summary(problems); msg.style.color = 'var(--fail)'; return; }
+    msg.style.color = '';
     var profile = {};
     Array.prototype.forEach.call(groupEl.querySelectorAll('[data-key]'), function(el){
       var key = el.getAttribute('data-key');

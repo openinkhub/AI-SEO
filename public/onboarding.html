@@ -58,7 +58,7 @@
   <div class="card" id="root"><p class="center-state">Loading…</p></div>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261028b"></script>
+<script src="profile-fields.js?v=20261128a"></script>
 <script>
 (function(){
   var token = new URLSearchParams(window.location.search).get('token');
@@ -157,12 +157,8 @@
         var isLong = ProfileFields.LONGTEXT_PROFILE_FIELDS.indexOf(key) !== -1;
         var value = isArray ? (Array.isArray(raw) ? raw.join('\n') : (raw || '')) : (raw || '');
         html += '<label class="profile-field' + (isArray || isLong ? ' wide' : '') + '"><span>' +
-          escapeHtml(label) + (isArray ? ' <small>(one per line)</small>' : '') + '</span>';
-        if (isArray || isLong) {
-          html += '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '">' + escapeHtml(value) + '</textarea>';
-        } else {
-          html += '<input data-key="' + key + '" value="' + escapeHtml(value) + '" />';
-        }
+          escapeHtml(label) + (isArray && key !== 'ownership' ? ' <small>(one per line)</small>' : '') + ProfileFields.reqMark(key) + '</span>';
+        html += ProfileFields.controlHtml(key, value, isArray, isLong);
         html += '</label>';
       });
       html += '</div><div class="group-save-row"><button type="button" class="secondary group-save-btn" data-group-index="' + gi + '">Save to Proceed further</button>' +
@@ -220,7 +216,7 @@
   var billingCtx = null;
 
   // Billing details save like the other sections: one small request,
-  // nothing mandatory, filled values are format-checked first.
+  // filled values are format-checked first (billing is not part of the mandatory Company Profile).
   function saveBilling() {
     var btn = document.getElementById('billSaveBtn');
     var msg = document.getElementById('billMsg');
@@ -278,6 +274,11 @@
     var groupEl = document.querySelector('#onbForm .profile-group[data-group-index="' + groupIndex + '"]');
     var msg = document.getElementById('saveMsg_' + groupIndex);
     var btn = groupEl.querySelector('.group-save-btn');
+    // Mandatory fields (Openink Business Profile sheet): the WHOLE form must pass before any section saves.
+    var formEl = document.getElementById('onbForm');
+    var problems = ProfileFields.validate(ProfileFields.collectAll(formEl));
+    ProfileFields.highlight(formEl, problems);
+    if (problems.length) { msg.textContent = ProfileFields.summary(problems); msg.className = 'msg err'; return; }
     var profile = {};
     Array.prototype.forEach.call(groupEl.querySelectorAll('[data-key]'), function(el){
       var key = el.getAttribute('data-key');
@@ -323,6 +324,10 @@
   function submitComplete() {
     var btn = document.getElementById('finalSubmitBtn');
     var msg = document.getElementById('finalSubmitMsg');
+    var formEl = document.getElementById('onbForm');
+    var problems = ProfileFields.validate(ProfileFields.collectAll(formEl));
+    ProfileFields.highlight(formEl, problems);
+    if (problems.length) { msg.textContent = ProfileFields.summary(problems); msg.className = 'msg err'; return; }
     btn.disabled = true;
     msg.textContent = 'Submitting…';
     msg.className = 'msg';

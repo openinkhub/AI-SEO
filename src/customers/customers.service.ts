@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer } from './customer.entity';
@@ -6,6 +6,7 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { ProjectsService } from '../projects/projects.service';
 import { normalizeProfile } from './profile-normalize';
+import { validateProfile } from './profile-required';
 
 @Injectable()
 export class CustomersService {
@@ -80,9 +81,13 @@ export class CustomersService {
       customer.actDate = m ? `${m[1]} ${m[2] ?? '00:00'}:${m[3] ?? '00'}` : null;
     }
     if (profile) {
+      const incoming = normalizeProfile(profile);
+      // Mandatory Company Profile fields can be edited but never blanked or saved in a wrong format.
+      const problems = validateProfile(incoming, true);
+      if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = {
         ...(customer.profile ?? {}),
-        ...normalizeProfile(profile),
+        ...incoming,
       };
     }
     const saved = await this.repo.save(customer);

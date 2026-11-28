@@ -20,9 +20,9 @@ var ProfileFields = (function () {
     'secondary_business_categories', 'areas_served', 'brand_usps',
     'target_customer_segments', 'secondary_websites', 'seed_keywords',
     'locations', 'products_services', 'services_offered', 'competitors',
-    'branches', 'group_companies', 'nameservers'
+    'branches', 'group_companies', 'nameservers', 'ownership'
   ];
-  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement'];
+  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about'];
   var PROFILE_FIELD_GROUPS = [
     { title: 'Business Identity', fields: [
       ['brand_name', 'Brand Name'], ['legal_name', 'Legal Registered Name'],
@@ -32,15 +32,20 @@ var ProfileFields = (function () {
       ['secondary_business_categories', 'Secondary Business Categories (up to 5)'],
       ['business_model', 'Business Model'], ['service_area', 'Service Area'],
       ['areas_served', 'Areas Served (cities/states/regions)'], ['tagline', 'Tagline'],
-      ['product_short_description', 'Product Short Description (max 160 chars)'],
+      ['product_short_description', 'Product Short Description (max 300 chars)'],
       ['brand_usps', 'Brand USP (max 3)'],
       ['mission_statement', 'Mission Statement'], ['brand_slogan', 'Brand Slogan'],
-      ['company_profile', 'Company Profile (max 500 words)'] ] },
+      ['company_profile', 'Company Profile (max 3,000 characters)'],
+      ['business_about', 'About the Business (50-1,500 characters)'],
+      ['logo_url', 'Business Logo URL (https link, PNG/JPG/WebP)'],
+      ['ownership', 'Owners / Founders (one per line: Name - Designation)'],
+      ['team_size', 'Team Size (e.g. 11-50 or 200+)'],
+      ['content_responsibility', 'Accuracy of Business Information'] ] },
     { title: 'NAP & Primary Contact', fields: [
       ['phone', 'Public Phone Number'], ['whatsapp', 'WhatsApp Number'],
       ['public_email', 'Public Email'],
       ['address_line_1', 'Address Line 1'], ['address_line_2', 'Address Line 2'],
-      ['town', 'Town / City'], ['state', 'State'], ['pincode', 'PIN Code'],
+      ['town', 'Town / City'], ['state', 'State'], ['country', 'Country'], ['pincode', 'PIN Code'],
       ['contact_person', 'Contact Person Name'], ['contact_designation', 'Designation'],
       ['contact_whatsapp', 'Contact Person WhatsApp Number'] ] },
     { title: 'Web & Keywords', fields: [
@@ -53,7 +58,7 @@ var ProfileFields = (function () {
       ['competitors', 'Competitor Domains (5)'],
       ['branches', 'Branches (one summary per line)'],
       ['group_companies', 'Group Companies'] ] },
-    { title: 'Social Profiles', fields: [
+    { title: 'Social Profiles (at least 1 required)', fields: [
       ['linkedin', 'LinkedIn URL'], ['facebook', 'Facebook URL'],
       ['instagram', 'Instagram URL'], ['twitter', 'X / Twitter URL'],
       ['threads', 'Threads URL'], ['pinterest', 'Pinterest URL'],
@@ -74,7 +79,7 @@ var ProfileFields = (function () {
       ['dns_url', 'Domain / DNS Management URL'], ['dns_account', 'DNS Account / Customer ID'],
       ['dns_owner_email', 'DNS Account Owner Email'], ['nameservers', 'Nameservers'],
       ['dns_access_type', 'DNS Access Type / Details'] ] },
-    { title: 'Legal & Certifications', fields: [
+    { title: 'Legal & Certifications (GST / CIN / Udyam required for a registered business)', fields: [
       ['trademark', 'Trademark'], ['patent', 'Patent'], ['copyright', 'Copyright'],
       ['design_patent', 'Design Patent'], ['certifications', 'Certifications'],
       ['licenses', 'Licenses'], ['gst', 'GST'], ['cin', 'CIN'], ['udyam', 'Udyam'],
@@ -101,6 +106,107 @@ var ProfileFields = (function () {
     if (count > 0) chunks.push(cur);
     return chunks;
   }
+
+  // ---- Mandatory fields (decided 2026-11-28, from "Openink Author and Business Profile API Fields v3", sheet 3 Business Profile) ----
+  // Every field the sheet marks Required is mandatory here; a Save is blocked until the whole Company Profile passes validate().
+  // Mirrored on the server in src/customers/profile-required.ts - change both together.
+  var MANDATORY_KEYS = [
+    'legal_name', 'brand_name', 'entity_type', 'industry', 'business_domain', 'sector', 'primary_business_category',
+    'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town',
+    'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
+    'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
+    'address_line_1', 'ownership', 'founded_year', 'team_size'
+  ];
+  var SOCIAL_KEYS = ['linkedin', 'facebook', 'instagram', 'twitter', 'threads', 'pinterest', 'tumblr', 'youtube'];
+  var UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
+  // key -> short label
+  var LABELS = {};
+  PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { LABELS[f[0]] = f[1].replace(/\s*\(.*?\)\s*/g, ' ').trim(); }); });
+  var FLAG_FIELDS = { content_responsibility: [['', '— select —'], ['yes', 'Yes - I confirm the business information is accurate']] };
+  var MAXLEN = { legal_name: 200, brand_name: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
+  function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
+  function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
+  function val(p, k) {
+    var v = p[k];
+    if (Array.isArray(v)) return v.map(function (x) { return String(x).trim(); }).filter(Boolean);
+    return v == null ? '' : String(v).trim();
+  }
+  function empty(v) { return Array.isArray(v) ? v.length === 0 : v === ''; }
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).
+  function validate(profile, partial) {
+    profile = profile || {};
+    var out = [];
+    function bad(key, msg) { out.push({ key: key, label: LABELS[key] || key, msg: msg }); }
+    MANDATORY_KEYS.forEach(function (k) {
+      if (partial && !(k in profile)) return;
+      var v = val(profile, k);
+      if (empty(v)) { bad(k, 'is required'); return; }
+      if (MAXLEN[k] && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
+      else if (k === 'business_about' && (v.length < 50 || v.length > 1500)) bad(k, 'must be 50-1,500 characters');
+      else if (k === 'founded_year' && !(/^\d{4}$/.test(v) && +v >= 1800 && +v <= new Date().getFullYear())) bad(k, 'must be a 4-digit year, not in the future');
+      else if (k === 'public_email' && !EMAIL_RE.test(v)) bad(k, 'must be a valid email');
+      else if (k === 'phone' && !/^\+[0-9][0-9\s\-()]{6,18}$/.test(v)) bad(k, 'must include the country code, e.g. +91 98765 43210');
+      else if (k === 'domain' && !/^(https?:\/\/)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i.test(v)) bad(k, 'must be a website address');
+      else if (k === 'logo_url' && !/^https:\/\/\S+$/i.test(v)) bad(k, 'must be an https link');
+      else if (k === 'content_responsibility' && v !== 'yes') bad(k, 'must be confirmed');
+      else if (k === 'seed_keywords' && v.length > 10) bad(k, 'allows 1-10 keywords');
+    });
+    function filled(k) { return !empty(val(profile, k)); }
+    if (!partial) {
+      if (!SOCIAL_KEYS.some(filled)) bad('linkedin', 'needs at least one social profile link');
+      var et = val(profile, 'entity_type');
+      if (et && UNREGISTERED_TYPES.indexOf(et) === -1 && !['gst', 'cin', 'udyam'].some(filled)) bad('gst', 'needs a GST, CIN or Udyam number for a registered business');
+    }
+    ['gst', 'cin', 'udyam'].forEach(function (k) {
+      if (partial && !(k in profile)) return;
+      var v = String(val(profile, k)).toUpperCase();
+      if (!v) return;
+      if (k === 'gst' && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(v)) bad(k, 'must be a valid 15-character GSTIN');
+      if (k === 'cin' && !/^[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(v)) bad(k, 'must be a valid 21-character CIN');
+      if (k === 'udyam' && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(v)) bad(k, 'must look like UDYAM-XX-00-0000000');
+    });
+    return out;
+  }
+  // All profile inputs under rootEl as { key: value | [lines] }.
+  function collectAll(rootEl) {
+    var o = {};
+    Array.prototype.forEach.call(rootEl.querySelectorAll('[data-key]'), function (el) {
+      var k = el.getAttribute('data-key');
+      o[k] = ARRAY_PROFILE_FIELDS.indexOf(k) !== -1 ? el.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) : el.value;
+    });
+    return o;
+  }
+  function highlight(rootEl, problems) {
+    Array.prototype.forEach.call(rootEl.querySelectorAll('.profile-field.missing'), function (l) { l.classList.remove('missing'); });
+    var first = null;
+    problems.forEach(function (p) {
+      var el = rootEl.querySelector('[data-key="' + p.key + '"]');
+      var lab = el && el.closest('.profile-field');
+      if (lab) { lab.classList.add('missing'); if (!first) first = lab; }
+    });
+    if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function summary(problems) {
+    var shown = problems.slice(0, 6).map(function (p) { return p.label + ' ' + p.msg; }).join('; ');
+    return 'Not saved - ' + problems.length + ' mandatory item' + (problems.length === 1 ? '' : 's') + ' to fix: ' + shown + (problems.length > 6 ? ' (+' + (problems.length - 6) + ' more, highlighted in red)' : '.');
+  }
+  // One control for a field (the admin Profile tab and the onboarding form share it).
+  function controlHtml(key, value, isArray, isLong) {
+    function e(s) { return bEsc(s); }
+    if (FLAG_FIELDS[key]) {
+      return '<select data-key="' + key + '">' + FLAG_FIELDS[key].map(function (o) { return '<option value="' + o[0] + '"' + (String(value) === o[0] ? ' selected' : '') + '>' + e(o[1]) + '</option>'; }).join('') + '</select>';
+    }
+    if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '">' + e(value) + '</textarea>';
+    return '<input data-key="' + key + '" value="' + e(value) + '" />';
+  }
+  (function () {
+    if (typeof document === 'undefined' || document.getElementById('pf-req-css')) return;
+    var st = document.createElement('style'); st.id = 'pf-req-css';
+    st.textContent = '.req{color:#dc2626}.profile-field.missing>span{color:#dc2626}.profile-field.missing input,.profile-field.missing textarea,.profile-field.missing select{border-color:#dc2626!important;background:#fef2f2}';
+    document.head.appendChild(st);
+  })();
+
   // ---- Billing details (decided 2026-10-07) ---------------------------
   // Asked for on the onboarding form, shown/editable on the admin's
   // Profile > Billing page. Stored in Customer.profile under billing_* keys
@@ -296,6 +402,14 @@ var ProfileFields = (function () {
     collectBilling: collectBilling,
     ARRAY_PROFILE_FIELDS: ARRAY_PROFILE_FIELDS,
     LONGTEXT_PROFILE_FIELDS: LONGTEXT_PROFILE_FIELDS,
-    PROFILE_FIELD_GROUPS: PROFILE_FIELD_GROUPS
+    PROFILE_FIELD_GROUPS: PROFILE_FIELD_GROUPS,
+    MANDATORY_KEYS: MANDATORY_KEYS,
+    isMandatory: isMandatory,
+    reqMark: reqMark,
+    controlHtml: controlHtml,
+    validate: validate,
+    collectAll: collectAll,
+    highlight: highlight,
+    summary: summary
   };
 })();
