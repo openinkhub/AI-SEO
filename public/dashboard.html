@@ -2090,7 +2090,7 @@
     var unpaid = bill.items.filter(function(i){ return i.status !== 'paid'; });
     var unpaidTotal = unpaid.reduce(function(a, i){ return a + Number(i.amount || 0); }, 0);
     var h = '<h2><span class="layer-tag">Layer 3 · Day 3</span>Monthly bills</h2>' +
-      '<p class="lead">Upload each month\'s bill with its cycle, date, invoice number and amount, and mark it paid or unpaid.' +
+      '<p class="lead">Upload each month\'s bill with its cycle, date, invoice number and amount. You can change an amount any time, and enter the paid date by hand when marking a bill paid.' +
       (bill.items.length ? ' <strong>' + unpaid.length + ' unpaid</strong> · ' + money(unpaidTotal) + ' outstanding.' : '') + '</p>';
     h += '<div class="actions" style="margin:6px 0;flex-wrap:wrap;align-items:flex-end;gap:8px;">' +
       '<label class="profile-field" style="min-width:210px"><span>Month cycle</span><select id="invMonth">' + monthOpts + '</select></label>' +
@@ -2098,6 +2098,7 @@
       '<label class="profile-field"><span>Invoice no.</span><input id="invNo" placeholder="e.g. OIH-2026-014" style="max-width:170px"></label>' +
       '<label class="profile-field"><span>Amount (₹)</span><input id="invAmount" type="number" min="0" step="0.01" style="max-width:130px"></label>' +
       '<label class="profile-field"><span>Status</span><select id="invStatus"><option value="unpaid">Unpaid</option><option value="paid">Paid</option></select></label>' +
+      '<label class="profile-field" id="invPaidWrap" style="display:none"><span>Amount paid on</span><input id="invPaidDate" type="date" value="' + todayIso() + '"></label>' +
       '<label class="profile-field"><span>Bill file <small>(PDF/image, 10 MB)</small></span><input id="invFile" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="max-width:240px"></label>' +
       '<button type="button" class="primary" data-act="inv-add">Add bill</button>' +
       '<span id="invMsg" style="font-size:12px;' + (bill.msg ? 'color:' + (bill.msg.err ? 'var(--fail)' : 'var(--ok)') : '') + '">' + (bill.msg ? escapeHtml(bill.msg.text) : '') + '</span></div>';
@@ -2109,8 +2110,10 @@
           var paid = i.status === 'paid';
           var id = escapeHtml(i.id);
           return '<tr><td>' + cycleText(i) + '</td><td>' + escapeHtml(fmtDay(i.invoiceDate)) + '</td><td>' + escapeHtml(i.invoiceNo) + '</td>' +
-            '<td>' + money(i.amount) + '</td>' +
-            '<td>' + (paid ? '<span class="badge ok">Paid</span>' + (i.paidDate ? ' <span class="muted" style="font-size:12px;">' + escapeHtml(fmtDay(i.paidDate)) + '</span>' : '') : '<span class="badge pending">Unpaid</span>') + '</td>' +
+            '<td><input type="number" min="0" step="0.01" style="width:120px" data-act="inv-amount" data-id="' + id + '" value="' + Number(i.amount || 0).toFixed(2) + '" title="Edit the amount; it saves when you leave the field"></td>' +
+            '<td>' + (paid ? '<span class="badge ok">Paid</span>' : '<span class="badge pending">Unpaid</span>') +
+              ' <label class="muted" style="font-size:12px;display:block;margin-top:4px;">' + (paid ? 'Paid on' : 'Amount paid on') +
+              ' <input type="date" data-act="inv-paid" data-id="' + id + '" value="' + escapeHtml(paid && i.paidDate ? String(i.paidDate).slice(0, 10) : '') + '"></label></td>' +
             '<td>' + (i.fileUrl ? '<a href="' + escapeHtml(i.fileUrl) + '" target="_blank" rel="noopener">' + escapeHtml(i.fileName || 'Open') + '</a>' : '<span class="muted">—</span>') + '</td>' +
             '<td style="white-space:nowrap;"><button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-toggle" data-id="' + id + '" data-status="' + (paid ? 'unpaid' : 'paid') + '">' + (paid ? 'Mark unpaid' : 'Mark paid') + '</button> ' +
             '<button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-del" data-id="' + id + '">Delete</button></td></tr>';
@@ -2121,8 +2124,18 @@
       var t = e.target;
       var act = t && t.getAttribute ? t.getAttribute('data-act') : null;
       if (act === 'inv-add') addInvoice(t);
-      else if (act === 'inv-toggle') toggleInvoice(t.getAttribute('data-id'), t.getAttribute('data-status'));
+      else if (act === 'inv-toggle') {
+        var dateEl = t.closest('tr').querySelector('input[data-act="inv-paid"]');
+        toggleInvoice(t.getAttribute('data-id'), t.getAttribute('data-status'), dateEl ? dateEl.value : '');
+      }
       else if (act === 'inv-del') deleteInvoice(t.getAttribute('data-id'));
+    };
+    box.onchange = function(e){
+      var t = e.target;
+      var act = t && t.getAttribute ? t.getAttribute('data-act') : null;
+      if (t && t.id === 'invStatus') { document.getElementById('invPaidWrap').style.display = t.value === 'paid' ? '' : 'none'; return; }
+      if (act === 'inv-amount') saveInvoiceAmount(t.getAttribute('data-id'), t.value);
+      else if (act === 'inv-paid') saveInvoicePaidDate(t.getAttribute('data-id'), t.value, t);
     };
   }
 
@@ -2134,6 +2147,9 @@
     if (!no) { setBillMsg('Enter the invoice number.', true); return; }
     if (!date) { setBillMsg('Pick the invoice date.', true); return; }
     if (amount === '' || isNaN(Number(amount)) || Number(amount) < 0) { setBillMsg('Enter the invoice amount.', true); return; }
+    var status = document.getElementById('invStatus').value;
+    var paidDate = document.getElementById('invPaidDate').value;
+    if (status === 'paid' && !paidDate) { setBillMsg('Pick the date the amount was paid.', true); return; }
     var file = document.getElementById('invFile').files[0];
     if (file && file.size > 10 * 1024 * 1024) { setBillMsg('The bill file exceeds 10 MB.', true); return; }
     var fd = new FormData();
@@ -2141,7 +2157,8 @@
     fd.append('invoiceDate', date);
     fd.append('invoiceNo', no);
     fd.append('amount', amount);
-    fd.append('status', document.getElementById('invStatus').value);
+    fd.append('status', status);
+    if (status === 'paid') fd.append('paidDate', paidDate);
     if (file) fd.append('file', file);
     btn.disabled = true;
     setBillMsg('Saving…', false);
@@ -2154,14 +2171,34 @@
     }).catch(function(err){ btn.disabled = false; setBillMsg('Could not add the bill: ' + err.message, true); });
   }
 
-  function toggleInvoice(id, status) {
+  function patchInvoice(id, body, okText) {
     var cid = state.cid;
-    api('/customers/' + cid + '/invoices/' + id, { method: 'PATCH', body: { status: status } }).then(function(inv){
+    return api('/customers/' + cid + '/invoices/' + id, { method: 'PATCH', body: body }).then(function(inv){
       if (cid !== state.cid) return;
       bill.items = bill.items.map(function(i){ return i.id === id ? inv : i; });
-      bill.msg = null;
+      bill.msg = okText ? { text: okText, err: false } : null;
       drawInvoices(false);
-    }).catch(function(err){ setBillMsg('Could not update: ' + err.message, true); });
+    }).catch(function(err){ setBillMsg('Could not update: ' + err.message, true); loadInvoices(); });
+  }
+  // Mark paid needs the paid date typed in (no automatic "today"); Mark unpaid clears it.
+  function toggleInvoice(id, status, paidDate) {
+    if (status === 'paid') {
+      if (!paidDate) { setBillMsg('Pick the date the amount was paid, then press Mark paid.', true); return; }
+      patchInvoice(id, { status: 'paid', paidDate: paidDate }, 'Marked paid.');
+    } else patchInvoice(id, { status: 'unpaid' }, 'Marked unpaid.');
+  }
+  function saveInvoiceAmount(id, value) {
+    value = String(value).trim();
+    if (value === '' || isNaN(Number(value)) || Number(value) < 0) { setBillMsg('Enter a valid amount.', true); loadInvoices(); return; }
+    var cur = bill.items.filter(function(i){ return i.id === id; })[0];
+    if (cur && Number(cur.amount) === Number(value)) return;
+    patchInvoice(id, { amount: Number(value).toFixed(2) }, 'Amount updated.');
+  }
+  function saveInvoicePaidDate(id, value, el) {
+    var cur = bill.items.filter(function(i){ return i.id === id; })[0];
+    if (!cur || cur.status !== 'paid') return; // an unpaid bill takes its date when you press Mark paid
+    if (!value) { setBillMsg('A paid bill needs its paid date.', true); loadInvoices(); return; }
+    patchInvoice(id, { paidDate: value }, 'Paid date updated.');
   }
 
   function deleteInvoice(id) {
