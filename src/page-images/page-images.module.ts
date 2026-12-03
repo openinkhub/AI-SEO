@@ -10,6 +10,8 @@ import { CustomersModule } from '../customers/customers.module';
 import { Customer } from '../customers/customer.entity';
 import { WpApiKeyGuard } from '../wp-integration/wp-api-key.guard';
 import { WpPagesController } from './wp-pages.controller';
+import { FileLinksService } from './file-links.service';
+import { FilesController } from './files.controller';
 
 @Module({
   imports: [
@@ -17,8 +19,8 @@ import { WpPagesController } from './wp-pages.controller';
     MulterModule.register({}),
     CustomersModule,
   ],
-  providers: [PageImagesService, StorageService, WpApiKeyGuard],
-  controllers: [PageImagesController, WpPagesController],
-  exports: [StorageService, PageImagesService],
+  providers: [PageImagesService, StorageService, FileLinksService, WpApiKeyGuard],
+  controllers: [PageImagesController, WpPagesController, FilesController],
+  exports: [StorageService, PageImagesService, FileLinksService],
 })
 export class PageImagesModule {}

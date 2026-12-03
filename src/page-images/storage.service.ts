@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -17,9 +17,26 @@ import * as path from 'path';
 //   R2_SECRET_ACCESS_KEY  R2 API token secret
 //   R2_BUCKET             bucket name
 //   R2_PUBLIC_URL         public base URL, e.g. https://assets.openinkhub.io
+//
+// PRIVATE DOCUMENTS (decided 2026-12-03): images (page-images, audit-screenshots) are the only files on the
+// public domain. Every internal document (invoices, audit evidence files) goes to a SEPARATE private bucket
+// that has no public access and no custom domain, and is read only through the app's signed links:
+//   R2_PRIVATE_BUCKET     private bucket name (same R2 credentials; the token needs Object Read & Write on it)
+// If R2_PRIVATE_BUCKET is missing, document uploads are REFUSED (fail closed) - they never fall back to the public bucket.
 // If these are missing, uploads are REFUSED with a clear error. Local disk is
 // only used when UPLOAD_BACKEND=local is set explicitly (local development).
 export type StorageBackend = 'r2' | 'local' | 'unconfigured';
+
+// Folders that hold internal documents. They live only in the private bucket.
+export const PRIVATE_FOLDERS = ['invoices', 'audit-evidence'];
+export function isPrivateFolder(folder: string): boolean {
+  return PRIVATE_FOLDERS.includes(folder);
+}
+export function isPrivateKey(key: string | null | undefined): boolean {
+  return !!key && isPrivateFolder(key.split('/')[0]);
+}
+// Value stored in a row's url column for a private file (never a web address).
+export const PRIVATE_URL_PREFIX = 'private:';
 
 const LOCAL_DIR =
   process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads', 'page-images');
@@ -43,6 +60,15 @@ export class StorageService {
       e.R2_BUCKET &&
       e.R2_PUBLIC_URL
     );
+  }
+
+  privateConfigured(): boolean {
+    const e = process.env;
+    return !!((e.R2_ENDPOINT || e.R2_ACCOUNT_ID) && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_PRIVATE_BUCKET);
+  }
+
+  private bucketFor(folderOrKey: string): string {
+    return isPrivateFolder(folderOrKey.split('/')[0]) ? (process.env.R2_PRIVATE_BUCKET as string) : (process.env.R2_BUCKET as string);
   }
 
   backend(): StorageBackend {
@@ -75,21 +101,28 @@ export class StorageService {
     folder = 'page-images',
   ): Promise<{ url: string; storageKey: string | null; filename: string }> {
     const backend = this.backend();
-    // Non-image folders (invoices) sit in a public bucket, so their names carry
-    // a random token and cannot be guessed from the customer id and date.
+    const priv = isPrivateFolder(folder);
+    // Document names carry a random token so they cannot be guessed from the customer id and date.
     const token = folder === 'page-images' ? '' : `${randomBytes(8).toString('hex')}-`;
     const filename = `${Date.now()}-${token}${originalName.replace(/[^a-zA-Z0-9.\-_]/g, '_')}`;
+    const key = `${folder}/${customerId}/${filename}`;
     if (backend === 'r2') {
-      const key = `${folder}/${customerId}/${filename}`;
+      if (priv && !this.privateConfigured()) {
+        throw new BadRequestException(
+          'Private document storage is not configured. Create a private R2 bucket (no public access) and set R2_PRIVATE_BUCKET in the server environment. ' +
+            'Documents are never stored in the public bucket.',
+        );
+      }
       await this.getClient().send(
         new PutObjectCommand({
-          Bucket: process.env.R2_BUCKET,
+          Bucket: this.bucketFor(key),
           Key: key,
           Body: buffer,
           ContentType: contentType,
-          CacheControl: 'public, max-age=31536000, immutable',
+          CacheControl: priv ? 'private, no-store' : 'public, max-age=31536000, immutable',
         }),
       );
+      if (priv) return { url: `${PRIVATE_URL_PREFIX}${key}`, storageKey: key, filename };
       const base = (process.env.R2_PUBLIC_URL as string).replace(/\/+$/, '');
       return { url: `${base}/${key}`, storageKey: key, filename };
     }
@@ -97,12 +130,48 @@ export class StorageService {
       const dir = path.join(localBase(folder), customerId);
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, filename), buffer);
+      if (priv) return { url: `${PRIVATE_URL_PREFIX}${key}`, storageKey: key, filename };
       return { url: `/uploads/${folder}/${customerId}/${filename}`, storageKey: null, filename };
     }
     throw new BadRequestException(
       'File storage is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, ' +
         'R2_BUCKET and R2_PUBLIC_URL (Cloudflare R2) in the server environment before uploading files.',
     );
+  }
+
+  // Reads one stored file (private documents are only ever read through here, never over a public URL).
+  async read(storageKey: string): Promise<{ body: Buffer; contentType: string | null }> {
+    if (this.backend() === 'r2') {
+      if (isPrivateKey(storageKey) && !this.privateConfigured()) throw new BadRequestException('Private document storage is not configured (R2_PRIVATE_BUCKET).');
+      const res = await this.getClient().send(new GetObjectCommand({ Bucket: this.bucketFor(storageKey), Key: storageKey }));
+      const bytes = await (res.Body as any).transformToByteArray();
+      return { body: Buffer.from(bytes), contentType: res.ContentType ?? null };
+    }
+    const [folder, customerId, ...rest] = storageKey.split('/');
+    return { body: fs.readFileSync(path.join(localBase(folder), customerId, rest.join('/'))), contentType: null };
+  }
+
+  // One-time move of a document that was stored in the public bucket: copies it to the private bucket, then deletes the public copy.
+  async movePublicToPrivate(storageKey: string): Promise<'moved' | 'already_private_or_missing'> {
+    if (this.backend() !== 'r2' || !this.privateConfigured()) throw new BadRequestException('R2_PRIVATE_BUCKET is not configured.');
+    let obj;
+    try {
+      obj = await this.getClient().send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET, Key: storageKey }));
+    } catch {
+      return 'already_private_or_missing';
+    }
+    const body = Buffer.from(await (obj.Body as any).transformToByteArray());
+    await this.getClient().send(
+      new PutObjectCommand({
+        Bucket: process.env.R2_PRIVATE_BUCKET,
+        Key: storageKey,
+        Body: body,
+        ContentType: obj.ContentType,
+        CacheControl: 'private, no-store',
+      }),
+    );
+    await this.getClient().send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: storageKey }));
+    return 'moved';
   }
 
   async remove(
@@ -114,9 +183,9 @@ export class StorageService {
     try {
       if (storageKey && this.r2Configured()) {
         await this.getClient().send(
-          new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: storageKey }),
+          new DeleteObjectCommand({ Bucket: this.bucketFor(storageKey), Key: storageKey }),
         );
-      } else if (!storageKey) {
+      } else if (!storageKey || !this.r2Configured()) {
         fs.unlinkSync(path.join(localBase(folder), customerId, filename));
       }
     } catch (err) {

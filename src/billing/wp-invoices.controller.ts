@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { WpApiKeyGuard } from '../wp-integration/wp-api-key.guard';
 import { BillingService } from './billing.service';
+import { CUSTOMER_LINK_SECONDS } from '../page-images/file-links.service';
 
 // Read-only bills for the WordPress customer panel (Layer 2 > Billing).
 // Same contract as /wp-sync/customers/:id/audits: shared x-api-key, addressed by WP user id.
@@ -31,7 +32,8 @@ export class WpInvoicesController {
         currency: i.currency,
         status: i.status,
         paidDate: i.paidDate,
-        fileUrl: i.fileUrl,
+        // Private bill: a signed link that expires (the panel gets a fresh one every time the list is loaded).
+        fileUrl: this.service.fileLink(i, CUSTOMER_LINK_SECONDS, true),
         fileName: i.fileName,
       })),
     };

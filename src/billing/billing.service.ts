@@ -6,6 +6,7 @@ import { CreateInvoiceDto, UpdateInvoiceDto } from './dto/invoice.dto';
 import { CustomersService } from '../customers/customers.service';
 import { ProjectsService } from '../projects/projects.service';
 import { StorageService } from '../page-images/storage.service';
+import { ADMIN_LINK_SECONDS, FileLinksService } from '../page-images/file-links.service';
 import { todayInTz } from '../projects/month-cycle';
 
 const FOLDER = 'invoices';
@@ -17,6 +18,7 @@ export class BillingService {
     private readonly customers: CustomersService,
     private readonly projects: ProjectsService,
     private readonly storage: StorageService,
+    private readonly fileLinks: FileLinksService,
   ) {}
 
   async list(customerId: string): Promise<Invoice[]> {
@@ -63,6 +65,20 @@ export class BillingService {
       storageKey: put.storageKey,
       storedName: put.filename,
     };
+  }
+
+  // Signed, short-lived link to the private bill (admin: relative to the app; customer: absolute).
+  fileLink(inv: Invoice, ttlSeconds = ADMIN_LINK_SECONDS, absolute = false): string | null {
+    if (!inv.fileUrl) return null;
+    if (inv.storageKey) return this.fileLinks.link(inv.storageKey, inv.fileName, ttlSeconds, absolute);
+    return inv.fileUrl; // local-disk development upload
+  }
+
+  async openLink(customerId: string, id: string) {
+    const inv = await this.get(customerId, id);
+    const url = this.fileLink(inv);
+    if (!url) throw new BadRequestException('This invoice has no file.');
+    return { url, expiresInSeconds: ADMIN_LINK_SECONDS };
   }
 
   private async dropFile(inv: Invoice) {

@@ -2114,7 +2114,7 @@
             '<td>' + (paid ? '<span class="badge ok">Paid</span>' : '<span class="badge pending">Unpaid</span>') +
               ' <label class="muted" style="font-size:12px;display:block;margin-top:4px;">' + (paid ? 'Paid on' : 'Amount paid on') +
               ' <input type="date" data-act="inv-paid" data-id="' + id + '" value="' + escapeHtml(paid && i.paidDate ? String(i.paidDate).slice(0, 10) : '') + '"></label></td>' +
-            '<td>' + (i.fileUrl ? '<a href="' + escapeHtml(i.fileUrl) + '" target="_blank" rel="noopener">' + escapeHtml(i.fileName || 'Open') + '</a>' : '<span class="muted">—</span>') + '</td>' +
+            '<td>' + (i.fileUrl ? '<a href="#" data-act="inv-open" data-id="' + id + '" title="Opens the private bill through a short-lived secure link">' + escapeHtml(i.fileName || 'Open') + '</a>' : '<span class="muted">—</span>') + '</td>' +
             '<td style="white-space:nowrap;"><button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-toggle" data-id="' + id + '" data-status="' + (paid ? 'unpaid' : 'paid') + '">' + (paid ? 'Mark unpaid' : 'Mark paid') + '</button> ' +
             '<button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-del" data-id="' + id + '">Delete</button></td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -2129,6 +2129,7 @@
         toggleInvoice(t.getAttribute('data-id'), t.getAttribute('data-status'), dateEl ? dateEl.value : '');
       }
       else if (act === 'inv-del') deleteInvoice(t.getAttribute('data-id'));
+      else if (act === 'inv-open') { e.preventDefault(); openInvoiceFile(t.getAttribute('data-id')); }
     };
     box.onchange = function(e){
       var t = e.target;
@@ -2137,6 +2138,14 @@
       if (act === 'inv-amount') saveInvoiceAmount(t.getAttribute('data-id'), t.value);
       else if (act === 'inv-paid') saveInvoicePaidDate(t.getAttribute('data-id'), t.value, t);
     };
+  }
+
+  // Bills are private: ask the server for a short-lived signed link, then open it.
+  function openInvoiceFile(id) {
+    var w = window.open('about:blank', '_blank');
+    api('/customers/' + state.cid + '/invoices/' + id + '/link').then(function(r){
+      if (w) w.location.href = r.url; else window.location.href = r.url;
+    }).catch(function(err){ if (w) w.close(); setBillMsg('Could not open the bill: ' + err.message, true); });
   }
 
   function addInvoice(btn) {

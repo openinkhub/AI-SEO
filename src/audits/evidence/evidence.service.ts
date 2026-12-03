@@ -4,7 +4,8 @@ import { Repository } from 'typeorm';
 import { createHash } from 'crypto';
 import { AuditEvidence } from './audit-evidence.entity';
 import { AuditsService } from '../audits.service';
-import { StorageService } from '../../page-images/storage.service';
+import { PRIVATE_URL_PREFIX, StorageService } from '../../page-images/storage.service';
+import { ADMIN_LIST_LINK_SECONDS, FileLinksService } from '../../page-images/file-links.service';
 import { looksLikeDigispot, parseDigispotReport } from './digispot-parser';
 import { looksLikePpcBlogPro, parsePpcBlogProCsv } from './ppcblogpro-parser';
 import { LocationKind, looksLikeBacklinkTracker, looksLikeLocation, looksLikePromptTracker, parseBacklinkTracker, parseLocationSheet, parsePromptTracker, verifyBacklinks } from './tracker-parsers';
@@ -29,7 +30,21 @@ export class EvidenceService {
     @InjectRepository(AuditEvidence) private readonly repo: Repository<AuditEvidence>,
     private readonly audits: AuditsService,
     private readonly storage: StorageService,
+    private readonly fileLinks: FileLinksService,
   ) {}
+
+  // Private evidence files are shown through short-lived signed links (never a public URL).
+  private view(e: AuditEvidence) {
+    const v = publicView(e);
+    if (e.storageKey && e.url && e.url.startsWith(PRIVATE_URL_PREFIX)) {
+      try {
+        (v as any).url = this.fileLinks.link(e.storageKey, e.fileName, ADMIN_LIST_LINK_SECONDS);
+      } catch {
+        (v as any).url = null;
+      }
+    }
+    return v;
+  }
 
   status() {
     return { readerConfigured: extractorConfigured(), storage: this.storage.backend(), sections: TOOL_SECTIONS };
@@ -48,7 +63,7 @@ export class EvidenceService {
   async list(customerId: string, runId: string) {
     await this.audits.findOne(customerId, runId);
     const rows = await this.repo.find({ where: { customerId, auditRunId: runId }, order: { createdAt: 'ASC' } });
-    return rows.map(publicView);
+    return rows.map((r) => this.view(r));
   }
 
   // Staging only: the file is stored and queued. Nothing is read and no report is rebuilt until
@@ -83,7 +98,7 @@ export class EvidenceService {
       row.storageKey = stored.storageKey;
     }
     const saved = await this.repo.save(row);
-    return publicView(saved);
+    return this.view(saved);
   }
 
   // Complete, step 1: read the next few queued files. The panel calls this until remaining is 0
@@ -115,11 +130,25 @@ export class EvidenceService {
       await this.applyText(row);
       return;
     }
-    if (!row.url || !/^https?:\/\//i.test(row.url)) throw new BadRequestException('The stored file is not reachable. Upload it again.');
-    const res = await fetch(row.url);
-    if (!res.ok) throw new BadRequestException(`Could not fetch the stored file (HTTP ${res.status}).`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    const mime = res.headers.get('content-type')?.split(';')[0] || (/\.pdf$/i.test(row.fileName) ? 'application/pdf' : 'image/png');
+    let buf: Buffer;
+    let mime: string | null = null;
+    if (row.storageKey && row.url?.startsWith(PRIVATE_URL_PREFIX)) {
+      // Private file: read straight from the private bucket.
+      try {
+        const f = await this.storage.read(row.storageKey);
+        buf = f.body;
+        mime = f.contentType;
+      } catch (err) {
+        throw new BadRequestException(`Could not read the stored file: ${err instanceof Error ? err.message : 'error'}`.slice(0, 200));
+      }
+    } else {
+      if (!row.url || !/^https?:\/\//i.test(row.url)) throw new BadRequestException('The stored file is not reachable. Upload it again.');
+      const res = await fetch(row.url);
+      if (!res.ok) throw new BadRequestException(`Could not fetch the stored file (HTTP ${res.status}).`);
+      buf = Buffer.from(await res.arrayBuffer());
+      mime = res.headers.get('content-type')?.split(';')[0] || null;
+    }
+    mime = mime || (/\.pdf$/i.test(row.fileName) ? 'application/pdf' : 'image/png');
     await this.applyImage(row, buf, mime);
   }
 
@@ -206,7 +235,7 @@ export class EvidenceService {
     await this.readRow(row);
     const saved = await this.repo.save(row);
     await this.audits.rebuildReports(customerId, runId);
-    return publicView(saved);
+    return this.view(saved);
   }
 
   async update(customerId: string, runId: string, id: string, dto: UpdateEvidenceDto) {
@@ -235,7 +264,7 @@ export class EvidenceService {
     if (dto.includeInReport !== undefined) row.includeInReport = dto.includeInReport;
     const saved = await this.repo.save(row);
     await this.audits.rebuildReports(customerId, runId);
-    return publicView(saved);
+    return this.view(saved);
   }
 
   async getData(customerId: string, runId: string, id: string) {

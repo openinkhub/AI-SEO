@@ -39,6 +39,12 @@ export class BillingController {
     return this.service.list(customerId);
   }
 
+  // Short-lived signed link to the private bill file (the file itself is never on a public URL).
+  @Get(':invoiceId/link')
+  link(@Param('customerId') customerId: string, @Param('invoiceId') invoiceId: string) {
+    return this.service.openLink(customerId, invoiceId);
+  }
+
   // multipart/form-data: invoice fields + optional "file"
   @Post()
   @UseInterceptors(FileInterceptor('file'))
