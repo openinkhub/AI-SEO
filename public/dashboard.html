@@ -148,7 +148,8 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261216b"></script>
+<script src="profile-fields.js?v=20261217a"></script>
+<script src="network-panel.js?v=20261217a"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -1978,7 +1979,7 @@
     var html = pageHead('Profile · Account', 'Layers 1–2 · ' + contextLine(cust));
     html += '<div class="actions" style="margin-top:0"><span class="muted">Jump to:</span>' +
       [1, 2].map(function(n){ return '<a href="#" class="jump" data-target="layer' + n + '">Layer ' + n + ' · ' + escapeHtml(LAYER_TITLES[n]) + '</a>'; }).join(' · ') + '</div>';
-    html += '<div id="layer1"></div><div id="layer2"></div><div id="layer2api"></div>';
+    html += '<div id="layer1"></div><div id="layer2"></div><div id="layer2api"></div><div id="layerNet"></div>';
     html += '<div class="card danger-zone"><h2>Remove customer</h2>' +
       '<p class="lead">Deletes this customer and their Month shells from the Engine. It does NOT delete their WordPress account — do that separately in wp-admin.</p>' +
       '<button type="button" id="deleteCustomerBtn" class="btn-danger">Delete customer</button></div>';
@@ -1986,6 +1987,7 @@
     renderLayer1(cust);
     renderLayer2(cust);
     renderCustomerApis(cust);
+    NetworkPanel.render(document.getElementById('layerNet'), cust, api);
     document.getElementById('deleteCustomerBtn').addEventListener('click', function(){ deleteCustomer(cust); });
     Array.prototype.forEach.call(document.querySelectorAll('a.jump'), function(a){
       a.addEventListener('click', function(e){

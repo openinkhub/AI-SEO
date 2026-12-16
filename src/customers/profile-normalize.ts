@@ -15,6 +15,7 @@ export const ARRAY_PROFILE_FIELDS = [
   'group_companies',
   'nameservers',
   'ownership',
+  'author_expertise',
 ];
 
 // Added 2026-10-07: Hostinger's edge CDN (hcdn) returns a bare 403

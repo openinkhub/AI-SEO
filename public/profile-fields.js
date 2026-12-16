@@ -20,9 +20,9 @@ var ProfileFields = (function () {
     'secondary_business_categories', 'areas_served', 'brand_usps',
     'target_customer_segments', 'secondary_websites', 'seed_keywords',
     'locations', 'products_services', 'services_offered', 'competitors',
-    'branches', 'group_companies', 'nameservers', 'ownership'
+    'branches', 'group_companies', 'nameservers', 'ownership', 'author_expertise'
   ];
-  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about'];
+  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about', 'author_bio'];
   var PROFILE_FIELD_GROUPS = [
     { title: 'Business Identity', fields: [
       ['brand_name', 'Brand Name'], ['legal_name', 'Legal Registered Name'],
@@ -84,7 +84,18 @@ var ProfileFields = (function () {
       ['trademark', 'Trademark'], ['patent', 'Patent'], ['copyright', 'Copyright'],
       ['design_patent', 'Design Patent'], ['certifications', 'Certifications'],
       ['licenses', 'Licenses'], ['gst', 'GST'], ['cin', 'CIN'], ['udyam', 'Udyam'],
-      ['iso', 'ISO'], ['awards', 'Awards'], ['govt_recognition', 'Government Recognition'] ] }
+      ['iso', 'ISO'], ['awards', 'Awards'], ['govt_recognition', 'Government Recognition'] ] },
+    // Personal details of the person who owns the Openink Network login (Verified Author). Optional here; they are
+    // checked when the Verified Author / account call is sent from Profile > Account > Openink Network.
+    { title: 'Verified Author - Openink Network (needed only to create the Verified Author account)', fields: [
+      ['author_full_name', 'Author Full Name (legal name of the login owner)'], ['author_name', 'Author Display Name (optional, defaults to the full name)'],
+      ['author_mobile', 'Author Mobile / WhatsApp (10 digits, no country code)'], ['author_phone_country', 'Author Country Code (e.g. +91)'],
+      ['author_age_confirm', 'Author Age Confirmation'],
+      ['author_bio', 'Author Bio (50-1,000 characters)'], ['author_job_title', 'Author Job Title'],
+      ['author_qualification', 'Author Qualification'], ['author_experience', 'Author Experience (e.g. 8 years in B2B marketing)'],
+      ['author_expertise', 'Author Expertise / Topics'], ['author_company', 'Author Works At (company name)'],
+      ['author_linkedin_url', 'Author LinkedIn Profile (https://www.linkedin.com/in/...)'],
+      ['author_photo_url', 'Author Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] }
   ];
   // Added 2026-10-07: Hostinger's edge CDN (hcdn) returns a bare 403
   // "Forbidden" for any request body with more than 10 leaf values, and
@@ -138,8 +149,11 @@ var ProfileFields = (function () {
   PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { LABELS[f[0]] = f[1].replace(/\s*\(.*?\)\s*/g, ' ').trim(); }); });
   var FLAG_FIELDS = {
     content_responsibility: [['', '— select —'], ['yes', 'Yes - I confirm the business information is accurate']],
-    registration_status: [['', '— select —'], ['Registered', 'Registered'], ['Not registered', 'Not registered']]
+    registration_status: [['', '— select —'], ['Registered', 'Registered'], ['Not registered', 'Not registered']],
+    author_age_confirm: [['', '— select —'], ['adult', 'Adult - the person is 18 or older']]
   };
+  // Photos: paste a link or upload a file (same endpoint as the business logo).
+  var PHOTO_KEYS = ['logo_url', 'author_photo_url'];
   var MAXLEN = { legal_name: 200, brand_name: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
   function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
@@ -228,15 +242,16 @@ var ProfileFields = (function () {
     }
     var na = isNA(value);
     var dis = na ? ' disabled' : '';
-    var box = '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
+    // Author details are personal and must be real: no NA tick (the network sites refuse NA).
+    var box = key.indexOf('author_') === 0 ? '' : '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
     if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '"' + dis + '>' + e(value) + '</textarea>' + box;
-    var logo = key === 'logo_url' ? logoHtml(value) : '';
+    var logo = PHOTO_KEYS.indexOf(key) !== -1 ? logoHtml(key, value) : '';
     return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + logo + box;
   }
   // Business logo: paste a link OR upload a file (the page sets ProfileFields.logoUploader(file) -> Promise<{url}>).
-  function logoHtml(value) {
+  function logoHtml(key, value) {
     var u = /^https:\/\/\S+$/i.test(String(value || '')) ? String(value) : '';
-    return '<span class="logo-up"><span class="logo-row"><input type="file" data-logo-file accept="image/png,image/jpeg,image/webp"> ' +
+    return '<span class="logo-up"><span class="logo-row"><input type="file" data-logo-file="' + key + '" accept="image/png,image/jpeg,image/webp"> ' +
       '<small class="logo-msg">or upload a PNG / JPG / WebP file (max 2 MB)</small></span>' +
       '<img class="logo-prev" alt="Logo preview" src="' + bEsc(u) + '"' + (u ? '' : ' style="display:none"') + '></span>';
   }
@@ -250,7 +265,8 @@ var ProfileFields = (function () {
   function uploadLogo(inputEl) {
     var wrap = inputEl.closest('.profile-field');
     var msg = wrap.querySelector('.logo-msg');
-    var el = wrap.querySelector('[data-key="logo_url"]');
+    var pkey = inputEl.getAttribute('data-logo-file') || 'logo_url';
+    var el = wrap.querySelector('[data-key="' + pkey + '"]');
     var f = inputEl.files && inputEl.files[0];
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) { msg.textContent = 'The logo is over 2 MB.'; msg.style.color = '#dc2626'; inputEl.value = ''; return; }
@@ -259,7 +275,7 @@ var ProfileFields = (function () {
     msg.textContent = 'Uploading…'; msg.style.color = '';
     inputEl.disabled = true;
     api.logoUploader(f).then(function (r) {
-      var na = wrap.querySelector('[data-na-for="logo_url"]');
+      var na = wrap.querySelector('[data-na-for="' + pkey + '"]');
       if (na && na.checked) { na.checked = false; applyNA(na, false); }
       el.value = r.url; el.disabled = false;
       el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -299,7 +315,7 @@ var ProfileFields = (function () {
     });
     document.addEventListener('input', function (ev) {
       var t = ev.target;
-      if (t && t.getAttribute && t.getAttribute('data-key') === 'logo_url') setLogoPreview(t.closest('.profile-field'), t.value);
+      if (t && t.getAttribute && PHOTO_KEYS.indexOf(t.getAttribute('data-key')) !== -1) setLogoPreview(t.closest('.profile-field'), t.value);
     });
   }
   (function () {
