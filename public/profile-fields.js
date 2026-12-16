@@ -79,7 +79,8 @@ var ProfileFields = (function () {
       ['dns_url', 'Domain / DNS Management URL'], ['dns_account', 'DNS Account / Customer ID'],
       ['dns_owner_email', 'DNS Account Owner Email'], ['nameservers', 'Nameservers'],
       ['dns_access_type', 'DNS Access Type / Details'] ] },
-    { title: 'Legal & Certifications (GST / CIN / Udyam required for a registered business)', fields: [
+    { title: 'Legal & Certifications (at least 1 field required; tick NA if not applicable)', fields: [
+      ['registration_status', 'Registered / Not registered Entity'], ['aadhaar', 'Aadhaar Number'],
       ['trademark', 'Trademark'], ['patent', 'Patent'], ['copyright', 'Copyright'],
       ['design_patent', 'Design Patent'], ['certifications', 'Certifications'],
       ['licenses', 'Licenses'], ['gst', 'GST'], ['cin', 'CIN'], ['udyam', 'Udyam'],
@@ -115,14 +116,30 @@ var ProfileFields = (function () {
     'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town',
     'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
-    'address_line_1', 'ownership', 'founded_year', 'team_size'
+    'address_line_1', 'ownership', 'founded_year', 'team_size',
+    'services_offered', 'competitors'
   ];
+  // Legal & Certifications: the section needs at least one field filled (a value, or NA).
+  var LEGAL_KEYS = [
+    'registration_status', 'aadhaar', 'trademark', 'patent', 'copyright', 'design_patent', 'certifications',
+    'licenses', 'gst', 'cin', 'udyam', 'iso', 'awards', 'govt_recognition'
+  ];
+  // Every field can be answered "NA" (tick the NA box) when it does not apply. Not these two: the accuracy
+  // confirmation must be "yes", and Registered / Not registered already has its own "not" answer.
+  var NO_NA_KEYS = ['content_responsibility', 'registration_status'];
+  function isNA(v) {
+    if (Array.isArray(v)) return v.length === 1 && isNA(v[0]);
+    return String(v == null ? '' : v).trim().toUpperCase() === 'NA';
+  }
   var SOCIAL_KEYS = ['linkedin', 'facebook', 'instagram', 'twitter', 'threads', 'pinterest', 'tumblr', 'youtube'];
   var UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
   // key -> short label
   var LABELS = {};
   PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { LABELS[f[0]] = f[1].replace(/\s*\(.*?\)\s*/g, ' ').trim(); }); });
-  var FLAG_FIELDS = { content_responsibility: [['', '— select —'], ['yes', 'Yes - I confirm the business information is accurate']] };
+  var FLAG_FIELDS = {
+    content_responsibility: [['', '— select —'], ['yes', 'Yes - I confirm the business information is accurate']],
+    registration_status: [['', '— select —'], ['Registered', 'Registered'], ['Not registered', 'Not registered']]
+  };
   var MAXLEN = { legal_name: 200, brand_name: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
   function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
@@ -133,6 +150,7 @@ var ProfileFields = (function () {
   }
   function empty(v) { return Array.isArray(v) ? v.length === 0 : v === ''; }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function reg_bad(p) { var r = val(p, 'registration_status'); return r !== '' && r !== 'Registered' && r !== 'Not registered'; }
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).
   function validate(profile, partial) {
     profile = profile || {};
@@ -142,6 +160,7 @@ var ProfileFields = (function () {
       if (partial && !(k in profile)) return;
       var v = val(profile, k);
       if (empty(v)) { bad(k, 'is required'); return; }
+      if (NO_NA_KEYS.indexOf(k) === -1 && isNA(v)) return; // NA = answered, not applicable
       if (MAXLEN[k] && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
       else if (k === 'business_about' && (v.length < 50 || v.length > 1500)) bad(k, 'must be 50-1,500 characters');
       else if (k === 'founded_year' && !(/^\d{4}$/.test(v) && +v >= 1800 && +v <= new Date().getFullYear())) bad(k, 'must be a 4-digit year, not in the future');
@@ -155,13 +174,22 @@ var ProfileFields = (function () {
     function filled(k) { return !empty(val(profile, k)); }
     if (!partial) {
       if (!SOCIAL_KEYS.some(filled)) bad('linkedin', 'needs at least one social profile link');
+      if (!LEGAL_KEYS.some(filled)) bad('registration_status', 'needs at least one Legal & Certifications field filled (or NA)');
       var et = val(profile, 'entity_type');
-      if (et && UNREGISTERED_TYPES.indexOf(et) === -1 && !['gst', 'cin', 'udyam'].some(filled)) bad('gst', 'needs a GST, CIN or Udyam number for a registered business');
+      var reg = val(profile, 'registration_status');
+      // The explicit Registered / Not registered answer decides; without it the entity type does.
+      var needsReg = reg ? reg === 'Registered' : (et && UNREGISTERED_TYPES.indexOf(et) === -1);
+      if (needsReg && !['gst', 'cin', 'udyam'].some(filled)) bad('gst', 'needs a GST, CIN or Udyam number (or NA) for a registered business');
+    }
+    if (!(partial && !('registration_status' in profile)) && reg_bad(profile)) bad('registration_status', 'must be Registered or Not registered');
+    if (!(partial && !('aadhaar' in profile))) {
+      var ad = String(val(profile, 'aadhaar'));
+      if (ad && !isNA(ad) && !/^[2-9]\d{11}$/.test(ad.replace(/[\s-]/g, ''))) bad('aadhaar', 'must be a 12-digit Aadhaar number');
     }
     ['gst', 'cin', 'udyam'].forEach(function (k) {
       if (partial && !(k in profile)) return;
       var v = String(val(profile, k)).toUpperCase();
-      if (!v) return;
+      if (!v || isNA(v)) return;
       if (k === 'gst' && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(v)) bad(k, 'must be a valid 15-character GSTIN');
       if (k === 'cin' && !/^[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(v)) bad(k, 'must be a valid 21-character CIN');
       if (k === 'udyam' && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(v)) bad(k, 'must look like UDYAM-XX-00-0000000');
@@ -192,18 +220,50 @@ var ProfileFields = (function () {
     return 'Not saved - ' + problems.length + ' mandatory item' + (problems.length === 1 ? '' : 's') + ' to fix: ' + shown + (problems.length > 6 ? ' (+' + (problems.length - 6) + ' more, highlighted in red)' : '.');
   }
   // One control for a field (the admin Profile tab and the onboarding form share it).
+  // Every field except NO_NA_KEYS also gets a "NA" tick: NA is stored as the value "NA" and the box is locked.
   function controlHtml(key, value, isArray, isLong) {
     function e(s) { return bEsc(s); }
     if (FLAG_FIELDS[key]) {
       return '<select data-key="' + key + '">' + FLAG_FIELDS[key].map(function (o) { return '<option value="' + o[0] + '"' + (String(value) === o[0] ? ' selected' : '') + '>' + e(o[1]) + '</option>'; }).join('') + '</select>';
     }
-    if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '">' + e(value) + '</textarea>';
-    return '<input data-key="' + key + '" value="' + e(value) + '" />';
+    var na = isNA(value);
+    var dis = na ? ' disabled' : '';
+    var box = '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
+    if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '"' + dis + '>' + e(value) + '</textarea>' + box;
+    return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + box;
+  }
+  // Applies every NA tick under rootEl to its field (also after a taxonomy dropdown was built in front of it).
+  function syncNA(rootEl) {
+    Array.prototype.forEach.call(rootEl.querySelectorAll('input[data-na-for]'), function (cb) { applyNA(cb, false); });
+  }
+  function applyNA(cb, fromClick) {
+    var key = cb.getAttribute('data-na-for');
+    var wrap = cb.closest('.profile-field');
+    var el = wrap && wrap.querySelector('[data-key="' + key + '"]');
+    if (!el) return;
+    var tax = el.previousElementSibling && el.previousElementSibling.classList && el.previousElementSibling.classList.contains('tax-select') ? el.previousElementSibling : null;
+    if (cb.checked) {
+      el.value = 'NA';
+      el.disabled = true;
+      el.style.display = '';
+      if (tax) tax.style.display = 'none';
+    } else {
+      el.disabled = false;
+      if (fromClick || isNA(el.value)) el.value = '';
+      if (tax) { tax.style.display = ''; tax.value = ''; el.style.display = 'none'; }
+    }
+    if (fromClick) el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t && t.getAttribute && t.getAttribute('data-na-for')) applyNA(t, true);
+    });
   }
   (function () {
     if (typeof document === 'undefined' || document.getElementById('pf-req-css')) return;
     var st = document.createElement('style'); st.id = 'pf-req-css';
-    st.textContent = '.req{color:#dc2626}.profile-field.missing>span{color:#dc2626}.profile-field.missing input,.profile-field.missing textarea,.profile-field.missing select{border-color:#dc2626!important;background:#fef2f2}';
+    st.textContent = '.profile-field .na-box input{padding:0!important;border:0!important;width:auto!important;background:none!important}.na-box{display:flex;flex-direction:row;align-items:center;gap:5px;margin-top:4px;font-size:11px;font-weight:400;color:#6b7280;cursor:pointer}.req{color:#dc2626}.profile-field.missing>span{color:#dc2626}.profile-field.missing input,.profile-field.missing textarea,.profile-field.missing select{border-color:#dc2626!important;background:#fef2f2}';
     document.head.appendChild(st);
   })();
 
@@ -362,7 +422,7 @@ var ProfileFields = (function () {
               build('business_domain', true);
             }
           }
-          if (key === 'industry') { if (inputFor('business_domain')) { inputFor('business_domain').value = ''; build('business_domain', false); } }
+          if (key === 'industry') { var bd = inputFor('business_domain'); if (bd && !isNA(bd.value)) { bd.value = ''; build('business_domain', false); } }
         });
       }
       var options = fields[key]();
@@ -390,10 +450,14 @@ var ProfileFields = (function () {
     build('sector', true);
     build('primary_business_category', true);
     build('business_model', true);
+    syncNA(rootEl);
   }
 
   return {
     wireTaxonomy: wireTaxonomy,
+    syncNA: syncNA,
+    isNA: isNA,
+    LEGAL_KEYS: LEGAL_KEYS,
     chunkProfile: chunkProfile,
     BILLING_KEYS: BILLING_KEYS,
     composeAddress: composeAddress,

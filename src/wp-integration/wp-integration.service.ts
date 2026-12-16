@@ -256,7 +256,8 @@ export class WpIntegrationService {
       customer.industry =
         customer.industry ?? (profile.industry as string) ?? null;
       if (!customer.competitors && Array.isArray(profile.competitors)) {
-        customer.competitors = profile.competitors as string[];
+        const comps = (profile.competitors as string[]).filter((c) => String(c).trim().toUpperCase() !== 'NA');
+        if (comps.length) customer.competitors = comps;
       }
 
       const saved = await this.customers.save(customer);

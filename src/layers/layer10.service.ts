@@ -15,9 +15,11 @@ const STALE_RUN_MS = 10 * 60 * 1000;
 const dateInTz = (d: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIMEZONE || 'Asia/Kolkata' }).format(new Date(d));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// "NA" (not applicable, ticked on the Company Profile) is an answer, not content: it is treated as not provided.
+const notNA = (x: string): boolean => x.toUpperCase() !== 'NA';
 const list = (v: unknown): string[] =>
-  Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : typeof v === 'string' && v.trim() ? v.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean) : [];
-const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).filter(notNA) : typeof v === 'string' && v.trim() ? v.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).filter(notNA) : [];
+const str = (v: unknown): string => (typeof v === 'string' && v.trim().toUpperCase() !== 'NA' ? v.trim() : '');
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const pick = (value: string, allowed: string[]): string | null => allowed.find((a) => a.toLowerCase() === value.trim().toLowerCase()) ?? null;
 

@@ -22,9 +22,11 @@ const STALE_RUN_MS = 15 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dateInTz = (d: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIMEZONE || 'Asia/Kolkata' }).format(new Date(d));
 const round2 = (n: number): number => Math.round(n * 100) / 100;
-const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const str = (v: unknown): string => (typeof v === 'string' && v.trim().toUpperCase() !== 'NA' ? v.trim() : '');
+// "NA" (not applicable, ticked on the Company Profile) is an answer, not data: it never becomes a keyword, competitor or location.
+const notNA = (x: string): boolean => x.toUpperCase() !== 'NA';
 const list = (v: unknown): string[] =>
-  Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : typeof v === 'string' && v.trim() ? v.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean) : [];
+  Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).filter(notNA) : typeof v === 'string' && v.trim() ? v.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).filter(notNA) : [];
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
 export const normKw = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
