@@ -1,4 +1,4 @@
-// The Openink network sites the Engine may call (from the network client's sites.json, 135 sites).
+// The Openink network sites the Engine may call (from the network client's sites.json, 135 sites, plus 15 added 2026-12-17).
 // Only these URLs are ever contacted: a request for any other site is dropped.
 export interface NetworkSite { site: string; name: string; live: boolean }
 export const NETWORK_SITES: NetworkSite[] = [
@@ -137,4 +137,19 @@ export const NETWORK_SITES: NetworkSite[] = [
   { site: "https://site.dailysurf.cyou", name: "DailySurf Site", live: false },
   { site: "https://site.blogspace.cyou", name: "BlogSpace Site", live: false },
   { site: "https://site.shopstories.sbs", name: "ShopStories Site", live: false },
+  { site: "https://hitenneotia.online", name: "HitenNeotia", live: false },
+  { site: "https://crazyshots.in", name: "CrazyShots", live: false },
+  { site: "https://worldbuzz.online", name: "WorldBuzz", live: false },
+  { site: "https://web.openinkhub.io", name: "OpeninkHub Web", live: false },
+  { site: "https://web.epanipuricart.com", name: "EPaniPuriCart Web", live: false },
+  { site: "https://app.crazyshots.in", name: "CrazyShots App", live: false },
+  { site: "https://app.hitenneotia.online", name: "HitenNeotia App", live: false },
+  { site: "https://app.worldbuzz.online", name: "WorldBuzz App", live: false },
+  { site: "https://app.openinkhub.io", name: "OpeninkHub App", live: false },
+  { site: "https://app.epanipuricart.com", name: "EPaniPuriCart App", live: false },
+  { site: "https://site.crazyshots.in", name: "CrazyShots Site", live: false },
+  { site: "https://site.hitenneotia.online", name: "HitenNeotia Site", live: false },
+  { site: "https://site.worldbuzz.online", name: "WorldBuzz Site", live: false },
+  { site: "https://site.openinkhub.io", name: "OpeninkHub Site", live: false },
+  { site: "https://site.epanipuricart.com", name: "EPaniPuriCart Site", live: false },
 ];
