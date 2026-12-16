@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NetworkKind, NetworkService, Scope } from './network.service';
-import { NetworkOptions } from './network-map';
+import { ArticleInput, NetworkOptions } from './network-map';
 
 interface RunBody {
   kind: NetworkKind;
@@ -46,6 +46,35 @@ export class NetworkController {
       sendNotification: o.sendNotification === true,
     };
     return this.service.start(customerId, body.kind, options, scope, siteList(body.sites));
+  }
+
+
+  // ---- Articles (key-free, signed as the customer's Verified Author) ----
+  @Get('customers/:customerId/articles')
+  articles(@Param('customerId') customerId: string) { return this.service.articles(customerId); }
+
+  // The article arrives as one base64 JSON text in `data` (the hosting edge refuses bodies with many values or raw HTML).
+  @Post('customers/:customerId/articles')
+  publishArticle(@Param('customerId') customerId: string, @Body() body: { data?: string; article?: ArticleInput; scope?: Scope; sites?: string | string[] }) {
+    let article: ArticleInput | undefined = body?.article;
+    let scope = body?.scope; let sites = body?.sites;
+    if (body && typeof body.data === 'string') {
+      try {
+        const d = JSON.parse(Buffer.from(body.data, 'base64').toString('utf8'));
+        article = d.article; scope = d.scope; sites = d.sites;
+      } catch { throw new BadRequestException('The article could not be read.'); }
+    }
+    if (!article || typeof article !== 'object') throw new BadRequestException('Write the article first.');
+    const sc: Scope = scope === 'live' ? 'live' : 'custom';
+    return this.service.publishArticle(customerId, article, sc, siteList(sites));
+  }
+
+  @Post('customers/:customerId/articles/:ref/retry')
+  retryArticle(@Param('customerId') customerId: string, @Param('ref') ref: string) { return this.service.retryArticle(customerId, ref); }
+
+  @Post('customers/:customerId/articles/:ref/:action')
+  articleAction(@Param('customerId') customerId: string, @Param('ref') ref: string, @Param('action') action: string) {
+    return this.service.articleAction(customerId, ref, action);
   }
 
   // Publishing keys of this customer, decrypted for the admin (never cached).

@@ -261,3 +261,43 @@ export function buildRemove(c: CustomerLike): Built {
 }
 
 const dedupe = (a: string[]): string[] => a.filter((x, i) => a.indexOf(x) === i);
+
+
+// ---- Articles (key-free signed publishing, plugin 4.18.12+) ----
+export interface ArticleInput {
+  ref?: string; title?: string; content?: string; status?: string; subtitle?: string; category?: string; tags?: string | string[];
+  featured_image_url?: string; seo_title?: string; meta_description?: string; target_keyword_1?: string; target_keyword_2?: string;
+  answer_summary?: string; external_url?: string;
+}
+export const REF_RE = /^[A-Za-z0-9._:-]{1,100}$/;
+const HTTPS_RE = /^https:\/\/[^\s]+$/i;
+
+// Validates the fields and returns the article body without the email (added when sending). Nothing is sent while problems exist.
+export function buildArticle(a: ArticleInput, email: string): { fields: Record<string, unknown>; problems: string[] } {
+  const problems: string[] = [];
+  const t = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const ref = t(a.ref, 100);
+  if (!ref || !REF_RE.test(ref)) problems.push('Article ref: letters, digits and . _ : - only, up to 100 characters');
+  const title = t(a.title, 300);
+  if (title.length < 5) problems.push('Title is required (at least 5 characters)');
+  const content = typeof a.content === 'string' ? a.content.trim() : '';
+  if (content.length < 50) problems.push('Content (HTML) is required');
+  if (content.length > 400000) problems.push('Content is too long (limit about 400,000 characters)');
+  if (!email) problems.push('Registered Email (the login email) is required - set it in Layer 1');
+  else if (!EMAIL_RE.test(email)) problems.push('Registered Email is not a valid email address');
+  const status = a.status === 'draft' ? 'draft' : 'publish';
+  const img = t(a.featured_image_url, 500);
+  if (img && !HTTPS_RE.test(img)) problems.push('Featured image must be an https link');
+  const ext = t(a.external_url, 500);
+  if (ext && !/^https?:\/\/[^\s]+$/i.test(ext)) problems.push('External URL must be an http(s) link');
+  const tags = (Array.isArray(a.tags) ? a.tags : String(a.tags ?? '').split(','))
+    .map((x) => String(x).trim()).filter(Boolean).slice(0, 15).map((x) => x.slice(0, 60));
+  const fields: Record<string, unknown> = { ref, title, content, status };
+  const opt: [string, string, number][] = [['subtitle', 'subtitle', 300], ['category', 'category', 120], ['seo_title', 'seo_title', 200], ['meta_description', 'meta_description', 400],
+    ['target_keyword_1', 'target_keyword_1', 120], ['target_keyword_2', 'target_keyword_2', 120], ['answer_summary', 'answer_summary', 1000]];
+  for (const [src, dst, max] of opt) { const v = t((a as any)[src], max); if (v) fields[dst] = v; }
+  if (tags.length) fields.tags = tags;
+  if (img) fields.featured_image_url = img;
+  if (ext) fields.external_url = ext;
+  return { fields, problems };
+}

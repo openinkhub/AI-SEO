@@ -6,12 +6,13 @@ import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
 import { Credential, loadCredential } from './network-signer';
 import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
-import { buildAccount, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, NetworkOptions } from './network-map';
+import { ArticleInput, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
+import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkResult } from './network-result.entity';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
 export type Scope = 'all' | 'live' | 'custom';
-interface Job { kind: NetworkKind; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
+interface Job { kind: NetworkKind | 'article'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
 const PARALLEL: Record<NetworkKind, number> = { account: 15, author: 10, profile: 15, 'profile-remove': 15, keys: 15, ping: 25 };
@@ -23,6 +24,8 @@ export class NetworkService {
 
   constructor(
     @InjectRepository(NetworkResult) private readonly repo: Repository<NetworkResult>,
+    @InjectRepository(NetworkArticle) private readonly artRepo: Repository<NetworkArticle>,
+    @InjectRepository(NetworkArticleDoc) private readonly docRepo: Repository<NetworkArticleDoc>,
     private readonly customers: CustomersService,
   ) {}
 
@@ -207,6 +210,116 @@ export class NetworkService {
     } catch (e: any) {
       return { ok: false, http: 0, message: e && e.name === 'AbortError' ? 'Timed out' : (e.message || 'No response'), url: null };
     } finally { clearTimeout(timer); }
+  }
+
+
+  // ---------------- Articles: signed publishing as a Verified Author, no API key (plugin 4.18.12+) ----------------
+
+  private startArticleJob(customerId: string, sites: string[], body: string, action: string, ref: string) {
+    const cred = this.credential();
+    const running = this.jobs.get(customerId);
+    if (running && !running.finishedAt) throw new BadRequestException('A network call is already running. Wait for it to finish.');
+    if (!sites.length) throw new BadRequestException('No sites to send to.');
+    const job: Job = { kind: 'article', total: sites.length, done: 0, startedAt: Date.now() };
+    this.jobs.set(customerId, job);
+    void (async () => {
+      try {
+        await fanout(sites, 'POST', NETWORK_PATHS.articles, body, cred, {
+          parallel: 10, timeoutMs: 90000,
+          onResult: async (r) => {
+            job.done++;
+            try { await this.saveArticle(customerId, ref, action, r); } catch (e: any) { this.log.warn(`save article ${r.site}: ${e.message}`); }
+          },
+        });
+      } catch (e: any) {
+        job.error = e.message; this.log.error(`article job failed: ${e.message}`);
+      } finally { job.finishedAt = Date.now(); }
+    })();
+    return { started: true, sites: sites.length, ref };
+  }
+
+  private async saveArticle(customerId: string, ref: string, action: string, r: SiteResult) {
+    let row = await this.artRepo.findOne({ where: { customerId, ref, site: r.site } });
+    if (!row) row = this.artRepo.create({ customerId, ref, site: r.site });
+    const b = r.body ?? {};
+    row.action = action;
+    row.status = r.status.slice(0, 12);
+    row.http = r.http;
+    row.message = String(r.message || '').slice(0, 600);
+    if (r.ok) {
+      row.postId = b.post_id != null ? String(b.post_id).slice(0, 40) : row.postId;
+      row.url = typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 500) : row.url;
+      row.postStatus = typeof b.post_status === 'string' ? b.post_status.slice(0, 20) : (action === 'unpublish' ? 'draft' : action === 'delete' ? 'trash' : row.postStatus);
+      row.quotaStatus = typeof b.quota_status === 'string' ? b.quota_status.slice(0, 40) : null;
+    }
+    await this.artRepo.save(row);
+  }
+
+  private loginOf(cust: any): string { return loginEmail(cust); }
+
+  // New article or an edit (same ref): validates, keeps the text, sends to the chosen sites in the background.
+  async publishArticle(customerId: string, input: ArticleInput, scope: Scope, custom?: string[]) {
+    const cust = await this.customers.findOne(customerId);
+    const email = this.loginOf(cust);
+    const a: ArticleInput = { ...input };
+    if (!a.ref || !String(a.ref).trim()) a.ref = `eng-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const { fields, problems } = buildArticle(a, email);
+    if (problems.length) throw new BadRequestException({ message: problems });
+    if (scope === 'all') throw new BadRequestException('Choose the sites the customer picked (live sites or a list), not every network site.');
+    const sites = this.sitesFor(scope, custom);
+    const ref = String(fields.ref);
+    await this.credential();
+    let doc = await this.docRepo.findOne({ where: { customerId, ref } });
+    if (!doc) doc = this.docRepo.create({ customerId, ref });
+    doc.title = String(fields.title).slice(0, 300);
+    doc.payload = JSON.stringify(fields);
+    doc.sites = sites.join('\n');
+    const started = this.startArticleJob(customerId, sites, JSON.stringify({ ...fields, email, action: 'publish' }), 'publish', ref);
+    await this.docRepo.save(doc);
+    return started;
+  }
+
+  // Send the same ref again to the sites that failed (or never answered): the ref prevents duplicates.
+  async retryArticle(customerId: string, ref: string) {
+    const doc = await this.docRepo.findOne({ where: { customerId, ref } });
+    if (!doc) throw new NotFoundException('Unknown article.');
+    const cust = await this.customers.findOne(customerId);
+    const rows = await this.artRepo.find({ where: { customerId, ref } });
+    const done = new Set(rows.filter((r) => r.status !== 'error').map((r) => r.site));
+    const sites = doc.sites.split('\n').filter((s) => s && !done.has(s));
+    if (!sites.length) throw new BadRequestException('Every site already answered ok for this article.');
+    const fields = JSON.parse(doc.payload);
+    return this.startArticleJob(customerId, sites, JSON.stringify({ ...fields, email: this.loginOf(cust), action: 'publish' }), 'publish', ref);
+  }
+
+  // Unpublish (back to draft) or delete (to trash) on the sites where this ref was sent.
+  async articleAction(customerId: string, ref: string, action: string) {
+    if (action !== 'unpublish' && action !== 'delete') throw new BadRequestException('Action must be unpublish or delete.');
+    if (!REF_RE.test(ref || '')) throw new BadRequestException('Unknown article.');
+    const cust = await this.customers.findOne(customerId);
+    const email = this.loginOf(cust);
+    if (!email) throw new BadRequestException('Registered Email (the login email) is required.');
+    const rows = await this.artRepo.find({ where: { customerId, ref } });
+    const sites = rows.filter((r) => r.status !== 'error' && r.status !== (action === 'delete' ? 'deleted' : 'unpublished') && !(action === 'unpublish' && r.status === 'deleted')).map((r) => r.site);
+    if (!sites.length) throw new BadRequestException(action === 'delete' ? 'Nothing left to delete.' : 'Nothing left to unpublish.');
+    return this.startArticleJob(customerId, sites, JSON.stringify({ email, ref, action }), action, ref);
+  }
+
+  async articles(customerId: string) {
+    await this.customers.findOne(customerId);
+    const docs = await this.docRepo.find({ where: { customerId }, order: { updatedAt: 'DESC' }, take: 100 });
+    const rows = await this.artRepo.find({ where: { customerId } });
+    return docs.map((d) => {
+      let fields: Record<string, unknown> = {};
+      try { fields = JSON.parse(d.payload); } catch { /* keep empty */ }
+      return {
+        ref: d.ref, title: d.title, updatedAt: d.updatedAt, fields,
+        sites: rows.filter((r) => r.ref === d.ref).map((r) => ({
+          site: r.site, action: r.action, status: r.status, http: r.http, message: r.message, postId: r.postId,
+          url: r.url, postStatus: r.postStatus, quotaStatus: r.quotaStatus, updatedAt: r.updatedAt,
+        })),
+      };
+    });
   }
 
   // exposed for tests

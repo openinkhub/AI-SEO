@@ -3,7 +3,7 @@
 // (src/network/); this file only draws the panel. NetworkPanel.render(boxEl, customer, api, opts)
 //   api(path, {method, body}) -> Promise (the dashboard's authenticated fetch helper)
 var NetworkPanel = (function () {
-  var S = { cid: null, timer: null, state: null, busy: {}, msg: {}, open: {} };
+  var S = { cid: null, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '' };
   var STEPS = [
     { kind: 'account', n: 1, title: 'Login account', btn: 'Create account',
       text: 'Creates the person\'s verified login on every site (same email, one account per site). Safe to repeat: sites that already have it answer "exists".' },
@@ -12,7 +12,7 @@ var NetworkPanel = (function () {
     { kind: 'profile', n: 3, title: 'Business Profile', btn: 'Create Business Profile link',
       text: 'The public business page (industry / domain / sector / brand). Verified only with a registered GST / CIN / Udyam and "business checked" ticked; otherwise it is live as "verification pending".' },
     { kind: 'keys', n: 4, title: 'Article publishing keys', btn: 'Create publishing keys',
-      text: 'One API key per site for article posting (Verified Authors only, max 5 per site). Keys are stored encrypted and never shown on this page; sites that already have a key are skipped.' }
+      text: 'Optional. Not needed for the "Publish article" section below (that is signed by the Engine). Only for customers who publish from their own tools: one API key per site (Verified Authors only, max 5 per site), stored encrypted and never shown on this page.' }
   ];
 
   function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
@@ -36,11 +36,11 @@ var NetworkPanel = (function () {
 
   function render(box, cust, api) {
     stop();
-    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, api: api, cust: cust, box: box };
-    box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; publishing keys</h2>' +
+    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', api: api, cust: cust, box: box };
+    box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
       '<p class="lead">Admin only. The Engine signs each call with the network private key (kept in the server settings, never on this page) and sends it to the Openink network sites. Details come from this customer\'s Company Profile; nothing is sent while a call still has problems listed.</p>' +
-      '<div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div></section>';
+      '<div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
     $('netPingBtn').addEventListener('click', ping);
     load(true);
   }
@@ -51,8 +51,9 @@ var NetworkPanel = (function () {
       if (cid !== S.cid) return;
       if (!$('netSteps')) { stop(); return; } // the page was left
       S.state = st;
-      if (first) drawOpts();
+      if (first) { drawOpts(); drawArtForm(); }
       draw();
+      loadArts();
       var running = (st.job && !st.job.finishedAt) || (st.pingJob && !st.pingJob.finishedAt);
       if (running && !S.timer) S.timer = setInterval(function () { load(false); }, 2000);
       if (!running) stop();
@@ -129,6 +130,123 @@ var NetworkPanel = (function () {
     });
     $('netSteps').innerHTML = h;
     wire();
+  }
+
+
+  // ---------- Publish article (signed by the Engine as the customer's Verified Author; no API key) ----------
+  var AFIELDS = [
+    ['title', 'Title'], ['subtitle', 'Subtitle (optional)'], ['category', 'Category (optional)'], ['tags', 'Tags, comma separated (optional)'],
+    ['featured_image_url', 'Featured image (https link, optional)'], ['seo_title', 'SEO title (optional)'], ['meta_description', 'Meta description (optional)'],
+    ['target_keyword_1', 'Target keyword 1 (optional)'], ['target_keyword_2', 'Target keyword 2 (optional)'], ['external_url', 'External URL (optional)']
+  ];
+
+  function drawArtForm() {
+    var h = '<div class="net-step"><h3>5. Publish article</h3>' +
+      '<p class="lead">Signed by the Engine as this customer\'s <b>Verified Author</b> (step 2 must be done on each site). No API key. Each site screens the article, credits the author, and allows <b>one published article per author per day</b>: a second one that day is saved as a draft (&quot;daily limit&quot;). Send the same ref again the next day to publish it. Sending the same ref again always <b>edits</b> that article.</p>' +
+      '<div class="net-opts" id="netAForm">';
+    AFIELDS.forEach(function (f) { h += '<label style="display:block">' + esc(f[1]) + '<input type="text" id="netA_' + f[0] + '" style="width:100%"></label>'; });
+    h += '<label style="display:block">Answer summary (optional)<textarea id="netA_answer_summary" rows="2"></textarea></label>' +
+      '<label style="display:block;grid-column:1/-1">Content (HTML)<textarea id="netA_content" rows="9" placeholder="&lt;p&gt;Intro…&lt;/p&gt;&lt;h2&gt;…&lt;/h2&gt;"></textarea></label>' +
+      '<label style="display:block">Status <select id="netA_status"><option value="publish">Publish</option><option value="draft">Save as draft</option></select></label>' +
+      '<label style="display:block">Ref (leave empty for a new article) <input type="text" id="netA_ref" style="width:100%" placeholder="auto"></label>' +
+      '<div><label>Send to <select id="netAScope"><option value="custom">Only the sites I list (what the customer chose)</option><option value="live">All live sites</option></select></label>' +
+      '<textarea id="netASites" rows="3" placeholder="One site per line, e.g. https://openinkhub.blog" style="margin-top:4px"></textarea></div></div>' +
+      '<div class="net-row"><button type="button" class="primary" id="netAPublish">Send article</button><button type="button" id="netAClear">Clear form</button></div>' +
+      '<div id="netAMsg"></div><div id="netArtList"></div></div>';
+    $('netArt').innerHTML = h;
+    $('netAScope').addEventListener('change', function () { $('netASites').style.display = $('netAScope').value === 'custom' ? '' : 'none'; });
+    $('netAPublish').addEventListener('click', sendArticle);
+    $('netAClear').addEventListener('click', function () { fillForm({}, ''); });
+  }
+
+  function fillForm(f, sites) {
+    AFIELDS.forEach(function (k) { var e = $('netA_' + k[0]); if (e) e.value = k[0] === 'tags' ? (Array.isArray(f.tags) ? f.tags.join(', ') : (f.tags || '')) : (f[k[0]] || ''); });
+    ['answer_summary', 'content', 'ref'].forEach(function (k) { var e = $('netA_' + k); if (e) e.value = f[k] || ''; });
+    $('netA_status').value = f.status === 'draft' ? 'draft' : 'publish';
+    $('netAScope').value = 'custom'; $('netASites').style.display = ''; $('netASites').value = sites || '';
+    $('netAMsg').innerHTML = f.ref ? '<div class="net-warn good">Editing ref ' + esc(f.ref) + ': Send article updates it on the sites (no copy).</div>' : '';
+  }
+
+  function utf8b64(str) { return btoa(unescape(encodeURIComponent(str))); }
+
+  function sendArticle() {
+    var cid = S.cid, a = {};
+    AFIELDS.forEach(function (k) { a[k[0]] = $('netA_' + k[0]).value; });
+    ['answer_summary', 'content', 'ref', 'status'].forEach(function (k) { a[k] = $('netA_' + k).value; });
+    var scope = $('netAScope').value, sites = scope === 'custom' ? $('netASites').value : '';
+    if (scope === 'custom' && !sites.trim()) { $('netAMsg').innerHTML = '<div class="net-fix">List the sites the customer chose, or pick "All live sites".</div>'; return; }
+    if (scope === 'live' && !window.confirm('Send this article to ALL live sites?')) return;
+    $('netAMsg').innerHTML = '<span class="muted">Sending…</span>';
+    S.api('/network/customers/' + cid + '/articles', { method: 'POST', body: { data: utf8b64(JSON.stringify({ article: a, scope: scope, sites: sites })) } })
+      .then(function (r) {
+        if (cid !== S.cid) return;
+        $('netAMsg').innerHTML = '<div class="net-warn good">Sent to ' + r.sites + ' site(s). Ref: <b>' + esc(r.ref) + '</b>. Results appear below.</div>';
+        $('netA_ref').value = r.ref; stop(); return load(false);
+      })
+      .catch(function (err) { var m = err.message; $('netAMsg').innerHTML = '<div class="net-fix">' + (Array.isArray(m) ? '<ul>' + m.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : esc(m)) + '</div>'; });
+  }
+
+  function loadArts() {
+    var cid = S.cid;
+    return S.api('/network/customers/' + cid + '/articles').then(function (list) { if (cid !== S.cid) return; S.arts = list || []; drawArtList(); }).catch(function () { /* list is optional */ });
+  }
+
+  function artCounts(sites) {
+    var c = { pub: 0, draft: 0, quota: 0, fail: 0, off: 0 };
+    sites.forEach(function (r) {
+      if (r.status === 'error') c.fail++;
+      else if (r.status === 'deleted' || r.status === 'unpublished') c.off++;
+      else if (r.postStatus === 'publish') c.pub++;
+      else { c.draft++; if (r.quotaStatus === 'daily_limit_reached') c.quota++; }
+    });
+    return c;
+  }
+
+  function drawArtList() {
+    var box = $('netArtList'); if (!box) return;
+    if (!S.arts.length) { box.innerHTML = ''; return; }
+    var busy = S.state && S.state.job && !S.state.job.finishedAt;
+    var h = '<table class="net-tbl"><thead><tr><th>Article</th><th>Result per site</th><th></th></tr></thead><tbody>';
+    S.arts.forEach(function (a) {
+      var c = artCounts(a.sites);
+      h += '<tr><td><b>' + esc(a.title) + '</b><br><span class="muted">' + esc(a.ref) + ' · ' + esc(when(a.updatedAt)) + '</span></td><td>' +
+        (c.pub ? '<span class="badge ok">' + c.pub + ' published</span> ' : '') + (c.draft ? '<span class="badge">' + c.draft + ' draft' + (c.quota ? ' (' + c.quota + ' daily limit)' : '') + '</span> ' : '') +
+        (c.off ? '<span class="badge">' + c.off + ' unpublished/deleted</span> ' : '') + (c.fail ? '<span class="badge fail">' + c.fail + ' failed</span> ' : '') +
+        (!a.sites.length ? '<span class="muted">waiting…</span> ' : '') + '<a href="#" data-art-toggle="' + esc(a.ref) + '">' + (S.aopen[a.ref] ? 'hide sites' : 'show sites') + '</a></td><td style="white-space:nowrap">' +
+        '<button type="button" data-art-edit="' + esc(a.ref) + '">Edit</button> ' +
+        '<button type="button" data-art-act="retry" data-ref="' + esc(a.ref) + '"' + (busy ? ' disabled' : '') + '>Retry missing</button> ' +
+        '<button type="button" data-art-act="unpublish" data-ref="' + esc(a.ref) + '"' + (busy ? ' disabled' : '') + '>Unpublish</button> ' +
+        '<button type="button" data-art-act="delete" data-ref="' + esc(a.ref) + '"' + (busy ? ' disabled' : '') + '>Delete</button></td></tr>';
+      if (S.aopen[a.ref]) {
+        h += '<tr><td colspan="3"><table class="net-tbl"><thead><tr><th>Site</th><th>Result</th><th>Post</th><th>Message / link</th></tr></thead><tbody>';
+        a.sites.slice().sort(function (x, y) { return (x.status === 'error' ? 0 : 1) - (y.status === 'error' ? 0 : 1) || x.site.localeCompare(y.site); }).forEach(function (r) {
+          h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + (r.status === 'error' ? 'fail' : 'ok') + '">' + esc(r.status) + '</span></td><td>' + esc(r.postStatus || '') + (r.quotaStatus ? ' <span class="badge">' + esc(r.quotaStatus.replace(/_/g, ' ')) + '</span>' : '') +
+            '</td><td class="msg">' + (r.status === 'error' ? esc(r.message) : '') + (r.url ? ' <a href="' + esc(r.url) + '" target="_blank" rel="noopener">open</a>' : '') + '</td></tr>';
+        });
+        h += '</tbody></table></td></tr>';
+      }
+    });
+    box.innerHTML = h + '</tbody></table>';
+    Array.prototype.forEach.call(box.querySelectorAll('[data-art-toggle]'), function (x) { x.addEventListener('click', function (e) { e.preventDefault(); var r = x.getAttribute('data-art-toggle'); S.aopen[r] = !S.aopen[r]; drawArtList(); }); });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-art-edit]'), function (x) {
+      x.addEventListener('click', function () {
+        var ref = x.getAttribute('data-art-edit');
+        var a = S.arts.filter(function (z) { return z.ref === ref; })[0]; if (!a) return;
+        var f = a.fields || {}; f.ref = a.ref;
+        fillForm(f, a.sites.map(function (r) { return r.site; }).join('\n'));
+        $('netAForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-art-act]'), function (x) {
+      x.addEventListener('click', function () {
+        var act = x.getAttribute('data-art-act'), ref = x.getAttribute('data-ref'), cid = S.cid;
+        if (act === 'delete' && !window.confirm('Delete this article (move to trash) on every site where it was sent?')) return;
+        if (act === 'unpublish' && !window.confirm('Take this article back to draft on every site where it was sent?')) return;
+        S.api('/network/customers/' + cid + '/articles/' + encodeURIComponent(ref) + '/' + act, { method: 'POST', body: {} })
+          .then(function () { if (cid === S.cid) { stop(); return load(false); } })
+          .catch(function (err) { var m = $('netAMsg'); if (m) m.innerHTML = '<div class="net-fix">' + esc(err.message) + '</div>'; });
+      });
+    });
   }
 
   function pingHtml(st) {
