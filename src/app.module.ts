@@ -13,6 +13,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { EmailModule } from './email/email.module';
 import { BillingModule } from './billing/billing.module';
 import { StorageAdminModule } from './storage-admin/storage-admin.module';
+import { LogoModule } from './logo/logo.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { StorageAdminModule } from './storage-admin/storage-admin.module';
     PageImagesModule,
     BillingModule,
     StorageAdminModule,
+    LogoModule,
     AuditsModule,
     EmailModule,
     OnboardingModule,

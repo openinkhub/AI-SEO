@@ -148,7 +148,7 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261216a"></script>
+<script src="profile-fields.js?v=20261216b"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -2360,6 +2360,7 @@
     });
     h += '</div></section>';
     document.getElementById('layer2').innerHTML = h;
+    ProfileFields.setLogoUploader(function(file){ var fd = new FormData(); fd.append('file', file); return api('/customers/' + cust.id + '/logo', { method: 'POST', body: fd }); });
     if (ProfileFields.wireTaxonomy) ProfileFields.wireTaxonomy(document.getElementById('profileForm'));
     PROFILE_FIELD_GROUPS.forEach(function(g, gi){ updateGroupCount(gi); });
     Array.prototype.forEach.call(document.querySelectorAll('.group-save-btn'), function(btn){

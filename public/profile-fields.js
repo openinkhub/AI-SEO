@@ -37,7 +37,7 @@ var ProfileFields = (function () {
       ['mission_statement', 'Mission Statement'], ['brand_slogan', 'Brand Slogan'],
       ['company_profile', 'Company Profile (max 3,000 characters)'],
       ['business_about', 'About the Business (50-1,500 characters)'],
-      ['logo_url', 'Business Logo URL (https link, PNG/JPG/WebP)'],
+      ['logo_url', 'Business Logo (https link, or upload PNG/JPG/WebP up to 2 MB)'],
       ['ownership', 'Owners / Founders (one per line: Name - Designation)'],
       ['team_size', 'Team Size (e.g. 11-50 or 200+)'],
       ['content_responsibility', 'Accuracy of Business Information'] ] },
@@ -230,8 +230,45 @@ var ProfileFields = (function () {
     var dis = na ? ' disabled' : '';
     var box = '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
     if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '"' + dis + '>' + e(value) + '</textarea>' + box;
-    return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + box;
+    var logo = key === 'logo_url' ? logoHtml(value) : '';
+    return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + logo + box;
   }
+  // Business logo: paste a link OR upload a file (the page sets ProfileFields.logoUploader(file) -> Promise<{url}>).
+  function logoHtml(value) {
+    var u = /^https:\/\/\S+$/i.test(String(value || '')) ? String(value) : '';
+    return '<span class="logo-up"><span class="logo-row"><input type="file" data-logo-file accept="image/png,image/jpeg,image/webp"> ' +
+      '<small class="logo-msg">or upload a PNG / JPG / WebP file (max 2 MB)</small></span>' +
+      '<img class="logo-prev" alt="Logo preview" src="' + bEsc(u) + '"' + (u ? '' : ' style="display:none"') + '></span>';
+  }
+  function setLogoPreview(wrap, url) {
+    var img = wrap && wrap.querySelector('.logo-prev');
+    if (!img) return;
+    var ok = /^https:\/\/\S+$/i.test(url || '');
+    img.style.display = ok ? '' : 'none';
+    if (ok) img.src = url; else img.removeAttribute('src');
+  }
+  function uploadLogo(inputEl) {
+    var wrap = inputEl.closest('.profile-field');
+    var msg = wrap.querySelector('.logo-msg');
+    var el = wrap.querySelector('[data-key="logo_url"]');
+    var f = inputEl.files && inputEl.files[0];
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { msg.textContent = 'The logo is over 2 MB.'; msg.style.color = '#dc2626'; inputEl.value = ''; return; }
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { msg.textContent = 'Choose a PNG, JPG or WebP image.'; msg.style.color = '#dc2626'; inputEl.value = ''; return; }
+    if (!api.logoUploader) { msg.textContent = 'Upload is not available here.'; msg.style.color = '#dc2626'; return; }
+    msg.textContent = 'Uploading…'; msg.style.color = '';
+    inputEl.disabled = true;
+    api.logoUploader(f).then(function (r) {
+      var na = wrap.querySelector('[data-na-for="logo_url"]');
+      if (na && na.checked) { na.checked = false; applyNA(na, false); }
+      el.value = r.url; el.disabled = false;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      msg.textContent = 'Uploaded. The link is filled in above - save the section to keep it.'; msg.style.color = '#16a34a';
+    }).catch(function (err) {
+      msg.textContent = 'Upload failed: ' + (err && err.message ? err.message : 'error'); msg.style.color = '#dc2626';
+    }).then(function () { inputEl.disabled = false; inputEl.value = ''; });
+  }
+  var api = {};
   // Applies every NA tick under rootEl to its field (also after a taxonomy dropdown was built in front of it).
   function syncNA(rootEl) {
     Array.prototype.forEach.call(rootEl.querySelectorAll('input[data-na-for]'), function (cb) { applyNA(cb, false); });
@@ -258,12 +295,17 @@ var ProfileFields = (function () {
     document.addEventListener('change', function (ev) {
       var t = ev.target;
       if (t && t.getAttribute && t.getAttribute('data-na-for')) applyNA(t, true);
+      else if (t && t.hasAttribute && t.hasAttribute('data-logo-file')) uploadLogo(t);
+    });
+    document.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (t && t.getAttribute && t.getAttribute('data-key') === 'logo_url') setLogoPreview(t.closest('.profile-field'), t.value);
     });
   }
   (function () {
     if (typeof document === 'undefined' || document.getElementById('pf-req-css')) return;
     var st = document.createElement('style'); st.id = 'pf-req-css';
-    st.textContent = '.profile-field .na-box input{padding:0!important;border:0!important;width:auto!important;background:none!important}.na-box{display:flex;flex-direction:row;align-items:center;gap:5px;margin-top:4px;font-size:11px;font-weight:400;color:#6b7280;cursor:pointer}.req{color:#dc2626}.profile-field.missing>span{color:#dc2626}.profile-field.missing input,.profile-field.missing textarea,.profile-field.missing select{border-color:#dc2626!important;background:#fef2f2}';
+    st.textContent = '.logo-up{display:flex;flex-direction:column;gap:4px;margin-top:4px}.logo-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.profile-field .logo-row input[type=file]{width:auto!important;padding:2px!important;border:0!important;font-size:12px}.logo-msg{font-size:11px;color:#6b7280}.logo-prev{max-width:140px;max-height:64px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;background:#fff}.profile-field .na-box input{padding:0!important;border:0!important;width:auto!important;background:none!important}.na-box{display:flex;flex-direction:row;align-items:center;gap:5px;margin-top:4px;font-size:11px;font-weight:400;color:#6b7280;cursor:pointer}.req{color:#dc2626}.profile-field.missing>span{color:#dc2626}.profile-field.missing input,.profile-field.missing textarea,.profile-field.missing select{border-color:#dc2626!important;background:#fef2f2}';
     document.head.appendChild(st);
   })();
 
@@ -455,6 +497,7 @@ var ProfileFields = (function () {
 
   return {
     wireTaxonomy: wireTaxonomy,
+    setLogoUploader: function (fn) { api.logoUploader = fn; },
     syncNA: syncNA,
     isNA: isNA,
     LEGAL_KEYS: LEGAL_KEYS,
