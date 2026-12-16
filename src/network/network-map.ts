@@ -234,6 +234,7 @@ export function buildBusiness(c: CustomerLike, opts: NetworkOptions): Built {
   });
   const social = SOCIAL_PLATFORMS.filter(([key]) => k.opt(key)).map(([key, platform]) => ({ platform, url: k.opt(key) }));
   if (!social.length) k.problems.push('At least one social profile link is required');
+  for (const sl of social) if (!/^https?:\/\/\S+$/i.test(sl.url)) k.problems.push(`${sl.platform} link must start with https://`);
   payload.social_links = social;
   payload.founded_year = k.req('founded_year', 'Founded year', { re: /^\d{4}$/, reMsg: 'must be a 4-digit year' });
   payload.team_size = k.req('team_size', 'Team size');

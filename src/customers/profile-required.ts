@@ -6,22 +6,35 @@ export const MANDATORY_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size', 'services_offered', 'competitors',
+  // Required by the Openink network API (Business Profile + Verified Author): see API_REQUIRED_KEYS.
+  'registration_status',
+  'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
+  'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
 ];
 // Legal & Certifications: at least one of these must be filled (a value, or NA).
 export const LEGAL_KEYS = [
   'registration_status', 'aadhaar', 'trademark', 'patent', 'copyright', 'design_patent', 'certifications',
   'licenses', 'gst', 'cin', 'udyam', 'iso', 'awards', 'govt_recognition',
 ];
-// Any field can be answered "NA" (not applicable) - except these two (the accuracy confirmation must be "yes";
-// Registered / Not registered already has its own "not" answer). Same list as NO_NA_KEYS in profile-fields.js.
-const NO_NA_KEYS = ['content_responsibility', 'registration_status'];
+// Any field can be answered "NA" (not applicable) - EXCEPT the fields the Openink network API requires (Business Profile and
+// Verified Author calls): the sites refuse a missing or NA value. Same list as API_REQUIRED_KEYS in profile-fields.js.
+export const API_REQUIRED_KEYS = [
+  'legal_name', 'brand_name', 'registration_status', 'industry', 'business_domain', 'sector', 'primary_business_category',
+  'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town',
+  'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
+  'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
+  'address_line_1', 'ownership', 'founded_year', 'team_size',
+  'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
+  'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
+];
+const NO_NA_KEYS = API_REQUIRED_KEYS;
 export const isNA = (v: unknown): boolean => {
   if (Array.isArray(v)) return v.length === 1 && isNA(v[0]);
   return String(v == null ? '' : v).trim().toUpperCase() === 'NA';
 };
 const SOCIAL_KEYS = ['linkedin', 'facebook', 'instagram', 'twitter', 'threads', 'pinterest', 'tumblr', 'youtube'];
 const UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
-const MAXLEN: Record<string, number> = { legal_name: 200, brand_name: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
+const MAXLEN: Record<string, number> = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
 const LABEL = (k: string) => k.replace(/_/g, ' ');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -29,7 +42,7 @@ type Profile = Record<string, unknown>;
 const val = (p: Profile, k: string): string | string[] => {
   const v = p[k];
   if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
-  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'products_services', 'brand_usps', 'ownership'].includes(k)) {
+  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'products_services', 'brand_usps', 'ownership', 'author_expertise'].includes(k)) {
     return v.split('\n').map((x) => x.trim()).filter(Boolean);
   }
   return v == null ? '' : String(v).trim();
@@ -44,7 +57,10 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
     if (partial && !(k in profile)) continue;
     const v = val(profile, k);
     if (isEmpty(v)) { bad(k, 'is required'); continue; }
-    if (!NO_NA_KEYS.includes(k) && isNA(v)) continue; // NA = answered, not applicable
+    if (isNA(v)) {
+      if (NO_NA_KEYS.includes(k)) bad(k, 'cannot be NA - the Openink network needs a real value');
+      continue; // NA = answered, not applicable
+    }
     const t = Array.isArray(v) ? '' : v;
     if (MAXLEN[k] && t.length > MAXLEN[k]) bad(k, `is too long (max ${MAXLEN[k]} characters)`);
     else if (k === 'business_about' && (t.length < 50 || t.length > 1500)) bad(k, 'must be 50-1,500 characters');
@@ -55,20 +71,26 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
     else if (k === 'logo_url' && !/^https:\/\/\S+$/i.test(t)) bad(k, 'must be an https link');
     else if (k === 'content_responsibility' && t !== 'yes') bad(k, 'must be confirmed');
     else if (k === 'seed_keywords' && Array.isArray(v) && v.length > 10) bad(k, 'allows 1-10 keywords');
+    else if (k === 'author_mobile' && !/^\d{10}$/.test(t)) bad(k, 'must be 10 digits, no country code');
+    else if (k === 'author_bio' && (t.length < 50 || t.length > 1000)) bad(k, 'must be 50-1,000 characters');
+    else if (k === 'author_age_confirm' && t !== 'adult') bad(k, 'must be confirmed as adult');
+    else if (k === 'author_linkedin_url' && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(t)) bad(k, 'must look like https://www.linkedin.com/in/...');
+    else if (k === 'author_photo_url' && !/^https:\/\/\S+$/i.test(t)) bad(k, 'must be an https link to a JPG, PNG or WebP image');
   }
   const filled = (k: string) => !isEmpty(val(profile, k));
+  const real = (k: string) => filled(k) && !isNA(val(profile, k));
   if (!partial) {
-    if (!SOCIAL_KEYS.some(filled)) bad('linkedin', 'needs at least one social profile link');
+    if (!SOCIAL_KEYS.some((k) => real(k) && /^https?:\/\/\S+$/i.test(String(val(profile, k))))) bad('linkedin', 'needs at least one real social profile link (https://..., not NA)');
     if (!LEGAL_KEYS.some(filled)) bad('registration_status', 'needs at least one Legal & Certifications field filled (or NA)');
     const et = String(val(profile, 'entity_type'));
     const reg = String(val(profile, 'registration_status'));
     // The explicit Registered / Not registered answer decides; without it the entity type does.
     const needsReg = reg ? reg === 'Registered' : !!et && !UNREGISTERED_TYPES.includes(et);
-    if (needsReg && !['gst', 'cin', 'udyam'].some(filled)) bad('gst', 'needs a GST, CIN or Udyam number (or NA) for a registered business');
+    if (needsReg && !['gst', 'cin', 'udyam'].some(real)) bad('gst', 'needs a real GST, CIN or Udyam number (not NA) for a registered business');
   }
   if (!(partial && !('registration_status' in profile))) {
     const r = String(val(profile, 'registration_status'));
-    if (r !== '' && r !== 'Registered' && r !== 'Not registered') bad('registration_status', 'must be Registered or Not registered');
+    if (r !== '' && !isNA(r) && r !== 'Registered' && r !== 'Not registered') bad('registration_status', 'must be Registered or Not registered');
   }
   if (!(partial && !('aadhaar' in profile))) {
     const ad = String(val(profile, 'aadhaar'));

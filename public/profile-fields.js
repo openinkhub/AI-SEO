@@ -85,9 +85,9 @@ var ProfileFields = (function () {
       ['design_patent', 'Design Patent'], ['certifications', 'Certifications'],
       ['licenses', 'Licenses'], ['gst', 'GST'], ['cin', 'CIN'], ['udyam', 'Udyam'],
       ['iso', 'ISO'], ['awards', 'Awards'], ['govt_recognition', 'Government Recognition'] ] },
-    // Personal details of the person who owns the Openink Network login (Verified Author). Optional here; they are
-    // checked when the Verified Author / account call is sent from Profile > Account > Openink Network.
-    { title: 'Verified Author - Openink Network (needed only to create the Verified Author account)', fields: [
+    // Personal details of the person who owns the Openink Network login (Verified Author). Required by the API, so
+    // mandatory here; they are used by the calls sent from Profile > Account > Openink Network.
+    { title: 'Verified Author - Openink Network (all fields mandatory)', fields: [
       ['author_full_name', 'Author Full Name (legal name of the login owner)'], ['author_name', 'Author Display Name (optional, defaults to the full name)'],
       ['author_mobile', 'Author Mobile / WhatsApp (10 digits, no country code)'], ['author_phone_country', 'Author Country Code (e.g. +91)'],
       ['author_age_confirm', 'Author Age Confirmation'],
@@ -128,16 +128,32 @@ var ProfileFields = (function () {
     'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
-    'services_offered', 'competitors'
+    'services_offered', 'competitors',
+    // Required by the Openink network API (Business Profile sheet 3 + Verified Author sheet 2): see API_REQUIRED_KEYS.
+    'registration_status',
+    'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
+    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url'
   ];
   // Legal & Certifications: the section needs at least one field filled (a value, or NA).
   var LEGAL_KEYS = [
     'registration_status', 'aadhaar', 'trademark', 'patent', 'copyright', 'design_patent', 'certifications',
     'licenses', 'gst', 'cin', 'udyam', 'iso', 'awards', 'govt_recognition'
   ];
-  // Every field can be answered "NA" (tick the NA box) when it does not apply. Not these two: the accuracy
-  // confirmation must be "yes", and Registered / Not registered already has its own "not" answer.
-  var NO_NA_KEYS = ['content_responsibility', 'registration_status'];
+  // Every field can be answered "NA" (tick the NA box) when it does not apply - EXCEPT the fields the Openink network
+  // API requires (Business Profile + Verified Author calls): the sites refuse a missing or NA value, so these need a real
+  // answer and show no NA box. Registered / Not registered carries its own "not" answer.
+  var API_REQUIRED_KEYS = [
+    'legal_name', 'brand_name', 'registration_status', 'industry', 'business_domain', 'sector', 'primary_business_category',
+    'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town',
+    'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
+    'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
+    'address_line_1', 'ownership', 'founded_year', 'team_size',
+    'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
+    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url'
+  ];
+  var NO_NA_KEYS = API_REQUIRED_KEYS;
+  // Also no NA tick on the two optional author fields (display name / country code: NA means nothing there).
+  var NO_NA_BOX = API_REQUIRED_KEYS.concat(['author_name', 'author_phone_country']);
   function isNA(v) {
     if (Array.isArray(v)) return v.length === 1 && isNA(v[0]);
     return String(v == null ? '' : v).trim().toUpperCase() === 'NA';
@@ -154,7 +170,7 @@ var ProfileFields = (function () {
   };
   // Photos: paste a link or upload a file (same endpoint as the business logo).
   var PHOTO_KEYS = ['logo_url', 'author_photo_url'];
-  var MAXLEN = { legal_name: 200, brand_name: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
+  var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
   function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
   function val(p, k) {
@@ -164,7 +180,7 @@ var ProfileFields = (function () {
   }
   function empty(v) { return Array.isArray(v) ? v.length === 0 : v === ''; }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  function reg_bad(p) { var r = val(p, 'registration_status'); return r !== '' && r !== 'Registered' && r !== 'Not registered'; }
+  function reg_bad(p) { var r = val(p, 'registration_status'); return r !== '' && !isNA(r) && r !== 'Registered' && r !== 'Not registered'; }
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).
   function validate(profile, partial) {
     profile = profile || {};
@@ -174,7 +190,10 @@ var ProfileFields = (function () {
       if (partial && !(k in profile)) return;
       var v = val(profile, k);
       if (empty(v)) { bad(k, 'is required'); return; }
-      if (NO_NA_KEYS.indexOf(k) === -1 && isNA(v)) return; // NA = answered, not applicable
+      if (isNA(v)) {
+        if (NO_NA_KEYS.indexOf(k) !== -1) bad(k, 'cannot be NA - the Openink network needs a real value');
+        return; // NA = answered, not applicable
+      }
       if (MAXLEN[k] && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
       else if (k === 'business_about' && (v.length < 50 || v.length > 1500)) bad(k, 'must be 50-1,500 characters');
       else if (k === 'founded_year' && !(/^\d{4}$/.test(v) && +v >= 1800 && +v <= new Date().getFullYear())) bad(k, 'must be a 4-digit year, not in the future');
@@ -184,16 +203,22 @@ var ProfileFields = (function () {
       else if (k === 'logo_url' && !/^https:\/\/\S+$/i.test(v)) bad(k, 'must be an https link');
       else if (k === 'content_responsibility' && v !== 'yes') bad(k, 'must be confirmed');
       else if (k === 'seed_keywords' && v.length > 10) bad(k, 'allows 1-10 keywords');
+      else if (k === 'author_mobile' && !/^\d{10}$/.test(v)) bad(k, 'must be 10 digits, no country code');
+      else if (k === 'author_bio' && (v.length < 50 || v.length > 1000)) bad(k, 'must be 50-1,000 characters');
+      else if (k === 'author_age_confirm' && v !== 'adult') bad(k, 'must be confirmed as adult');
+      else if (k === 'author_linkedin_url' && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(v)) bad(k, 'must look like https://www.linkedin.com/in/...');
+      else if (k === 'author_photo_url' && !/^https:\/\/\S+$/i.test(v)) bad(k, 'must be an https link to a JPG, PNG or WebP image');
     });
     function filled(k) { return !empty(val(profile, k)); }
+    function real(k) { var v = val(profile, k); return !empty(v) && !isNA(v); }
     if (!partial) {
-      if (!SOCIAL_KEYS.some(filled)) bad('linkedin', 'needs at least one social profile link');
+      if (!SOCIAL_KEYS.some(function (k) { return real(k) && /^https?:\/\/\S+$/i.test(String(val(profile, k))); })) bad('linkedin', 'needs at least one real social profile link (https://..., not NA)');
       if (!LEGAL_KEYS.some(filled)) bad('registration_status', 'needs at least one Legal & Certifications field filled (or NA)');
       var et = val(profile, 'entity_type');
       var reg = val(profile, 'registration_status');
       // The explicit Registered / Not registered answer decides; without it the entity type does.
       var needsReg = reg ? reg === 'Registered' : (et && UNREGISTERED_TYPES.indexOf(et) === -1);
-      if (needsReg && !['gst', 'cin', 'udyam'].some(filled)) bad('gst', 'needs a GST, CIN or Udyam number (or NA) for a registered business');
+      if (needsReg && !['gst', 'cin', 'udyam'].some(real)) bad('gst', 'needs a real GST, CIN or Udyam number (not NA) for a registered business');
     }
     if (!(partial && !('registration_status' in profile)) && reg_bad(profile)) bad('registration_status', 'must be Registered or Not registered');
     if (!(partial && !('aadhaar' in profile))) {
@@ -242,8 +267,8 @@ var ProfileFields = (function () {
     }
     var na = isNA(value);
     var dis = na ? ' disabled' : '';
-    // Author details are personal and must be real: no NA tick (the network sites refuse NA).
-    var box = key.indexOf('author_') === 0 ? '' : '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
+    // No NA tick on the fields the Openink network API requires (the sites refuse NA).
+    var box = NO_NA_BOX.indexOf(key) !== -1 ? '' : '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
     if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '"' + dis + '>' + e(value) + '</textarea>' + box;
     var logo = PHOTO_KEYS.indexOf(key) !== -1 ? logoHtml(key, value) : '';
     return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + logo + box;
@@ -527,6 +552,7 @@ var ProfileFields = (function () {
     LONGTEXT_PROFILE_FIELDS: LONGTEXT_PROFILE_FIELDS,
     PROFILE_FIELD_GROUPS: PROFILE_FIELD_GROUPS,
     MANDATORY_KEYS: MANDATORY_KEYS,
+    API_REQUIRED_KEYS: API_REQUIRED_KEYS,
     isMandatory: isMandatory,
     reqMark: reqMark,
     controlHtml: controlHtml,
