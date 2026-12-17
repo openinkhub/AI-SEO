@@ -22,7 +22,7 @@ var ProfileFields = (function () {
     'locations', 'products_services', 'services_offered', 'competitors',
     'branches', 'group_companies', 'nameservers', 'ownership', 'author_expertise'
   ];
-  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about', 'author_bio'];
+  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about', 'author_bio', 'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'];
   var PROFILE_FIELD_GROUPS = [
     { title: 'Business Identity', fields: [
       ['brand_name', 'Brand Name'], ['legal_name', 'Legal Registered Name'],
@@ -95,7 +95,17 @@ var ProfileFields = (function () {
       ['author_qualification', 'Author Qualification'], ['author_experience', 'Author Experience (e.g. 8 years in B2B marketing)'],
       ['author_expertise', 'Author Expertise / Topics'], ['author_company', 'Author Works At (company name)'],
       ['author_linkedin_url', 'Author LinkedIn Profile (https://www.linkedin.com/in/...)'],
-      ['author_photo_url', 'Author Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] }
+      ['author_photo_url', 'Author Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] },
+    // Founder Q&A: sent as founder_qa with the Business Profile call. Answers 40-120 words work best, hard cap 700 characters.
+    // {Business} / {Domain} / {Industry} / {Business model} in the question are filled from the profile when it is sent.
+    { title: 'Founder Q&A - Openink Network (all fields mandatory; 40-120 words each, max 700 characters)', fields: [
+      ['founder_qa_1', 'Q1. Why did you start your business?'],
+      ['founder_qa_2', 'Q2. What problem in your domain did you see that others were not solving?'],
+      ['founder_qa_3', 'Q3. What does your business offer, in one or two sentences a first-time customer would understand?'],
+      ['founder_qa_4', 'Q4. Which of your products or services do customers use most, and why?'],
+      ['founder_qa_5', 'Q5. What is the biggest change you expect in your industry over the next three years?'],
+      ['founder_qa_6', 'Q6. Why did you choose your business model for your business?'],
+      ['founder_qa_7', 'Q7. What sets your business apart from other providers in your domain?'] ] }
   ];
   // Added 2026-10-07: Hostinger's edge CDN (hcdn) returns a bare 403
   // "Forbidden" for any request body with more than 10 leaf values, and
@@ -132,7 +142,8 @@ var ProfileFields = (function () {
     // Required by the Openink network API (Business Profile sheet 3 + Verified Author sheet 2): see API_REQUIRED_KEYS.
     'registration_status',
     'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url'
+    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
+    'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   // Legal & Certifications: the section needs at least one field filled (a value, or NA).
   var LEGAL_KEYS = [
@@ -149,7 +160,8 @@ var ProfileFields = (function () {
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
     'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url'
+    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
+    'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   var NO_NA_KEYS = API_REQUIRED_KEYS;
   // Also no NA tick on the two optional author fields (display name / country code: NA means nothing there).
@@ -170,7 +182,7 @@ var ProfileFields = (function () {
   };
   // Photos: paste a link or upload a file (same endpoint as the business logo).
   var PHOTO_KEYS = ['logo_url', 'author_photo_url'];
-  var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
+  var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, founder_qa_1: 700, founder_qa_2: 700, founder_qa_3: 700, founder_qa_4: 700, founder_qa_5: 700, founder_qa_6: 700, founder_qa_7: 700 };
   function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
   function val(p, k) {

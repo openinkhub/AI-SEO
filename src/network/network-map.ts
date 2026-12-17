@@ -35,6 +35,24 @@ const na = (p: Profile, k: string): boolean => isNA(p[k]);
 const https = (u: string): string => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
 const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
 
+// Founder Q&A (profile keys founder_qa_1..7), sent as `founder_qa` with the Business Profile call. {Business}, {Domain},
+// {Industry} and {Business model} are filled from the customer's profile. Answers: 40-120 words work best, hard cap 700 characters.
+export const FOUNDER_QUESTIONS = [
+  'Why did you start {Business}?',
+  'What problem in {Domain} did you see that others were not solving?',
+  'What does {Business} offer, in one or two sentences a first-time customer would understand?',
+  'Which of your products or services do customers use most, and why?',
+  'What is the biggest change you expect in {Industry} over the next three years?',
+  'Why did you choose a {Business model} model for {Business}?',
+  'What sets {Business} apart from other {Domain} providers?',
+];
+export const FOUNDER_MAX = 700;
+export function fillQuestion(q: string, p: Profile): string {
+  const get = (k: string, d: string) => { const v = text(p, k); return v && !na(p, k) ? v : d; };
+  return q.replace(/\{Business model\}/g, get('business_model', 'business')).replace(/\{Business\}/g, get('brand_name', get('legal_name', 'the business')))
+    .replace(/\{Domain\}/g, get('business_domain', 'this field')).replace(/\{Industry\}/g, get('industry', 'this industry'));
+}
+
 class Collector {
   problems: string[] = [];
   constructor(private p: Profile) {}
@@ -236,6 +254,10 @@ export function buildBusiness(c: CustomerLike, opts: NetworkOptions): Built {
   if (!social.length) k.problems.push('At least one social profile link is required');
   for (const sl of social) if (!/^https?:\/\/\S+$/i.test(sl.url)) k.problems.push(`${sl.platform} link must start with https://`);
   payload.social_links = social;
+  payload.founder_qa = FOUNDER_QUESTIONS.map((q, i) => ({
+    question: fillQuestion(q, p),
+    answer: k.req(`founder_qa_${i + 1}`, `Founder Q&A ${i + 1}`, { max: FOUNDER_MAX }),
+  }));
   payload.founded_year = k.req('founded_year', 'Founded year', { re: /^\d{4}$/, reMsg: 'must be a 4-digit year' });
   payload.team_size = k.req('team_size', 'Team size');
   const certs = k.optList('certifications');

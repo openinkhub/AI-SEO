@@ -10,6 +10,7 @@ export const MANDATORY_KEYS = [
   'registration_status',
   'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
   'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
+  'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 // Legal & Certifications: at least one of these must be filled (a value, or NA).
 export const LEGAL_KEYS = [
@@ -26,6 +27,7 @@ export const API_REQUIRED_KEYS = [
   'address_line_1', 'ownership', 'founded_year', 'team_size',
   'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
   'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
+  'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 const NO_NA_KEYS = API_REQUIRED_KEYS;
 export const isNA = (v: unknown): boolean => {
@@ -34,7 +36,7 @@ export const isNA = (v: unknown): boolean => {
 };
 const SOCIAL_KEYS = ['linkedin', 'facebook', 'instagram', 'twitter', 'threads', 'pinterest', 'tumblr', 'youtube'];
 const UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
-const MAXLEN: Record<string, number> = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500 };
+const MAXLEN: Record<string, number> = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((i) => [`founder_qa_${i}`, 700])) };
 const LABEL = (k: string) => k.replace(/_/g, ' ');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
