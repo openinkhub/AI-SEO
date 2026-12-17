@@ -78,7 +78,7 @@ export class OnboardingService {
   }
 
   // Admin action ("Send again"): re-sends the onboarding link so the
-  // customer can finish or update the profile. No field is mandatory, and
+  // customer can finish or update the profile. Mandatory fields still apply, and
   // the form opens pre-filled with everything already recorded. Unlike the
   // signup path this does NOT no-op after the first send, and it fails
   // loudly (the admin is watching) instead of swallowing a mail error.

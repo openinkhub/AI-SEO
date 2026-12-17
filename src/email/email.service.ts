@@ -143,6 +143,7 @@ export class EmailService {
     const loginText = account.username
       ? `\n\nYour username: ${account.username}\nYou can also sign in with your email address.${account.loginUrl ? '\nLog in: ' + account.loginUrl : ''}`
       : '';
+    const READY_TEXT = '\n\nHave ready (fields marked * are mandatory; where a field has an NA box you may tick it if it truly does not apply):\n- Business: legal and brand name, entity type, category, address, about text, tagline, products/services, keywords, competitor domains\n- Business logo: a link or upload (PNG, JPG or WebP, up to 2 MB)\n- Registration: GST / CIN / Udyam number if your business is registered, otherwise choose Not registered\n- At least one https social profile link\n- Author details (shown as your Verified Author on the Openink network): full name, 10-digit mobile, bio (50-1000 characters), job title, qualification, experience, expertise, company, LinkedIn profile link (linkedin.com/in/...) and a photo\n- Fields needed for your public author and business pages cannot be NA\n\nSave each of the 9 sections with its own button, then press Submit profile at the bottom. The profile is only marked complete when every mandatory field is filled.';
     const GOOGLE_TEXT = '\n\nGoogle access: in the "Google & Analytics IDs" section, give access to both addresses (Manager or Admin where available, otherwise add as a user):\n1. openink.in@gmail.com - Search Console, GA4, Tag Manager, Google Ads, Merchant Center, Ad Manager, Business Profile, YouTube\n2. keyword-planner@openink-hub-1785436666839.iam.gserviceaccount.com - Search Console (Restricted user) and GA4 (Viewer)';
     // resend = an admin sending the link again so the customer can finish or
     // update the profile. The form opens pre-filled with what is already saved.
@@ -153,8 +154,8 @@ export class EmailService {
         : 'Welcome to Openink Hub - complete your business profile',
       html: this.renderOnboardingHtml(companyName, onboardingUrl, resend, account),
       text: resend
-        ? `Hello!\n\nPlease review and complete your business profile here:\n${onboardingUrl}\n\nThe details we already have are filled in. Update anything and save - no field is mandatory.${GOOGLE_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`
-        : `Welcome to Openink Hub!\n\nComplete your business profile here:\n${onboardingUrl}${GOOGLE_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`,
+        ? `Hello!\n\nPlease review and complete your business profile here:\n${onboardingUrl}\n\nThe details we already have are filled in. Update anything and save. Fields marked * are mandatory, and the profile is marked complete only when all are filled.${READY_TEXT}${GOOGLE_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`
+        : `Welcome to Openink Hub!\n\nComplete your business profile here:\n${onboardingUrl}${READY_TEXT}${GOOGLE_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`,
     });
   }
 
@@ -224,8 +225,8 @@ export class EmailService {
             <p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 20px;">
               ${
                 resend
-                  ? 'Please review and complete your business profile. The details we already have are filled in - update anything and save. No field is mandatory.'
-                  : 'Your account is ready. The last step is telling us about your business so we can start your SEO work - takes about 5 minutes.'
+                  ? 'Please review and complete your business profile. The details we already have are filled in - update anything and save. Fields marked * are mandatory, and your profile is marked complete only when all of them are filled.'
+                  : 'Your account is ready. The last step is telling us about your business so we can start your SEO work - have the items below ready first.'
               }
             </p>
             <p style="text-align:center;margin:0 0 24px;">
@@ -235,6 +236,16 @@ export class EmailService {
               </a>
             </p>
             ${loginHtml}
+            <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.6;color:#374151;">
+              <b>Have ready</b> (fields marked * are mandatory; where a field has an NA box you may tick it if it truly does not apply):<br>
+              &bull; <b>Business:</b> legal and brand name, entity type, category, address, about text, tagline, products/services, keywords, competitor domains<br>
+              &bull; <b>Business logo:</b> a link or an upload (PNG, JPG or WebP, up to 2 MB)<br>
+              &bull; <b>Registration:</b> GST / CIN / Udyam number if registered, otherwise choose &quot;Not registered&quot;<br>
+              &bull; <b>Social:</b> at least one https profile link<br>
+              &bull; <b>Author details</b> (your Verified Author on the Openink network): full name, 10-digit mobile, bio (50-1000 characters), job title, qualification, experience, expertise, company, LinkedIn profile link (linkedin.com/in/...) and a photo<br>
+              Fields needed for your public author and business pages cannot be NA.<br><br>
+              Save each of the 9 sections with its own button, then press <b>Submit profile</b> at the bottom. The profile is marked complete only when every mandatory field is filled.
+            </td></tr></table>
             <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:#eff6ff;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.6;color:#1e3a8a;">
               <b>Google access.</b> In the "Google &amp; Analytics IDs" section, give access to both addresses (Manager or Admin where available, otherwise add as a user):<br>
               1. <b>openink.in@gmail.com</b> - Search Console, GA4, Tag Manager, Google Ads, Merchant Center, Ad Manager, Business Profile, YouTube<br>
