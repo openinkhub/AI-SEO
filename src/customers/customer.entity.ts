@@ -100,6 +100,18 @@ export class Customer {
   @Column({ nullable: true })
   assignedToUserId: string | null;
 
+  // Temporary block of the customer's WordPress login (Profile > Account > Login access). The KP21 plugin asks the Engine
+  // (GET /api/v1/wp-sync/customers/:wpUserId/access) at login and on each signed-in request and refuses a blocked customer.
+  // Nothing is deleted and the Engine work continues. The reason is for the admin only.
+  @Column({ type: 'boolean', default: false })
+  loginBlocked: boolean;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  loginBlockReason: string | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  loginBlockedAt: Date | null;
+
   // Decided 2026-10-06: "wp plugin will be only customer view portal" /
   // "onboarding form will be sent from engine" — new WP signups no longer
   // get WP's own onboarding form/email; the Engine owns onboarding end to

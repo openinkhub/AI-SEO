@@ -43,6 +43,12 @@ export class CustomersController {
     return this.service.update(id, dto);
   }
 
+  // Rule: temporarily block / restore the customer's WordPress login (enforced by the KP21 plugin).
+  @Post(':id/login-block')
+  loginBlock(@Param('id') id: string, @Body() body: { blocked?: boolean; reason?: string }) {
+    return this.service.setLoginBlock(id, body?.blocked === true, body?.reason);
+  }
+
   // Admin "Send onboarding email again" - returns the updated customer so
   // the dashboard can refresh the "Sent <date>" line.
   @Post(':id/onboarding/resend')

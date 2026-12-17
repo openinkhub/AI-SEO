@@ -282,6 +282,12 @@ export class WpIntegrationService {
     return this.importRuns.find({ order: { startedAt: 'DESC' } });
   }
 
+  async loginAccess(wpUserId: string): Promise<{ blocked: boolean }> {
+    const customer = await this.customers.findOne({ where: { wpUserId } });
+    if (!customer) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
+    return { blocked: customer.loginBlocked === true };
+  }
+
   async findCustomerByWpUserId(wpUserId: string): Promise<Customer> {
     const customer = await this.customers.findOne({ where: { wpUserId } });
     if (!customer) {

@@ -30,6 +30,12 @@ export class WpSyncController {
     return this.service.importHistory(dto);
   }
 
+  // Lean answer for the plugin's login check: only whether the customer's login is blocked (no profile data, no reason).
+  @Get('customers/:wpUserId/access')
+  access(@Param('wpUserId') wpUserId: string) {
+    return this.service.loginAccess(wpUserId);
+  }
+
   @Get('customers/:wpUserId')
   getByWpUserId(@Param('wpUserId') wpUserId: string) {
     return this.service.findCustomerByWpUserId(wpUserId);

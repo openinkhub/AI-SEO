@@ -50,6 +50,23 @@ export class CustomersService {
   // Mirrors OnboardingService.submitProfile()'s existing merge pattern -
   // a key present in dto.profile overwrites, a key simply absent (not
   // rendered by whichever form submitted) is preserved, never dropped.
+  // Admin rule: temporarily block (or restore) the customer's WordPress login. A reason is required when blocking.
+  async setLoginBlock(id: string, blocked: boolean, reason?: string): Promise<Customer> {
+    const customer = await this.findOne(id);
+    if (blocked) {
+      const r = (reason ?? '').trim();
+      if (r.length < 3) throw new BadRequestException('Give a reason for the block (at least 3 characters).');
+      customer.loginBlocked = true;
+      customer.loginBlockReason = r.slice(0, 255);
+      customer.loginBlockedAt = new Date();
+    } else {
+      customer.loginBlocked = false;
+      customer.loginBlockReason = null;
+      customer.loginBlockedAt = null;
+    }
+    return this.repo.save(customer);
+  }
+
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {
     const customer = await this.findOne(id);
     const { profile, ...rest } = dto;

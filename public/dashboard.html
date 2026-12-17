@@ -1979,7 +1979,7 @@
     var html = pageHead('Profile · Account', 'Layers 1–2 · ' + contextLine(cust));
     html += '<div class="actions" style="margin-top:0"><span class="muted">Jump to:</span>' +
       [1, 2].map(function(n){ return '<a href="#" class="jump" data-target="layer' + n + '">Layer ' + n + ' · ' + escapeHtml(LAYER_TITLES[n]) + '</a>'; }).join(' · ') + '</div>';
-    html += '<div id="layer1"></div><div id="layer2"></div><div id="layer2api"></div><div id="layerNet"></div>';
+    html += '<div id="layer1"></div><div id="layer2"></div><div id="layer2api"></div><div id="layerAccess"></div><div id="layerNet"></div>';
     html += '<div class="card danger-zone"><h2>Remove customer</h2>' +
       '<p class="lead">Deletes this customer and their Month shells from the Engine. It does NOT delete their WordPress account — do that separately in wp-admin.</p>' +
       '<button type="button" id="deleteCustomerBtn" class="btn-danger">Delete customer</button></div>';
@@ -1987,6 +1987,7 @@
     renderLayer1(cust);
     renderLayer2(cust);
     renderCustomerApis(cust);
+    renderLoginAccess(cust);
     NetworkPanel.render(document.getElementById('layerNet'), cust, api);
     document.getElementById('deleteCustomerBtn').addEventListener('click', function(){ deleteCustomer(cust); });
     Array.prototype.forEach.call(document.querySelectorAll('a.jump'), function(a){
@@ -1996,6 +1997,49 @@
         if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
+  }
+
+  // Profile > Account > Login access: temporary block of the customer's WordPress login (manual on/off + reason).
+  function renderLoginAccess(cust) {
+    var box = document.getElementById('layerAccess');
+    if (!box) return;
+    var blocked = cust.loginBlocked === true;
+    var h = '<section class="card"><h2><span class="layer-tag">Access rule</span>Login access</h2>';
+    h += '<p class="lead">Admin only. Temporarily blocks this customer from signing in to the WordPress customer portal (the plugin checks it at login and while signed in, within about a minute). Nothing is deleted and the Engine work continues. Admins and team are never blocked. The reason is only visible here.</p>';
+    if (!cust.wpUserId) {
+      h += '<p class="muted">This customer has no WordPress login (not synced from WordPress), so there is nothing to block.</p></section>';
+      box.innerHTML = h; return;
+    }
+    if (blocked) {
+      h += '<div class="net-warn bad" style="padding:8px 12px;border-radius:8px;background:var(--fail-bg);color:var(--fail);font-size:13px;margin:8px 0"><b>Login is blocked</b>' +
+        (cust.loginBlockedAt ? ' since ' + escapeHtml(new Date(cust.loginBlockedAt).toLocaleString()) : '') + '<br>Reason: ' + escapeHtml(cust.loginBlockReason || '') + '</div>' +
+        '<button type="button" class="primary" id="loginUnblockBtn">Restore login access</button>';
+    } else {
+      h += '<div class="badge ok" style="margin:6px 0">Login allowed</div>' +
+        '<label style="display:block;font-size:13px;margin:8px 0 4px">Reason for the block (admin only)</label>' +
+        '<input type="text" id="loginBlockReason" maxlength="255" style="width:100%;max-width:520px" placeholder="e.g. Invoice unpaid - paused until payment">' +
+        '<div style="margin-top:8px"><button type="button" class="btn-danger" id="loginBlockBtn">Block login access</button></div>';
+    }
+    h += ' <span id="loginAccessMsg" class="muted" style="font-size:12px"></span></section>';
+    box.innerHTML = h;
+    function send(b) {
+      var msg = document.getElementById('loginAccessMsg');
+      msg.textContent = 'Saving…';
+      api('/customers/' + cust.id + '/login-block', { method: 'POST', body: b }).then(function (c) {
+        cust.loginBlocked = c.loginBlocked; cust.loginBlockReason = c.loginBlockReason; cust.loginBlockedAt = c.loginBlockedAt;
+        renderLoginAccess(cust);
+        var m2 = document.getElementById('loginAccessMsg'); if (m2) m2.textContent = c.loginBlocked ? 'Blocked.' : 'Login restored.';
+      }).catch(function (err) { msg.textContent = 'Could not save: ' + err.message; msg.style.color = 'var(--fail)'; });
+    }
+    var bb = document.getElementById('loginBlockBtn');
+    if (bb) bb.addEventListener('click', function () {
+      var reason = document.getElementById('loginBlockReason').value.trim();
+      if (reason.length < 3) { var m = document.getElementById('loginAccessMsg'); m.textContent = 'Give a reason first.'; m.style.color = 'var(--fail)'; return; }
+      if (!window.confirm('Block "' + (cust.companyName || 'this customer') + '" from logging in to the customer portal?')) return;
+      send({ blocked: true, reason: reason });
+    });
+    var ub = document.getElementById('loginUnblockBtn');
+    if (ub) ub.addEventListener('click', function () { send({ blocked: false }); });
   }
 
   // Profile > Settings = Layer 3 (resource mapping + website pages & images)
