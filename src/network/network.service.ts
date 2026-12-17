@@ -60,9 +60,11 @@ export class NetworkService {
     const all = NETWORK_SITES;
     if (scope === 'live') return all.filter((s) => s.live).map((s) => s.site);
     if (scope === 'custom') {
-      const want = (custom ?? []).map((u) => u.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
-      const list = all.filter((s) => want.includes(s.site.toLowerCase())).map((s) => s.site);
-      if (!list.length) throw new BadRequestException('None of the listed sites belong to the Openink network.');
+      // Match on the domain only: "crazyshots.in", "https://crazyshots.in/" and "www.crazyshots.in" are the same site.
+      const host = (u: string) => u.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
+      const want = (custom ?? []).map(host).filter(Boolean);
+      const list = all.filter((s) => want.includes(host(s.site))).map((s) => s.site);
+      if (!list.length) throw new BadRequestException(`None of the listed sites belong to the Openink network (${want.slice(0, 3).join(', ')}). Use the domain, e.g. crazyshots.in - app.crazyshots.in is a different site.`);
       return list;
     }
     return all.map((s) => s.site);
