@@ -4,10 +4,11 @@ import { CustomersModule } from '../customers/customers.module';
 import { NetworkController } from './network.controller';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkResult } from './network-result.entity';
+import { NetworkSettings } from './network-settings.entity';
 import { NetworkService } from './network.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkArticle, NetworkArticleDoc]), CustomersModule],
+  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkArticle, NetworkArticleDoc, NetworkSettings]), CustomersModule],
   providers: [NetworkService],
   controllers: [NetworkController],
   exports: [NetworkService],

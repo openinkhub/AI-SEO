@@ -8,11 +8,13 @@ import { Credential, loadCredential } from './network-signer';
 import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
 import { ArticleInput, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
+import { NetworkSettings } from './network-settings.entity';
+import { SETTING_FIELDS } from './network-settings-fields';
 import { NetworkResult } from './network-result.entity';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
 export type Scope = 'all' | 'live' | 'custom';
-interface Job { kind: NetworkKind | 'article'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
+interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
 const PARALLEL: Record<NetworkKind, number> = { account: 15, author: 10, profile: 15, 'profile-remove': 15, keys: 15, ping: 25 };
@@ -26,6 +28,7 @@ export class NetworkService {
     @InjectRepository(NetworkResult) private readonly repo: Repository<NetworkResult>,
     @InjectRepository(NetworkArticle) private readonly artRepo: Repository<NetworkArticle>,
     @InjectRepository(NetworkArticleDoc) private readonly docRepo: Repository<NetworkArticleDoc>,
+    @InjectRepository(NetworkSettings) private readonly setRepo: Repository<NetworkSettings>,
     private readonly customers: CustomersService,
   ) {}
 
@@ -320,6 +323,109 @@ export class NetworkService {
         })),
       };
     });
+  }
+
+  // ---------------- Network settings: email / SMS / WhatsApp values pushed to every site (plugin 4.18.14+) ----------------
+
+  private async settingValues(): Promise<Record<string, string>> {
+    const row = await this.setRepo.findOne({ where: { id: 'main' } });
+    return (row?.valuesEnc ? decryptJson<Record<string, string>>(row.valuesEnc) : null) ?? {};
+  }
+
+  // What the page shows: secrets only as "saved + last 4", plain values as saved. Never the secret itself.
+  async settingsView() {
+    const vals = await this.settingValues();
+    const rows = await this.repo.find({ where: { customerId: GLOBAL, kind: 'settings' } });
+    return {
+      config: this.config(),
+      fields: SETTING_FIELDS.map((f) => {
+        const v = vals[f.name] ?? '';
+        return {
+          name: f.name, label: f.label, secret: f.secret, required: f.required, hint: f.hint ?? '', def: f.def ?? '',
+          sent: f.site !== null, isSet: !!v, last4: f.secret && v ? v.slice(-4) : '', value: f.secret ? '' : v,
+        };
+      }),
+      ready: SETTING_FIELDS.filter((f) => f.required).every((f) => !!vals[f.name]),
+      results: rows.map((r) => ({ site: r.site, status: r.status, http: r.http, message: r.message, detail: r.detail, updatedAt: r.updatedAt })),
+      job: this.jobs.get('_settings') ?? null,
+    };
+  }
+
+  // Save / change values. A blank secret keeps the saved one; a blank plain value removes it; `clear` removes named values.
+  async settingsSave(input: Record<string, unknown>, clear: string[] = []) {
+    this.credentialOnlyForStorage();
+    const vals = await this.settingValues();
+    const problems: string[] = [];
+    for (const f of SETTING_FIELDS) {
+      if (clear.includes(f.name)) { delete vals[f.name]; continue; }
+      if (!(f.name in input)) continue;
+      const v = String(input[f.name] ?? '').trim();
+      if (!v) { if (!f.secret) delete vals[f.name]; continue; }
+      const err = f.check ? f.check(v) : null;
+      if (err) { problems.push(`${f.label}: ${err}`); continue; }
+      vals[f.name] = v;
+    }
+    if (problems.length) throw new BadRequestException({ message: problems });
+    let row = await this.setRepo.findOne({ where: { id: 'main' } });
+    if (!row) row = this.setRepo.create({ id: 'main' });
+    row.valuesEnc = encryptJson(vals);
+    await this.setRepo.save(row);
+    return this.settingsView();
+  }
+
+  private credentialOnlyForStorage() {
+    if (!process.env.API_KEYS_SECRET && !process.env.JWT_SECRET) {
+      throw new BadRequestException('Set API_KEYS_SECRET (any long random text) in the server environment before saving these values.');
+    }
+  }
+
+  // Push the saved values to the chosen sites, or (statusOnly) just read what is ready on each site.
+  async settingsPush(scope: Scope, custom: string[] | undefined, clearOverrides: boolean, statusOnly: boolean) {
+    const cred = this.credential();
+    const running = this.jobs.get('_settings');
+    if (running && !running.finishedAt) throw new BadRequestException('A settings call is already running. Wait for it to finish.');
+    const sites = this.sitesFor(scope, custom);
+    const body: Record<string, unknown> = { settings: {} };
+    if (!statusOnly) {
+      const vals = await this.settingValues();
+      const missing = SETTING_FIELDS.filter((f) => f.required && !vals[f.name]).map((f) => f.label);
+      if (missing.length) throw new BadRequestException({ message: missing.map((m) => `${m} is required before pushing`) });
+      const settings: Record<string, string> = {};
+      for (const f of SETTING_FIELDS) if (f.site && vals[f.name]) settings[f.site] = vals[f.name];
+      body.settings = settings;
+      if (clearOverrides) body.clear_site_overrides = true;
+    }
+    const payload = JSON.stringify(body);
+    const job: Job = { kind: 'settings', total: sites.length, done: 0, startedAt: Date.now() };
+    this.jobs.set('_settings', job);
+    void (async () => {
+      try {
+        await fanout(sites, 'POST', NETWORK_PATHS.settings, payload, cred, {
+          parallel: 15,
+          onResult: async (r) => {
+            job.done++;
+            try { await this.saveSettingsResult(r); } catch (e: any) { this.log.warn(`save settings ${r.site}: ${e.message}`); }
+          },
+        });
+      } catch (e: any) { job.error = e.message; this.log.error(`settings job failed: ${e.message}`); } finally { job.finishedAt = Date.now(); }
+    })();
+    return { started: true, sites: sites.length, statusOnly };
+  }
+
+  // Only the readiness flags are kept (the sites never echo values, and nothing else is stored).
+  private async saveSettingsResult(r: SiteResult) {
+    let row = await this.repo.findOne({ where: { customerId: GLOBAL, kind: 'settings', site: r.site } });
+    if (!row) row = this.repo.create({ customerId: GLOBAL, kind: 'settings', site: r.site, keyEnc: null, publishEndpoint: null });
+    const b = r.body ?? {};
+    row.status = r.status.slice(0, 12);
+    row.http = r.http;
+    row.message = String(r.message || '').slice(0, 600);
+    row.url = null; row.mode = null; row.verified = null;
+    const keep: Record<string, unknown> = {};
+    if (b.ready && typeof b.ready === 'object') keep.ready = b.ready;
+    if (Array.isArray(b.site_overrides)) keep.site_overrides = b.site_overrides.map((x: unknown) => String(x)).slice(0, 20);
+    row.detail = Object.keys(keep).length ? JSON.stringify(keep).slice(0, 1500) : null;
+    await this.repo.save(row);
   }
 
   // exposed for tests

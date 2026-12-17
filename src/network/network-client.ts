@@ -7,6 +7,7 @@ export const NETWORK_PATHS = {
   authors: '/openink/v1/authors',
   keys: '/openink/v1/api-keys',
   articles: '/openink/v1/articles',
+  settings: '/openink/v1/settings',
 };
 
 export interface SiteResult {
@@ -18,7 +19,7 @@ export interface SiteResult {
   body: Record<string, any> | null;
 }
 
-const OK_STATUSES = ['created', 'exists', 'ok', 'removed', 'kept', 'updated', 'unpublished', 'deleted'];
+const OK_STATUSES = ['created', 'exists', 'ok', 'removed', 'kept', 'updated', 'unpublished', 'deleted', 'unchanged'];
 
 function pickMessage(json: any, http: number, raw: string): string {
   if (json && typeof json === 'object') {

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NetworkKind, NetworkService, Scope } from './network.service';
 import { ArticleInput, NetworkOptions } from './network-map';
@@ -28,6 +28,23 @@ export class NetworkController {
   @Post('ping')
   ping(@Body() body: { scope?: Scope; sites?: string | string[] }) {
     return this.service.start('', 'ping', {}, body?.scope ?? 'all', siteList(body?.sites));
+  }
+
+
+  // ---- Network settings (email / SMS / WhatsApp for the sites; admin only, values never returned) ----
+  @Get('settings')
+  @Header('Cache-Control', 'no-store')
+  settings() { return this.service.settingsView(); }
+
+  @Put('settings')
+  saveSettings(@Body() body: { values?: Record<string, unknown>; clear?: string[] }) {
+    return this.service.settingsSave(body?.values ?? {}, Array.isArray(body?.clear) ? body.clear.map(String) : []);
+  }
+
+  @Post('settings/push')
+  pushSettings(@Body() body: { scope?: Scope; sites?: string | string[]; clearOverrides?: boolean; statusOnly?: boolean }) {
+    const scope: Scope = body?.scope === 'live' || body?.scope === 'custom' ? body.scope : 'all';
+    return this.service.settingsPush(scope, siteList(body?.sites), body?.clearOverrides === true, body?.statusOnly === true);
   }
 
   @Get('customers/:customerId')

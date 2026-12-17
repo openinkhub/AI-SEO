@@ -150,6 +150,7 @@
 <script src="taxonomy.js?v=20261028b"></script>
 <script src="profile-fields.js?v=20261217b"></script>
 <script src="network-panel.js?v=20261217c"></script>
+<script src="network-settings.js?v=20261217a"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -3266,7 +3267,8 @@
   function renderGlobalApis() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('Global API Settings', 'All customers · admin only') +
-      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div>';
+      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div>';
+    NetworkSettings.render(document.getElementById('netSettingsBox'), api);
     api('/global-api-settings').then(function(items){ globalState.items = items; drawGlobalApis(); })
       .catch(function(err){ var b = document.getElementById('globalBody'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + escapeHtml(err.message) + '</p>'; });
   }
