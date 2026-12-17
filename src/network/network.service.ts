@@ -368,6 +368,7 @@ export class NetworkService {
       vals[f.name] = v;
     }
     if (problems.length) throw new BadRequestException({ message: problems });
+    for (const k of Object.keys(vals)) if (!SETTING_FIELDS.some((f) => f.name === k)) delete vals[k]; // drop removed fields
     let row = await this.setRepo.findOne({ where: { id: 'main' } });
     if (!row) row = this.setRepo.create({ id: 'main' });
     row.valuesEnc = encryptJson(vals);
