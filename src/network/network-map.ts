@@ -98,7 +98,10 @@ export function usernameFor(c: CustomerLike): string {
 // ---- personal details (Verified Author / account) ----
 function person(p: Profile, k: Collector, opts: NetworkOptions): Record<string, unknown> {
   const mobile = k.req('author_mobile', 'Author mobile number', { re: /^\d{10}$/, reMsg: 'must be 10 digits, no country code' });
-  const country = text(p, 'author_phone_country') || '+91';
+  // "91", "+91", "(+91)" and "+91 " all mean +91.
+  const rawCountry = text(p, 'author_phone_country');
+  const digits = rawCountry.replace(/\D/g, '');
+  const country = rawCountry ? `+${digits}` : '+91';
   if (!/^\+\d{1,4}$/.test(country)) k.problems.push('Author phone country code must look like +91');
   const age = text(p, 'author_age_confirm');
   if (age !== 'adult') k.problems.push('Age confirmation must be "adult" (minors need guardian details, which the Engine does not collect yet)');
