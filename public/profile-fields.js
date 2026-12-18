@@ -63,7 +63,7 @@ var ProfileFields = (function () {
       ['instagram', 'Instagram URL'], ['twitter', 'X / Twitter URL'],
       ['threads', 'Threads URL'], ['pinterest', 'Pinterest URL'],
       ['tumblr', 'Tumblr URL'], ['youtube', 'YouTube URL'] ] },
-    { title: 'Google & Analytics IDs', fields: [
+    { title: 'Google & Analytics IDs (only required for SEO)', fields: [
       ['gsc_property', 'Google Search Console Property URL'],
       ['ga4_property', 'GA4 Property ID'], ['gtm_container', 'GTM Container ID'],
       ['gam_network', 'Google Ad Manager Network Code'],
@@ -71,7 +71,7 @@ var ProfileFields = (function () {
       ['google_ads_id', 'Google Ads Customer ID'],
       ['gmb_url', 'Google Business Profile URL'],
       ['youtube_channel_url', 'YouTube Channel URL'] ] },
-    { title: 'Hosting & DNS (sensitive - handle with care)', fields: [
+    { title: 'Hosting & DNS (sensitive - handle with care; only required for SEO)', fields: [
       ['hosting_provider', 'Web Hosting Provider'], ['hosting_account', 'Hosting Account / Customer ID'],
       ['hosting_url', 'Hosting Control Panel URL'], ['hosting_owner_email', 'Hosting Account Owner Email'],
       ['hosting_access_type', 'Hosting Access Type / Details'],

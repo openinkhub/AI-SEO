@@ -58,7 +58,7 @@
   <div class="card" id="root"><p class="center-state">Loading…</p></div>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261217b"></script>
+<script src="profile-fields.js?v=20261218a"></script>
 <script>
 (function(){
   var token = new URLSearchParams(window.location.search).get('token');
@@ -150,7 +150,7 @@
       '2. <b>keyword-planner@openink-hub-1785436666839.iam.gserviceaccount.com</b> - Search Console (Restricted user) and GA4 (Viewer).</div>';
     ProfileFields.PROFILE_FIELD_GROUPS.forEach(function(group, gi){
       html += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) + '</h3><div class="profile-grid">' +
-        (group.title === 'Google & Analytics IDs' ? GOOGLE_NOTE : '');
+        (group.title.indexOf('Google & Analytics IDs') === 0 ? GOOGLE_NOTE : '');
       group.fields.forEach(function(f){
         var key = f[0], label = f[1];
         var raw = profile[key];
