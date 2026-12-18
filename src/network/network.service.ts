@@ -17,7 +17,6 @@ export type Scope = 'all' | 'live' | 'custom';
 interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
-const PARALLEL: Record<NetworkKind, number> = { account: 15, author: 10, profile: 15, 'profile-remove': 15, keys: 15, ping: 25 };
 
 @Injectable()
 export class NetworkService {
@@ -145,7 +144,6 @@ export class NetworkService {
     const cid = kind === 'ping' ? GLOBAL : customerId;
     try {
       await fanout(sites, method, path, body, cred, {
-        parallel: PARALLEL[kind],
         onResult: async (r) => {
           job.done++;
           try { await this.save(cid, store, r); } catch (e: any) { this.log.warn(`save ${store} ${r.site}: ${e.message}`); }
@@ -233,7 +231,7 @@ export class NetworkService {
     void (async () => {
       try {
         await fanout(sites, 'POST', NETWORK_PATHS.articles, body, cred, {
-          parallel: 10, timeoutMs: 90000,
+          timeoutMs: 90000,
           onResult: async (r) => {
             job.done++;
             try { await this.saveArticle(customerId, ref, action, r); } catch (e: any) { this.log.warn(`save article ${r.site}: ${e.message}`); }
@@ -407,7 +405,6 @@ export class NetworkService {
     void (async () => {
       try {
         await fanout(sites, 'POST', NETWORK_PATHS.settings, payload, cred, {
-          parallel: 15,
           onResult: async (r) => {
             job.done++;
             try { await this.saveSettingsResult(r); } catch (e: any) { this.log.warn(`save settings ${r.site}: ${e.message}`); }

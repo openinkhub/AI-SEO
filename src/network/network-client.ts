@@ -64,20 +64,40 @@ export async function callSite(site: string, method: 'GET' | 'POST', path: strin
   }
 }
 
-// The same request to many sites, `parallel` at a time. onResult is called as each site answers.
+// Sites are sent in small batches so one hosting account is never hit by many requests at once: each batch is ONE main
+// domain plus its subdomains (app. / site. first), at most 3 sites, e.g. crazyshots.in + app.crazyshots.in + site.crazyshots.in.
+// Batches run one after another; the 3 calls inside a batch run together.
+export const BATCH_SIZE = 3;
+const SUB_ORDER = ['app', 'site', 'web', 'blog'];
+const hostOf = (u: string) => u.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
+const familyOf = (u: string) => hostOf(u).replace(/^(app|site|web|blog)\./, '');
+const rankOf = (u: string) => { const h = hostOf(u); const sub = h === familyOf(u) ? '' : h.split('.')[0]; return sub === '' ? 0 : 1 + Math.max(0, SUB_ORDER.indexOf(sub)); };
+
+export function siteBatches(sites: string[], size = BATCH_SIZE): string[][] {
+  const fam = new Map<string, string[]>();
+  for (const s of sites) { const f = familyOf(s); if (!fam.has(f)) fam.set(f, []); fam.get(f)!.push(s); }
+  const out: string[][] = [];
+  for (const list of fam.values()) {
+    list.sort((a, b) => rankOf(a) - rankOf(b));
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  }
+  return out;
+}
+
+// The same request to many sites, one batch at a time (see siteBatches). onResult is called as each site answers.
 export async function fanout(
   sites: string[], method: 'GET' | 'POST', path: string, body: string, cred: Credential,
-  opts: { parallel?: number; timeoutMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void } = {},
+  opts: { timeoutMs?: number; pauseMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void } = {},
 ): Promise<SiteResult[]> {
   const out = new Map<string, SiteResult>();
-  const queue = [...sites];
-  const workers = Array.from({ length: Math.min(opts.parallel ?? 15, queue.length) }, async () => {
-    for (let s = queue.shift(); s !== undefined; s = queue.shift()) {
+  const batches = siteBatches(sites);
+  for (let b = 0; b < batches.length; b++) {
+    await Promise.all(batches[b].map(async (s) => {
       const r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl);
       out.set(s, r);
       if (opts.onResult) await opts.onResult(r);
-    }
-  });
-  await Promise.all(workers);
+    }));
+    if (b < batches.length - 1) await new Promise((r) => setTimeout(r, opts.pauseMs ?? 250));
+  }
   return sites.map((s) => out.get(s) as SiteResult);
 }
