@@ -50,6 +50,12 @@ export class CustomersService {
   // Mirrors OnboardingService.submitProfile()'s existing merge pattern -
   // a key present in dto.profile overwrites, a key simply absent (not
   // rendered by whichever form submitted) is preserved, never dropped.
+  async setNetworkRegisteredAt(id: string, date: string | null): Promise<void> {
+    const customer = await this.findOne(id);
+    customer.networkRegisteredAt = date;
+    await this.repo.save(customer);
+  }
+
   // Admin rule: temporarily block (or restore) the customer's WordPress login. A reason is required when blocking.
   async setLoginBlock(id: string, blocked: boolean, reason?: string): Promise<Customer> {
     const customer = await this.findOne(id);

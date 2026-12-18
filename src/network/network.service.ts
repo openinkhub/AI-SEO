@@ -84,7 +84,7 @@ export class NetworkService {
   // Everything the page needs: what is wrong per call (data only), the latest answer per site, the running job.
   async state(customerId: string) {
     const cust = await this.customers.findOne(customerId);
-    const dataOpts: NetworkOptions = { checkedOffline: true, commsConsent: true };
+    const dataOpts: NetworkOptions = { checkedOffline: true, commsConsent: true, registeredAt: (cust as any).networkRegisteredAt || undefined };
     const problems = {
       account: this.build('account', cust, dataOpts).problems,
       author: this.build('author', cust, dataOpts).problems,
@@ -101,6 +101,7 @@ export class NetworkService {
     return {
       config: this.config(),
       loginEmail: (cust.accountEmail || cust.contactEmail || '').trim(),
+      registeredAt: (cust as any).networkRegisteredAt || '',
       problems,
       results: { account: group(customerId, 'account'), author: group(customerId, 'author'), profile: group(customerId, 'profile'), keys: group(customerId, 'keys') },
       ping: group(GLOBAL, 'ping'),
@@ -128,6 +129,8 @@ export class NetworkService {
       sites = sites.filter((s) => !have.has(s));
       if (!sites.length) throw new BadRequestException('Every selected site already has a publishing key for this customer.');
     }
+    // The registration date used for this account call is remembered for the customer (empty = not sent, and cleared).
+    if (kind === 'account') await this.customers.setNetworkRegisteredAt(customerId, String(opts.registeredAt ?? '').trim() || null);
     const job: Job = { kind, total: sites.length, done: 0, startedAt: Date.now() };
     this.jobs.set(key, job);
     void this.execute(key, customerId, kind, sites, built, cred, job);
@@ -268,7 +271,7 @@ export class NetworkService {
     const email = this.loginOf(cust);
     const a: ArticleInput = { ...input };
     if (!a.ref || !String(a.ref).trim()) a.ref = `eng-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const { fields, problems } = buildArticle(a, email);
+    const { fields, problems } = buildArticle(a, email, (cust as any).networkRegisteredAt);
     if (problems.length) throw new BadRequestException({ message: problems });
     if (scope === 'all') throw new BadRequestException('Choose the sites the customer picked (live sites or a list), not every network site.');
     const sites = this.sitesFor(scope, custom);

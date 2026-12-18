@@ -14,8 +14,9 @@ export interface NetworkOptions {
   sendNotification?: boolean;
   issueApiKey?: boolean;
   keyLabel?: string;
+  registeredAt?: string;     // back-dated account: "Member since" date, YYYY-MM-DD (plugin 4.18.15+), optional
 }
-export interface CustomerLike { accountEmail?: string | null; contactEmail?: string | null; userName?: string | null; companyName?: string | null; profile?: Profile | null }
+export interface CustomerLike { networkRegisteredAt?: string | null; accountEmail?: string | null; contactEmail?: string | null; userName?: string | null; companyName?: string | null; profile?: Profile | null }
 
 const LIST_KEYS = ['secondary_business_categories', 'areas_served', 'brand_usps', 'seed_keywords', 'products_services', 'services_offered', 'ownership', 'author_expertise', 'certifications', 'branches'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -137,6 +138,35 @@ function classification(p: Profile, k: Collector): Record<string, unknown> {
   };
 }
 
+// Back-dating (plugin 4.18.15+): registered_at is a past date (YYYY-MM-DD) from 2000-01-01; published_at is a past date or
+// date and time. Returns an error text or '' when fine. The sites make the final check (they also compare the two dates).
+const pad = (n: number) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+function realDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+export function registeredAtProblem(v: string): string {
+  if (!realDate(v)) return 'Registration date must be a real date like 2026-03-10';
+  if (v < '2000-01-01') return 'Registration date cannot be before 2000-01-01';
+  if (v >= today()) return 'Registration date must be in the past (before today)';
+  return '';
+}
+export function publishedAtProblem(v: string, registeredAt?: string | null): string {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(v);
+  if (!m || !realDate(m[1])) return 'Publish date must look like 2026-03-15, 2026-03-15 18:30 or 2026-03-15T18:30:00+05:30';
+  if (m[2] !== undefined && (+m[2] > 23 || +m[3] > 59)) return 'Publish date has an invalid time';
+  if (m[1] < '2000-01-01') return 'Publish date cannot be before 2000-01-01';
+  if (m[1] > today()) return 'Publish date must be in the past (future dates use the normal schedule)';
+  if (m[1] === today() && m[2] !== undefined) {
+    const t = Date.parse(v.replace(' ', 'T') + (m[4] ? '' : 'Z'));
+    if (!Number.isNaN(t) && t > Date.now() + 14 * 3600 * 1000) return 'Publish date must be in the past';
+  }
+  if (registeredAt && m[1] < registeredAt) return `Publish date is before this account's registration date (${registeredAt}): change one of them`;
+  return '';
+}
+
 // ---- 1. Login account: POST /openink/v1/accounts ----
 export function buildAccount(c: CustomerLike, opts: NetworkOptions): Built {
   const p = c.profile ?? {};
@@ -157,6 +187,11 @@ export function buildAccount(c: CustomerLike, opts: NetworkOptions): Built {
     profile_city: k.opt('town'),
     send_notification: opts.sendNotification === true,
   };
+  const reg = String(opts.registeredAt ?? '').trim();
+  if (reg) {
+    const bad = registeredAtProblem(reg);
+    if (bad) k.problems.push(bad); else payload.registered_at = reg;
+  }
   // The account call names the photo `photo_url`.
   payload.photo_url = who.photo; delete payload.photo;
   delete payload.author_name; delete payload.company;
@@ -289,13 +324,13 @@ const dedupe = (a: string[]): string[] => a.filter((x, i) => a.indexOf(x) === i)
 export interface ArticleInput {
   ref?: string; title?: string; content?: string; status?: string; subtitle?: string; category?: string; tags?: string | string[];
   featured_image_url?: string; seo_title?: string; meta_description?: string; target_keyword_1?: string; target_keyword_2?: string;
-  answer_summary?: string; external_url?: string;
+  answer_summary?: string; external_url?: string; published_at?: string; // back-dated article (plugin 4.18.15+)
 }
 export const REF_RE = /^[A-Za-z0-9._:-]{1,100}$/;
 const HTTPS_RE = /^https:\/\/[^\s]+$/i;
 
 // Validates the fields and returns the article body without the email (added when sending). Nothing is sent while problems exist.
-export function buildArticle(a: ArticleInput, email: string): { fields: Record<string, unknown>; problems: string[] } {
+export function buildArticle(a: ArticleInput, email: string, registeredAt?: string | null): { fields: Record<string, unknown>; problems: string[] } {
   const problems: string[] = [];
   const t = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const ref = t(a.ref, 100);
@@ -314,7 +349,10 @@ export function buildArticle(a: ArticleInput, email: string): { fields: Record<s
   if (ext && !/^https?:\/\/[^\s]+$/i.test(ext)) problems.push('External URL must be an http(s) link');
   const tags = (Array.isArray(a.tags) ? a.tags : String(a.tags ?? '').split(','))
     .map((x) => String(x).trim()).filter(Boolean).slice(0, 15).map((x) => x.slice(0, 60));
+  const pub = t(a.published_at, 40).replace(/\s+/g, ' ');
+  if (pub) { const bad = publishedAtProblem(pub, registeredAt); if (bad) problems.push(bad); }
   const fields: Record<string, unknown> = { ref, title, content, status };
+  if (pub) fields.published_at = pub;
   const opt: [string, string, number][] = [['subtitle', 'subtitle', 300], ['category', 'category', 120], ['seo_title', 'seo_title', 200], ['meta_description', 'meta_description', 400],
     ['target_keyword_1', 'target_keyword_1', 120], ['target_keyword_2', 'target_keyword_2', 120], ['answer_summary', 'answer_summary', 1000]];
   for (const [src, dst, max] of opt) { const v = t((a as any)[src], max); if (v) fields[dst] = v; }

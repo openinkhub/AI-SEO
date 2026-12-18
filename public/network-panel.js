@@ -71,15 +71,19 @@ var NetworkPanel = (function () {
       options: {
         accountType: ($('netType') || {}).value || 'publisher',
         checkedOffline: ch('netChecked'), commsConsent: ch('netComms'),
-        businessReviewApproved: ch('netBiz'), sendNotification: ch('netNotify')
+        businessReviewApproved: ch('netBiz'), sendNotification: ch('netNotify'),
+        registeredAt: (($('netRegAt') || {}).value || '').trim()
       }
     };
   }
+
+  function yesterday() { var d = new Date(Date.now() - 86400000); return d.toISOString().slice(0, 10); }
 
   function drawOpts() {
     $('netOpts').innerHTML = '<div class="net-opts">' +
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
       '<div><label>Account type <select id="netType"><option value="publisher">Publisher (person)</option><option value="organization">Organization (person + business)</option></select></label></div>' +
+      '<div><label>Registration date (back-dated account, optional) <input type="date" id="netRegAt" max="' + yesterday() + '" min="2000-01-01"></label><div class="muted" style="font-size:11px">Sent as "Member since" with the account call (step 1). Empty = today. Saved for this customer.</div></div>' +
       '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
       '<label><input type="checkbox" id="netChecked"> I checked this person myself and they accepted the Terms &amp; Privacy (logged as a consent record)</label>' +
@@ -99,6 +103,7 @@ var NetworkPanel = (function () {
     var st = S.state; if (!st) return;
     var c = st.config;
     var em = $('netEmail'); if (em) em.textContent = st.loginEmail || '— not set —';
+    var rg = $('netRegAt'); if (rg && !rg.getAttribute('data-init')) { rg.value = st.registeredAt || ''; rg.setAttribute('data-init', '1'); }
     var warn = '';
     if (c.signing === 'none') warn = '<div class="net-warn bad">The network signing key is not set on the server' + (c.problem ? ' (' + esc(c.problem) + ')' : '') + '. Add <b>OPENINK_NETWORK_PRIVATE_KEY</b> (the private key from openink-keygen.php) to the server settings and restart. Nothing can be sent until then.</div>';
     else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + c.sites + ' network sites (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
@@ -137,7 +142,8 @@ var NetworkPanel = (function () {
   var AFIELDS = [
     ['title', 'Title'], ['subtitle', 'Subtitle (optional)'], ['category', 'Category (optional)'], ['tags', 'Tags, comma separated (optional)'],
     ['featured_image_url', 'Featured image (https link, optional)'], ['seo_title', 'SEO title (optional)'], ['meta_description', 'Meta description (optional)'],
-    ['target_keyword_1', 'Target keyword 1 (optional)'], ['target_keyword_2', 'Target keyword 2 (optional)'], ['external_url', 'External URL (optional)']
+    ['target_keyword_1', 'Target keyword 1 (optional)'], ['target_keyword_2', 'Target keyword 2 (optional)'], ['external_url', 'External URL (optional)'],
+    ['published_at', 'Back-date: publish date (optional) e.g. 2026-03-15 or 2026-03-15 18:30; past only, not before the account registration date']
   ];
 
   function drawArtForm() {
@@ -192,12 +198,13 @@ var NetworkPanel = (function () {
   }
 
   function artCounts(sites) {
-    var c = { pub: 0, draft: 0, quota: 0, fail: 0, off: 0 };
+    var c = { pub: 0, draft: 0, quota: 0, taken: 0, redated: 0, fail: 0, off: 0 };
     sites.forEach(function (r) {
       if (r.status === 'error') c.fail++;
       else if (r.status === 'deleted' || r.status === 'unpublished') c.off++;
       else if (r.postStatus === 'publish') c.pub++;
-      else { c.draft++; if (r.quotaStatus === 'daily_limit_reached') c.quota++; }
+      else { c.draft++; if (r.quotaStatus === 'daily_limit_reached') c.quota++; else if (r.quotaStatus === 'date_taken') c.taken++; }
+      if (r.quotaStatus === 'redated') c.redated++;
     });
     return c;
   }
@@ -210,7 +217,7 @@ var NetworkPanel = (function () {
     S.arts.forEach(function (a) {
       var c = artCounts(a.sites);
       h += '<tr><td><b>' + esc(a.title) + '</b><br><span class="muted">' + esc(a.ref) + ' · ' + esc(when(a.updatedAt)) + '</span></td><td>' +
-        (c.pub ? '<span class="badge ok">' + c.pub + ' published</span> ' : '') + (c.draft ? '<span class="badge">' + c.draft + ' draft' + (c.quota ? ' (' + c.quota + ' daily limit)' : '') + '</span> ' : '') +
+        (c.pub ? '<span class="badge ok">' + c.pub + ' published</span> ' : '') + (c.draft ? '<span class="badge">' + c.draft + ' draft' + (c.quota ? ' (' + c.quota + ' daily limit)' : '') + (c.taken ? ' (' + c.taken + ' date already taken - send again with a free date)' : '') + '</span> ' : '') + (c.redated ? '<span class="badge ok">' + c.redated + ' re-dated</span> ' : '') +
         (c.off ? '<span class="badge">' + c.off + ' unpublished/deleted</span> ' : '') + (c.fail ? '<span class="badge fail">' + c.fail + ' failed</span> ' : '') +
         (!a.sites.length ? '<span class="muted">waiting…</span> ' : '') + '<a href="#" data-art-toggle="' + esc(a.ref) + '">' + (S.aopen[a.ref] ? 'hide sites' : 'show sites') + '</a></td><td style="white-space:nowrap">' +
         '<button type="button" data-art-edit="' + esc(a.ref) + '">Edit</button> ' +

@@ -61,6 +61,7 @@ export class NetworkController {
       commsConsent: o.commsConsent === true,
       businessReviewApproved: o.businessReviewApproved === true,
       sendNotification: o.sendNotification === true,
+      registeredAt: typeof o.registeredAt === 'string' ? o.registeredAt.trim().slice(0, 10) : '',
     };
     return this.service.start(customerId, body.kind, options, scope, siteList(body.sites));
   }

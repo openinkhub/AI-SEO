@@ -112,6 +112,10 @@ export class Customer {
   @Column({ type: 'datetime', nullable: true })
   loginBlockedAt: Date | null;
 
+  // Back-dated "Member since" date sent as registered_at with the Openink network account call (YYYY-MM-DD, optional).
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  networkRegisteredAt: string | null;
+
   // Decided 2026-10-06: "wp plugin will be only customer view portal" /
   // "onboarding form will be sent from engine" — new WP signups no longer
   // get WP's own onboarding form/email; the Engine owns onboarding end to
