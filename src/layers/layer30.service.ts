@@ -1,0 +1,94 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Customer } from '../customers/customer.entity';
+import { NetworkResult } from '../network/network-result.entity';
+import { NETWORK_SITES } from '../network/sites';
+import { Project } from '../projects/project.entity';
+import { todayInTz } from '../projects/month-cycle';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+
+// Layer 30 - Business Profile Link (Off Page SEO > Backlinks, Day 1).
+// M0 is the first publish of the customer's Business Profile on the Openink network sites; later monthly cycles keep the same
+// links and update them only when fresh content is needed. The links are not typed in: they are read from the network API's
+// own answers (each site returns the public link of the profile it made, saved by NetworkService as kind 'profile').
+@Injectable()
+export class Layer30Service {
+  constructor(
+    @InjectRepository(NetworkResult) private readonly results: Repository<NetworkResult>,
+    @InjectRepository(Project) private readonly projects: Repository<Project>,
+    @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+  ) {}
+
+  private async monthOf(customerId: string, month?: string): Promise<Project> {
+    if (month) {
+      const idx = parseInt(String(month).replace(/^m/i, ''), 10);
+      if (isNaN(idx)) throw new BadRequestException('month is required, e.g. M0.');
+      const p = await this.projects.findOne({ where: { customerId, monthIndex: idx } });
+      if (!p) throw new NotFoundException(`No month ${month} for this customer.`);
+      return p;
+    }
+    const today = todayInTz();
+    const all = await this.projects.find({ where: { customerId }, order: { monthIndex: 'ASC' } });
+    const p = all.find((x) => x.monthStartDate && x.monthEndDate && x.monthStartDate <= today && today <= x.monthEndDate) || all[0];
+    if (!p) throw new NotFoundException('This customer has no months yet.');
+    return p;
+  }
+
+  async view(customerId: string, month?: string) {
+    const project = await this.monthOf(customerId, month);
+    const rows = await this.results.find({ where: { customerId, kind: 'profile' } });
+    const by = new Map(rows.map((r) => [r.site, r]));
+    const items = NETWORK_SITES.map((s, i) => {
+      const r = by.get(s.site);
+      const linked = !!(r && r.url && ['created', 'exists', 'ok'].includes(r.status));
+      return {
+        no: i + 1,
+        site: s.site,
+        name: s.name,
+        url: linked ? r!.url : null,
+        status: r ? r.status : 'not sent',
+        message: r && r.status === 'error' ? r.message : '',
+        updatedAt: r ? r.updatedAt : null,
+      };
+    });
+    const total = items.length;
+    const linked = items.filter((x) => x.url).length;
+    const firstPublishedAt = rows.length ? new Date(Math.min(...rows.map((r) => new Date(r.updatedAt).getTime()))).toISOString() : null;
+    // "Updated this month": any site answer saved inside this month's dates (M0: that is the first publish itself).
+    const from = project.monthStartDate ? new Date(project.monthStartDate + 'T00:00:00Z').getTime() : 0;
+    const to = project.monthEndDate ? new Date(project.monthEndDate + 'T23:59:59Z').getTime() : Number.MAX_SAFE_INTEGER;
+    const touched = rows.filter((r) => { const t = new Date(r.updatedAt).getTime(); return t >= from && t <= to; }).length;
+    const m0 = project.monthIndex === 0;
+    const note = m0
+      ? 'M0 is the first publish of the Business Profile on the network sites.'
+      : touched
+        ? `Updated on ${touched} site(s) this month (only done when fresh content is needed).`
+        : 'Same links as M0. They are updated only when fresh content is needed.';
+    return {
+      layer: 30,
+      month: project.monthCode,
+      monthIndex: project.monthIndex,
+      mode: m0 ? 'first_publish' : touched ? 'updated' : 'unchanged',
+      note,
+      total,
+      linked,
+      complete: total > 0 && linked === total,
+      firstPublishedAt,
+      updatedThisMonth: touched,
+      items,
+    };
+  }
+
+  // Customer panel (x-api-key): complete=false (no html) until every site has returned its link.
+  async customerView(wpUserId: string, month?: string) {
+    const c = await this.customers.findOne({ where: { wpUserId } });
+    if (!c) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
+    const v = await this.view(c.id, month);
+    const base = { layer: 30, month: v.month, total: v.linked, expected: v.total, note: v.note, complete: v.complete };
+    if (!v.complete) return base;
+    const rows = v.items.map((x) => `<tr><td>${x.no}</td><td>${esc(x.name)}</td><td><a href="${esc(String(x.url))}" target="_blank" rel="noopener">${esc(String(x.url))}</a></td></tr>`).join('');
+    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th></tr></thead><tbody>${rows}</tbody></table>` };
+  }
+}

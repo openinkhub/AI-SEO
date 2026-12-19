@@ -916,10 +916,45 @@
     var hasL4 = r.sec.key === 'research-publish';
     if (hasL4) html += '<div id="layerBox"></div>';
     if (hasL4) html += '<div id="l4Box"></div><div id="l5Box"></div><div id="l6Box"></div><div id="l7Box"></div><div id="l8Box"></div><div id="l9Box"></div><div id="l10Box"></div><div id="consBox"></div><div id="l11Box"></div><div id="l12Box"></div><div id="l13Box"></div><div id="l14Box"></div><div id="l15Box"></div><div id="l16Box"></div><div id="l17Box"></div><div id="l18Box"></div><div id="l19Box"></div><div id="l20Box"></div><div id="l21Box"></div><div id="l22Box"></div><div id="l23Box"></div><div id="l24Box"></div><div id="l25Box"></div>';
+    var hasL30 = r.sec.key === 'off-page' && r.sub && r.sub[0] === 'backlinks';
+    if (hasL30) html += '<div id="l30Box"></div>';
     if (!hasL4) html += '<div id="layerBox"></div>';
     document.getElementById('page').innerHTML = html;
+    if (hasL30) mountLayer30(cust);
     if (hasL4) { mountLayer4(cust); mountLayer5(cust); mountLayer6(cust); mountLayer7(cust); mountLayer8(cust); mountLayer9(cust); mountLayer10(cust); mountCons(cust); mountLayer11(cust); mountKw(cust); mountBlogIntent(cust); mountPlatformMap(cust); mountWebsiteBlog(cust); mountWebsitePublish(cust); mountTierBlogs(cust); }
     mountLayers(cust, { section: r.sec.key, sub: r.sub ? r.sub[0] : null, showSection: false });
+  }
+
+  // ---- Layer 30 · Business Profile Link: M0 = first publish, later months update only if needed; the 150 links come from the network API ----
+  function mountLayer30(cust) {
+    var cm = currentMonth(), box = document.getElementById('l30Box');
+    if (!box || !cm) return;
+    var cid = cust.id;
+    box.innerHTML = '<section class="card"><p class="muted">Loading Layer 30…</p></section>';
+    api('/customers/' + cid + '/layer30?month=' + encodeURIComponent(cm.monthCode)).then(function(d){
+      if (cid !== state.cid) return;
+      drawLayer30(box, d);
+    }).catch(function(err){
+      box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 30: ' + escapeHtml(err.message) + '</p></section>';
+    });
+  }
+  function drawLayer30(box, d) {
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 30 · Day 1</span>Business Profile Link</h2>' +
+      '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.linked + ' / ' + d.total + ' links</span></div>' +
+      '<p class="lead">The link of the customer’s Business Profile on each Openink network site. M0 is the first publish; later months keep the same links and update them only if fresh content is needed. The links are fetched automatically from the network API answers — nothing is typed here.</p>' +
+      '<p class="muted" style="margin:4px 0 8px">' + escapeHtml(d.month) + ' · ' + escapeHtml(d.note) + (d.firstPublishedAt ? ' · first published ' + escapeHtml(fmtDate(d.firstPublishedAt)) : '') + '</p>' +
+      '<p style="margin:0 0 10px"><button type="button" id="l30Refresh">Refresh links</button> ' +
+      '<a href="#profile/account" class="muted">Publish / update the Business Profile (Network card, Profile › Account)</a></p>';
+    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th><th>Status</th><th>Updated</th></tr></thead><tbody>';
+    d.items.forEach(function(x){
+      var cls = x.url ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
+      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site) + '</span></td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '<span class="muted">—</span>') + '</td>' +
+        '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
+        '<td class="muted">' + (x.updatedAt ? escapeHtml(fmtDate(x.updatedAt)) : '') + '</td></tr>';
+    });
+    box.innerHTML = h + '</tbody></table></div></section>';
+    document.getElementById('l30Refresh').addEventListener('click', function(){ mountLayer30(curCustomer()); });
   }
 
   // ---- Layer 21 · Website Blog: the Admin writes the blog content (rich text) and pushes it to the customer panel ----
