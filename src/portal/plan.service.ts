@@ -37,7 +37,8 @@ export class PlanService {
       if (!c.onboardingToken) c.onboardingToken = this.onboarding.generateToken();
       await this.customers.save(c);
       // Onboarding mail + form, best effort (the panel also shows the form link, so a mail problem never blocks the customer).
-      try { await this.onboarding.sendOnboardingEmailIfNeeded(c); } catch (e: any) { this.log.warn(`Onboarding mail for ${c.id} failed: ${e?.message || e}`); }
+      // Not awaited: a slow or broken mail server must never hold the customer's request (the panel shows the form link anyway).
+      void this.onboarding.sendOnboardingEmailIfNeeded({ ...c } as Customer).catch((e: any) => this.log.warn(`Onboarding mail for ${c.id} failed: ${e?.message || e}`));
       return { plan: plan.id, onboarding: true, onboardingUrl: onboardingUrlFor(c) };
     }
     // No onboarding for this service: activate now and start the month cycle today.

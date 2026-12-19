@@ -42,6 +42,10 @@ export class EmailService {
           user: this.config.get<string>('SMTP_USER'),
           pass: this.config.get<string>('SMTP_PASS'),
         },
+        // Never wait forever on a mail server that does not answer.
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000,
       });
       this.logger.log(
         `SMTP transporter configured (host ${this.config.get<string>('SMTP_HOST')}, port ${port}, encryption: ${encryption})`,
