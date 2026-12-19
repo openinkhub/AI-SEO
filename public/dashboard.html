@@ -23,8 +23,8 @@
   cycle runs Layer 1 (Onboarding & Profile Ownership) on Day 1, Layer 2 (Settings:
   Business Resolution, Google, Hosting) on Day 2 and Layer 3 (Website Pages Mapping)
   on Day 3. ACT Account Registration is not a layer: it is the registration-date
-  header of every customer. Billing, SEO Audit, Login access, Network and API
-  settings are admin-only.
+  header of every customer. Billing is shown to the customer; SEO Audit, Login access,
+  Network and API settings are admin-only.
 -->
 <style>
   :root{
@@ -2079,12 +2079,12 @@
     renderSeoAuditCard();
   }
 
-  // Profile > Billing (admin only): the customer's billing details (filled on the
+  // Profile > Billing (the customer sees it too): the customer's billing details (filled on the
   // onboarding form, editable here) and the monthly bills the admin uploads.
   var bill = { items: [], msg: null };
 
   function renderProfileBilling(cust) {
-    var html = pageHead('Profile · Billing', 'Admin only · ' + contextLine(cust));
+    var html = pageHead('Profile · Billing', 'Billing · ' + contextLine(cust));
     html += '<section class="card" id="billDetails"></section><section class="card" id="billInvoices"></section>';
     document.getElementById('page').innerHTML = html;
     renderBillingDetails(cust);
@@ -2098,7 +2098,7 @@
     if (!box) return;
     var profile = cust.profile || {};
     var ctx = { companyName: cust.companyName || '', getAddress: function(){ return ProfileFields.composeAddress(cust.profile || {}); } };
-    box.innerHTML = '<h2><span class="layer-tag">Admin only</span>Billing details</h2>' +
+    box.innerHTML = '<h2><span class="layer-tag">Billing</span>Billing details</h2>' +
       '<p class="lead">Filled by the customer on the onboarding form. The admin can correct them here.</p>' +
       ProfileFields.billingFormHtml(profile, cust.companyName) +
       '<div class="group-save-row"><button type="button" class="primary" id="billSaveBtn">Save billing details</button> <span id="billMsg" class="muted" style="font-size:12px;"></span></div>';
@@ -2142,7 +2142,7 @@
       drawInvoices(false);
     }).catch(function(err){
       var box = document.getElementById('billInvoices');
-      if (box && cid === state.cid) box.innerHTML = '<h2><span class="layer-tag">Admin only</span>Monthly bills</h2><p class="muted">Could not load bills: ' + escapeHtml(err.message) + '</p>';
+      if (box && cid === state.cid) box.innerHTML = '<h2><span class="layer-tag">Billing</span>Monthly bills</h2><p class="muted">Could not load bills: ' + escapeHtml(err.message) + '</p>';
     });
   }
 
@@ -2162,7 +2162,7 @@
     }).join('');
     var unpaid = bill.items.filter(function(i){ return i.status !== 'paid'; });
     var unpaidTotal = unpaid.reduce(function(a, i){ return a + Number(i.amount || 0); }, 0);
-    var h = '<h2><span class="layer-tag">Admin only</span>Monthly bills</h2>' +
+    var h = '<h2><span class="layer-tag">Billing</span>Monthly bills</h2>' +
       '<p class="lead">Upload each month\'s bill with its cycle, date, invoice number and amount. You can change an amount any time, and enter the paid date by hand when marking a bill paid.' +
       (bill.items.length ? ' <strong>' + unpaid.length + ' unpaid</strong> · ' + money(unpaidTotal) + ' outstanding.' : '') + '</p>';
     h += '<div class="actions" style="margin:6px 0;flex-wrap:wrap;align-items:flex-end;gap:8px;">' +
