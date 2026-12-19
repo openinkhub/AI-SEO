@@ -22,10 +22,10 @@ export class SignupService {
   ) {}
 
   // Requests arrive through the panel server, so one shared cap protects the Engine (the panel server limits each visitor itself).
-  private throttle(key: string) {
+  private throttle(key: string, max = 60) {
     const now = Date.now();
     const recent = (this.hits.get(key) || []).filter((t) => now - t < 3600_000);
-    if (recent.length >= 60) throw new HttpException('Too many requests. Please try again later.', HttpStatus.TOO_MANY_REQUESTS);
+    if (recent.length >= max) throw new HttpException('Too many requests. Please try again later.', HttpStatus.TOO_MANY_REQUESTS);
     recent.push(now);
     this.hits.set(key, recent);
   }
@@ -34,6 +34,8 @@ export class SignupService {
     // Hidden field that people never fill: bots do. Answer as if it worked, store nothing.
     if (clean(body?.hp, 50)) return { ok: true };
     this.throttle('all');
+    const ip = clean(body?.clientIp, 64);
+    if (ip) this.throttle('ip:' + ip, 10); // at most 10 attempts per hour from one address
     const email = clean(body?.email, 160).toLowerCase();
     const password = String(body?.password ?? '');
     let website = clean(body?.website, 200);
@@ -54,6 +56,7 @@ export class SignupService {
 
     const saved = await this.customers.save(this.customers.create({
       source: 'signup', companyName: host.slice(0, 120), website: website.slice(0, 200), contactEmail: email, accountEmail: email, contactPhone: phone,
+      signupIp: ip || null, signupUserAgent: clean(body?.clientUa, 200) || null, signupAt: new Date(),
       status: CustomerStatus.ONBOARDING, loginBlocked: false,
     } as Partial<Customer>));
     // Layer results and invoices are looked up by this id (WordPress-synced customers use their WP user id): give a sign-up customer a stable id of its own.
@@ -62,7 +65,7 @@ export class SignupService {
     await this.accounts.save(this.accounts.create({
       customerId: saved.id, wpUserId: saved.wpUserId, login: email.slice(0, 60), email: email.slice(0, 100), passwordHash: await hashPassword(password), hashKind: 'bcrypt', lastLoginAt: null,
     }));
-    this.log.log(`Sign-up ${saved.id} (${host})`);
+    this.log.log(`Sign-up ${saved.id} (${host}) from ${ip || 'unknown'}`);
     return { ok: true };
   }
 }

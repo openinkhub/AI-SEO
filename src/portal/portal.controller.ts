@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LayersService } from '../layers/layers.service';
@@ -48,7 +49,11 @@ export class PortalController {
 
   // Public sign-up request (pending customer, login blocked until an admin approves). No token needed.
   @Post('signup')
-  signupRequest(@Body() body: any) {
+  signupRequest(@Req() req: any, @Body() body: any) {
+    // Only the customer panel server may create accounts: it proves it with the shared key, and only then is its client IP / browser trusted.
+    const key = process.env.WP_ENGINE_API_KEY || '';
+    const got = String(req.headers?.['x-api-key'] ?? '');
+    if (!key || got.length !== key.length || !timingSafeEqual(Buffer.from(got), Buffer.from(key))) throw new ForbiddenException('Sign-up is only available through openinkhub.cloud.');
     return this.signup.request(body);
   }
 

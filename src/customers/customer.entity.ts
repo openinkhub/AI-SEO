@@ -99,6 +99,16 @@ export class Customer {
   @Column({ type: 'varchar', length: 30, nullable: true })
   servicePlan: string | null;
 
+  // Sign-up audit (panel sign-ups only): where the request came from, so fake accounts can be traced.
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  signupIp: string | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  signupUserAgent: string | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  signupAt: Date | null;
+
   @Column({ nullable: true })
   address: string | null;
 

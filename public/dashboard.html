@@ -2826,6 +2826,7 @@
       l1Field('Month Context', ctx, '') +
       '</div>' +
       '<p class="muted" style="font-size:13px;margin:8px 0 0;">Service plan: <b>' + escapeHtml(planText(cust)) + '</b></p>' +
+      (cust.signupIp ? '<p class="muted" style="font-size:12px;margin:4px 0 0;">Signed up from <b>' + escapeHtml(cust.signupIp) + '</b>' + (cust.signupAt ? ' on ' + escapeHtml(fmtDate(cust.signupAt)) : '') + (cust.signupUserAgent ? ' · ' + escapeHtml(cust.signupUserAgent) : '') + '</p>' : '') +
       '<details class="l1-edit"' + (needsSetup || accKeepOpen === cust.id ? ' open' : '') + '><summary>Edit account details' +
       (needsSetup ? ' — some values are missing, set them manually' : '') + '</summary>' +
       '<div class="l1-edit-grid">' +
