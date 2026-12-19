@@ -8,6 +8,17 @@ import { hashKindOf, hashPassword, verifyPassword } from './password';
 import { planById } from './service-plans';
 import { onboardingUrlFor } from './plan.service';
 import { parseWpUsersSql } from './wp-users-sql';
+import { normalizeAccountPhone } from '../customers/account-phone';
+
+// Account fields filled from the company profile when the account columns are empty (older customers keep these in the profile).
+const prof = (p: Record<string, unknown> | null | undefined, ...keys: string[]): string | null => {
+  for (const k of keys) {
+    const v = p?.[k];
+    const t = Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v.trim() : '';
+    if (t && t.toUpperCase() !== 'NA') return t;
+  }
+  return null;
+};
 
 const lc = (s: string | null | undefined) => (s || '').trim().toLowerCase();
 
@@ -91,10 +102,15 @@ export class CustomerAccountsService {
     const cust = await this.customers.findOne({ where: { id: customerId } });
     if (!cust || cust.loginBlocked) throw new UnauthorizedException('Session ended');
     const acc = await this.repo.findOne({ where: { customerId } });
+    const p = (cust.profile ?? {}) as Record<string, unknown>;
+    const address = cust.address || [prof(p, 'address_line_1'), prof(p, 'address_line_2'), prof(p, 'town'), prof(p, 'state'), prof(p, 'pincode'), prof(p, 'country')].filter(Boolean).join(', ') || null;
     return {
-      id: cust.id, wpUserId: cust.wpUserId, companyName: cust.companyName, website: cust.website, industry: cust.industry,
-      description: cust.description, contactName: cust.contactName, contactEmail: cust.contactEmail, contactPhone: cust.contactPhone,
-      address: cust.address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
+      id: cust.id, wpUserId: cust.wpUserId, companyName: cust.companyName, website: cust.website || prof(p, 'domain'), industry: cust.industry || prof(p, 'industry'),
+      description: cust.description || prof(p, 'business_about', 'company_profile', 'product_short_description', 'mission_statement'),
+      contactName: cust.contactName || prof(p, 'contact_person', 'author_full_name'),
+      contactEmail: cust.contactEmail || prof(p, 'public_email'),
+      contactPhone: cust.contactPhone || normalizeAccountPhone(prof(p, 'phone', 'contact_whatsapp')) || null,
+      address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
       actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
       onboardingCompleted: !!cust.onboardingCompletedAt,
       servicePlan: cust.servicePlan,
