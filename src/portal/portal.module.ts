@@ -8,6 +8,7 @@ import { Project } from '../projects/project.entity';
 import { CustomerAccount } from './customer-account.entity';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
+import { SignupService } from './signup.service';
 import { CustomerAccountsAdminController, PortalController } from './portal.controller';
 
 @Module({
@@ -24,7 +25,7 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
       },
     }),
   ],
-  providers: [CustomerAccountsService, CustomerAuthGuard],
+  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService],
   controllers: [CustomerAccountsAdminController, PortalController],
 })
 export class PortalModule {}

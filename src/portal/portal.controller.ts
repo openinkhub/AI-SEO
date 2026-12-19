@@ -7,6 +7,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Q
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
+import { SignupService } from './signup.service';
 
 // Admin: import / list customer sign-in accounts. The file arrives as one base64 field (Hostinger's edge limits the number of values in a body).
 @UseGuards(JwtAuthGuard)
@@ -34,12 +35,19 @@ export class PortalController {
   constructor(
     private readonly service: CustomerAccountsService,
     private readonly layers: LayersService,
+    private readonly signup: SignupService,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
   ) {}
 
   @Post('login')
   login(@Req() req: any, @Body() body: { identifier?: string; password?: string }) {
     return this.service.login(String(body?.identifier ?? ''), String(body?.password ?? ''), String(req.ip || ''));
+  }
+
+  // Public sign-up request (pending customer, login blocked until an admin approves). No token needed.
+  @Post('signup')
+  signupRequest(@Body() body: any) {
+    return this.signup.request(body);
   }
 
   @UseGuards(CustomerAuthGuard)
