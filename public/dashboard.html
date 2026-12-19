@@ -2802,6 +2802,8 @@
     var effective = notif || accountEmail;
     var userName = cust.userName || cust.companyName || '';
     var ctx = monthContextText();
+    var pp = cust.profile || {};
+    var shownPhone = cust.contactPhone || (pp.contact_whatsapp ? String(pp.contact_whatsapp) : '') || (pp.phone ? String(pp.phone) : '');
     var light = !!PLAN_LIGHT[cust.servicePlan]; // short-plan customers: no WP user reference
     var filled = [light ? 1 : cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
     var pct = Math.round(filled / 6 * 100);
@@ -2812,8 +2814,8 @@
       (light ? '' : l1Field('User ID', cust.wpUserId || '', 'Permanent User Reference')) +
       l1Field('User Name', userName, 'Login Identity') +
       l1Field('Registered Email', accountEmail, 'Account Email') +
-      l1Field('Phone Number', cust.contactPhone || '', cust.contactPhone ? 'Mobile / WhatsApp' : '',
-        cust.contactPhone ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not given yet — set it under “Edit account details” below.</div>') +
+      l1Field('Phone Number', shownPhone, shownPhone ? 'Mobile / WhatsApp' : '',
+        shownPhone ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not given yet — set it under “Edit account details” below.</div>') +
       l1Field('Notification Email', effective, notif ? 'Custom Notification Email' : 'Registered Email Fallback',
         '<div class="notif-edit"><input id="notifEmailInput" type="email" placeholder="' + escapeHtml(accountEmail || 'notification email') + '" value="' + escapeHtml(notif) + '">' +
         '<button type="button" class="primary" id="notifSaveBtn">Save</button>' +

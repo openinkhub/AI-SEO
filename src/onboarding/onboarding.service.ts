@@ -16,6 +16,7 @@ import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
 import { LIGHT_KEYS, validateLightProfile, validateProfile } from '../customers/profile-required';
 import { planById } from '../portal/service-plans';
+import { normalizeAccountPhone } from '../customers/account-phone';
 
 // Decided 2026-10-06: the Engine now owns the whole onboarding form, not
 // just the data store behind it - WP no longer sends this email or hosts
@@ -183,6 +184,9 @@ export class OnboardingService {
       if (typeof brandName === 'string' && brandName.trim()) {
         customer.companyName = brandName.trim();
       }
+      // The account phone (ACT card) follows the mobile given on the form, unless one is already set (never overwrites an admin-entered number).
+      const mobile = normalizeAccountPhone(incoming['contact_whatsapp'] ?? incoming['phone']);
+      if (mobile && !customer.contactPhone) customer.contactPhone = mobile;
       const domain = incoming['domain'];
       if (typeof domain === 'string' && domain.trim() && !customer.website) {
         customer.website = domain.trim();

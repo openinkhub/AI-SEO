@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { CustomerAccount } from './customer-account.entity';
 import { hashPassword } from './password';
+import { ACCOUNT_PHONE_MESSAGE, normalizeAccountPhone } from '../customers/account-phone';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const clean = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
@@ -39,6 +40,9 @@ export class SignupService {
     if (!EMAIL.test(email)) throw new BadRequestException('Enter a valid email address.');
     if (password.length < 8) throw new BadRequestException('Choose a password of at least 8 characters.');
     if (password.length > 72) throw new BadRequestException('The password can be at most 72 characters.');
+    const phone = normalizeAccountPhone(clean(body?.phone, 30));
+    if (!clean(body?.phone, 30)) throw new BadRequestException('Enter your mobile / WhatsApp number.');
+    if (!phone) throw new BadRequestException(ACCOUNT_PHONE_MESSAGE);
     if (!website) throw new BadRequestException('Enter your website address.');
     if (!/^https?:\/\//i.test(website)) website = 'https://' + website;
     let host = '';
@@ -49,7 +53,7 @@ export class SignupService {
     if (taken) throw new ConflictException('An account with this email already exists. Please log in.');
 
     const saved = await this.customers.save(this.customers.create({
-      source: 'signup', companyName: host.slice(0, 120), website: website.slice(0, 200), contactEmail: email, accountEmail: email,
+      source: 'signup', companyName: host.slice(0, 120), website: website.slice(0, 200), contactEmail: email, accountEmail: email, contactPhone: phone,
       status: CustomerStatus.ONBOARDING, loginBlocked: false,
     } as Partial<Customer>));
     // Layer results and invoices are looked up by this id (WordPress-synced customers use their WP user id): give a sign-up customer a stable id of its own.
