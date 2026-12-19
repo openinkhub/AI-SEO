@@ -6,6 +6,7 @@ import { NetworkResult } from '../network/network-result.entity';
 import { NETWORK_SITES } from '../network/sites';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
+import { LayersService } from './layers.service';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
@@ -19,6 +20,7 @@ export class Layer30Service {
     @InjectRepository(NetworkResult) private readonly results: Repository<NetworkResult>,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+    private readonly layers: LayersService,
   ) {}
 
   private async monthOf(customerId: string, month?: string): Promise<Project> {
@@ -85,6 +87,7 @@ export class Layer30Service {
   async customerView(wpUserId: string, month?: string) {
     const c = await this.customers.findOne({ where: { wpUserId } });
     if (!c) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
+    if (!(await this.layers.layerSelected(c.id, 30))) return { layer: 30, month: month || '', total: 0, expected: 0, note: '', complete: false, notSelected: true };
     const v = await this.view(c.id, month);
     const base = { layer: 30, month: v.month, total: v.linked, expected: v.total, note: v.note, complete: v.complete };
     if (!v.complete) return base;

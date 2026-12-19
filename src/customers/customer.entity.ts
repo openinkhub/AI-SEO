@@ -87,6 +87,14 @@ export class Customer {
   @Column({ nullable: true })
   contactPhone: string | null;
 
+  // Off Page SEO > Backlinks plan chosen by the Admin: business_profile = Layer 30 only; guest_post = exactly one of Layers 31-34
+  // (guestPostLayer); backlinks_1000 = Layers 35-59. null = not chosen yet, so no Layer 30-59 applies.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  backlinkPlan: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  guestPostLayer: number | null;
+
   @Column({ nullable: true })
   address: string | null;
 

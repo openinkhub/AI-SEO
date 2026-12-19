@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { LayersService } from './layers.service';
 
@@ -17,6 +17,17 @@ export class LayersController {
   @Get('customers/:customerId/layers')
   list(@Param('customerId') customerId: string, @Query('month') month?: string) {
     return this.service.listForCustomer(customerId, month);
+  }
+
+  // Off Page SEO > Backlinks: Business Profile (L30) / Guest Post (one of L31-34) / 1000 Backlinks (L35-59).
+  @Get('customers/:customerId/backlink-plan')
+  backlinkPlan(@Param('customerId') customerId: string) {
+    return this.service.getBacklinkPlan(customerId);
+  }
+
+  @Put('customers/:customerId/backlink-plan')
+  setBacklinkPlan(@Param('customerId') customerId: string, @Body() body: { plan?: string | null; guestPostLayer?: number | null }) {
+    return this.service.setBacklinkPlan(customerId, body);
   }
 
   @Post('customers/:customerId/layers/sync')

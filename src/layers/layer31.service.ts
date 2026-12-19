@@ -76,6 +76,11 @@ export class Layer31Service {
     return p;
   }
 
+  // Guest Post is "one of 31-34": a Layer that is not the customer's chosen one cannot be written or published.
+  private async mustBeSelected(layer: number, customerId: string) {
+    if (!(await this.layers.layerSelected(customerId, layer))) throw new BadRequestException('This Guest Post Layer is not the one selected for this customer (Off Page SEO > Backlinks).');
+  }
+
   private async site(layer: number, no: number): Promise<string> {
     const sites = cfg(layer).sites;
     if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Site number must be 1-${sites.length}.`);
@@ -133,6 +138,7 @@ export class Layer31Service {
   }
 
   async save(layer: number, customerId: string, month: string | undefined, no: number, body: any) {
+    await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
     const site = await this.site(layer, no);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
@@ -160,6 +166,7 @@ export class Layer31Service {
   }
 
   async publish(layer: number, customerId: string, month: string | undefined, no: number, force = false) {
+    await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
     const site = await this.site(layer, no);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
@@ -206,6 +213,7 @@ export class Layer31Service {
 
   // Sends every ready post (not yet published, score passes) one site after another in the background.
   async publishAll(layer: number, customerId: string, month?: string) {
+    await this.mustBeSelected(layer, customerId);
     if (this.running.has(customerId + ':' + layer)) throw new BadRequestException('Publishing is already running for this customer.');
     const p = await this.monthOf(customerId, month);
     const rows = (await this.ensure(layer, p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword);
@@ -236,6 +244,7 @@ export class Layer31Service {
     const c = await this.customers.findOne({ where: { wpUserId } });
     if (!c) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
     const p = await this.monthOf(c.id, month);
+    if (!(await this.layers.layerSelected(c.id, layer))) return { layer, month: p.monthCode, published: 0, expected: cfg(layer).sites.length, complete: false, items: [], notSelected: true };
     const rows = (await this.repo.find({ where: { projectId: p.id, layerNo: layer } })).filter((r) => r.status === 'published' && r.url)
       .sort((a, b) => cfg(layer).sites.indexOf(a.site) - cfg(layer).sites.indexOf(b.site));
     const items = rows.map((r) => {

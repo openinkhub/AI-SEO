@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Project } from '../projects/project.entity';
+import { Customer } from '../customers/customer.entity';
+import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
 import { BUILT_LAYERS, LAYER_REGISTRY, LayerDef, SECTION_LABELS } from './layers.registry';
 
@@ -28,7 +30,39 @@ export class LayersService {
     private readonly repo: Repository<ProjectLayer>,
     @InjectRepository(Project)
     private readonly projectRepo: Repository<Project>,
+    @InjectRepository(Customer)
+    private readonly customerRepo: Repository<Customer>,
   ) {}
+
+  // ---- Backlinks plan (Layers 30-59): the Admin chooses Business Profile, one Guest Post Layer (31-34) or 1000 Backlinks ----
+  async getBacklinkPlan(customerId: string) {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    if (!c) throw new NotFoundException('Customer not found');
+    return { plan: c.backlinkPlan ?? null, guestPostLayer: c.guestPostLayer ?? null };
+  }
+
+  async setBacklinkPlan(customerId: string, body: { plan?: string | null; guestPostLayer?: number | null }) {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    if (!c) throw new NotFoundException('Customer not found');
+    const plan = body?.plan ? String(body.plan) : null;
+    if (plan && !(BACKLINK_PLANS as readonly string[]).includes(plan)) throw new BadRequestException('plan must be one of: ' + BACKLINK_PLANS.join(', '));
+    let gl: number | null = null;
+    if (plan === 'guest_post') {
+      gl = Number(body?.guestPostLayer);
+      if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (10 sites), 32 (20), 33 (40) or 34 (60).');
+    }
+    c.backlinkPlan = plan; c.guestPostLayer = gl;
+    await this.customerRepo.save(c);
+    await this.syncForCustomer(customerId);
+    return { plan, guestPostLayer: gl };
+  }
+
+  // True when this customer's plan allows the Layer (Layers outside 30-59 always).
+  async layerSelected(customerId: string, layerNo: number): Promise<boolean> {
+    if (!isBacklinkLayer(layerNo)) return true;
+    const p = await this.getBacklinkPlan(customerId);
+    return layerAllowed(p.plan, p.guestPostLayer, layerNo);
+  }
 
   registry() {
     return LAYER_REGISTRY.map((d) => ({
@@ -56,12 +90,13 @@ export class LayersService {
     const months = projects ?? (await this.projectRepo.find({ where: { customerId } }));
     if (!months.length) return 0;
     const rows = await this.repo.find({ where: { customerId } });
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null }));
     const byKey = new Map(rows.map((r) => [r.projectId + ':' + r.layerNo, r]));
     const toSave: ProjectLayer[] = [];
     for (const p of months) {
       for (const def of LAYER_REGISTRY) {
         const date = layerDate(p.monthStartDate, def.day);
-        const applies = appliesToMonth(def, p.monthIndex);
+        const applies = appliesToMonth(def, p.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, def.layer);
         const found = byKey.get(p.id + ':' + def.layer);
         if (!found) {
           toSave.push(
@@ -127,6 +162,7 @@ export class LayersService {
       where: idx == null ? { customerId } : { customerId, monthIndex: idx },
       order: { monthIndex: 'ASC', layerNo: 'ASC' },
     });
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null }));
     const codes = new Map(projects.map((p) => [p.id, p.monthCode]));
     const defs = new Map(LAYER_REGISTRY.map((d) => [d.layer, d]));
     const out: any[] = [];
@@ -146,7 +182,9 @@ export class LayersService {
         visibility: d.visibility,
         dayLabel: d.dayLabel,
         scheduledDate: r.scheduledDate,
-        applicable: appliesToMonth(d, r.monthIndex),
+        applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer),
+        // Layers 30-59 the Admin did not choose for this customer are not shown at all.
+        planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer),
         status: r.status,
         completedAt: r.completedAt,
         built: BUILT_LAYERS.includes(d.layer),
