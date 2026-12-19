@@ -1987,14 +1987,13 @@
     html += '<div class="actions" style="margin-top:0"><span class="muted">Jump to:</span>' +
       '<a href="#" class="jump" data-target="actReg">ACT Account Registration</a> · ' +
       '<a href="#" class="jump" data-target="layer1">Layer 1 · ' + escapeHtml(LAYER_TITLES[1]) + '</a></div>';
-    html += '<div id="actReg"></div><div id="layer1"></div><div id="layer2api"></div><div id="layerAccess"></div><div id="layerNet"></div>';
+    html += '<div id="actReg"></div><div id="layer1"></div><div id="layerAccess"></div><div id="layerNet"></div>';
     html += '<div class="card danger-zone"><h2>Remove customer</h2>' +
       '<p class="lead">Deletes this customer and their Month shells from the Engine. It does NOT delete their WordPress account — do that separately in wp-admin.</p>' +
       '<button type="button" id="deleteCustomerBtn" class="btn-danger">Delete customer</button></div>';
     document.getElementById('page').innerHTML = html;
     renderActRegistration(cust);
     renderLayer1(cust);
-    renderCustomerApis(cust);
     renderLoginAccess(cust);
     NetworkPanel.render(document.getElementById('layerNet'), cust, api);
     document.getElementById('deleteCustomerBtn').addEventListener('click', function(){ deleteCustomer(cust); });
@@ -3227,8 +3226,8 @@
     if (!box) return;
     apiState.cid = cust.id;
     box.innerHTML = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Admin only</span>Customer API settings</h2>' +
-      '<a href="#api-settings" class="muted">See all customers</a></div>' +
-      '<p class="lead">Admin only. These keys belong to this customer and are used when the SEO Audit and the research layers run. Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p>' +
+      '<span class="muted">' + escapeHtml(cust.companyName || '') + '</span></div>' +
+      '<p class="lead">Admin only. These keys belong to the selected customer and are used when the SEO Audit and the research layers run. Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p>' +
       '<div id="apiBody"><p class="muted">Loading…</p></div></section>';
     api('/customers/' + cust.id + '/api-settings').then(function(items){
       if (cust.id !== apiState.cid) return;
@@ -3422,7 +3421,8 @@
     }
   }
 
-  // All customers x all APIs. Click a customer to open their Layer 2 card.
+  // API Settings: the overview of all customers x all APIs, and below it the selected customer's own API settings card
+  // (moved here from Profile > Account). Click a customer in the table to select them.
   function renderApiOverview() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('API Settings', 'All customers · admin only') + '<div class="card"><p class="muted">Loading…</p></div>';
@@ -3442,13 +3442,16 @@
         return '<tr><td><a href="#" data-cust="' + c.id + '"><strong>' + escapeHtml(c.companyName) + '</strong></a><div class="muted">' + escapeHtml(c.website || '') + '</div></td>' + tds + '</tr>';
       }).join('');
       page.innerHTML = pageHead('API Settings', 'All customers · admin only · green = saved/working, red = failing, grey = not set') +
-        '<div class="card"><div class="task-scroll" style="max-height:none"><table><thead>' + head + '</thead><tbody>' + (rows || '<tr><td>No customers yet.</td></tr>') + '</tbody></table></div></div>';
+        '<div class="card"><div class="task-scroll" style="max-height:none"><table><thead>' + head + '</thead><tbody>' + (rows || '<tr><td>No customers yet.</td></tr>') + '</tbody></table></div></div>' +
+        '<div id="layer2api"></div>';
+      var selCust = curCustomer();
+      if (selCust) renderCustomerApis(selCust);
+      else document.getElementById('layer2api').innerHTML = '<section class="card"><p class="muted">Pick a customer (top bar, or click one above) to edit that customer’s API settings.</p></section>';
       Array.prototype.forEach.call(page.querySelectorAll('a[data-cust]'), function(a){
         a.addEventListener('click', function(e){
           e.preventDefault();
           var sel = document.getElementById('customerSelect');
           sel.value = a.getAttribute('data-cust');
-          window.location.hash = '#profile/account';
           sel.dispatchEvent(new Event('change'));
         });
       });
