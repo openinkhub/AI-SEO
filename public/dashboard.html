@@ -2773,6 +2773,10 @@
       (chip ? '<em class="chip">' + escapeHtml(chip) + '</em>' : '') + '</div>' + (extra || '') + '</div>';
   }
 
+  // After "Save account details" the box stays open, so the "Saved." message and the new values are in view.
+  var accKeepOpen = null;
+  var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
+  function planText(cust) { return cust.servicePlan ? (PLAN_NAMES[cust.servicePlan] || cust.servicePlan) : 'not chosen yet'; }
   function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
     var accountEmail = cust.accountEmail || cust.contactEmail || '';
@@ -2800,7 +2804,8 @@
         reg ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not set yet — it is set when the customer completes onboarding.</div>') +
       l1Field('Month Context', ctx, '') +
       '</div>' +
-      '<details class="l1-edit"' + (needsSetup ? ' open' : '') + '><summary>Edit account details' +
+      '<p class="muted" style="font-size:13px;margin:8px 0 0;">Service plan: <b>' + escapeHtml(planText(cust)) + '</b></p>' +
+      '<details class="l1-edit"' + (needsSetup || accKeepOpen === cust.id ? ' open' : '') + '><summary>Edit account details' +
       (needsSetup ? ' — some values are missing, set them manually' : '') + '</summary>' +
       '<div class="l1-edit-grid">' +
       '<label>WP User ID<input id="accWpId" inputmode="numeric" value="' + escapeHtml(cust.wpUserId || '') + '" placeholder="e.g. 12"></label>' +
@@ -2871,6 +2876,7 @@
         if (idx !== -1) state.customers[idx] = updated;
         if (cid !== state.cid) return;
         // months were recalculated server-side - reload them and redraw
+        accKeepOpen = cid;
         return loadMonths().then(function(){
           var m2 = document.getElementById('accMsg');
           if (m2) { m2.textContent = 'Saved.'; m2.style.color = 'var(--ok)'; }
