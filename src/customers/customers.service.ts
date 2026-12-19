@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer } from './customer.entity';
+import { CustomerAccount } from '../portal/customer-account.entity';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { ProjectsService } from '../projects/projects.service';
@@ -136,6 +137,8 @@ export class CustomersService {
   async remove(id: string): Promise<void> {
     const customer = await this.findOne(id);
     await this.projects.removeByCustomer(id);
+    // The customer's sign-in for the customer panel goes too: after this the panel login no longer works and any open panel session ends at its next request.
+    await this.repo.manager.getRepository(CustomerAccount).delete({ customerId: id });
     await this.repo.remove(customer);
   }
 }
