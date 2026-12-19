@@ -39,8 +39,11 @@ export class UpdateCustomerDto {
   @IsEmail()
   contactEmail?: string;
 
+  // Account phone (mobile / WhatsApp). Empty string = clear.
   @IsOptional()
+  @ValidateIf((o) => o.contactPhone !== '')
   @IsString()
+  @Matches(/^\+?[0-9][0-9\s\-()]{6,20}$/, { message: 'Enter the phone number with its country code, e.g. +91 98765 43210.' })
   contactPhone?: string;
 
   // Where notifications go. Empty string = clear it (fall back to the

@@ -9,6 +9,7 @@ import { WpSyncCustomerDto } from './dto/wp-sync-customer.dto';
 import { WpSyncHistoryDto } from './dto/wp-sync-history.dto';
 import { WpClientService } from './wp-client.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import { normalizeAccountPhone } from '../customers/account-phone';
 
 // Shape returned by the WP-side read-only export route (KP21_Engine_Export,
 // plugin v8.9.258+): GET /wp-json/aiseo/v1/engine-export/customers.
@@ -20,6 +21,7 @@ interface WpExportedCustomer {
   // Optional - only sent by newer plugin builds; the Engine copes without.
   userLogin?: string;
   notificationEmail?: string;
+  phone?: string; // account phone from signup (plugin v8.9.284+)
   actDate?: string;
   onboardingStatus: string;
   profile: Record<string, unknown>;
@@ -73,7 +75,8 @@ export class WpIntegrationService {
     customer.industry = dto.industry ?? customer.industry ?? null;
     customer.contactName = dto.contactName ?? customer.contactName ?? null;
     customer.contactEmail = dto.contactEmail ?? customer.contactEmail ?? null;
-    customer.contactPhone = dto.contactPhone ?? customer.contactPhone ?? null;
+    // The signup phone (normalized +country code form); a value entered by hand later is only replaced by a new valid signup value.
+    customer.contactPhone = normalizeAccountPhone(dto.contactPhone) || customer.contactPhone || null;
     customer.address = dto.address ?? customer.address ?? null;
     customer.competitors = dto.competitors ?? customer.competitors ?? null;
     // Layer 1 account basics for a brand-new signup: WP creates the account
@@ -242,6 +245,8 @@ export class WpIntegrationService {
       if (wp.registeredAt) customer.registeredAt = String(wp.registeredAt).slice(0, 19);
       // Only fills a blank: a date entered by hand in the dashboard wins.
       if (wp.actDate && !customer.actDate) customer.actDate = String(wp.actDate).slice(0, 19);
+      // Only fills a blank: a phone entered by hand in the dashboard wins.
+      if (wp.phone && !customer.contactPhone) customer.contactPhone = normalizeAccountPhone(wp.phone) || null;
       if (wp.notificationEmail && !customer.notificationEmail) {
         customer.notificationEmail = wp.notificationEmail;
       }

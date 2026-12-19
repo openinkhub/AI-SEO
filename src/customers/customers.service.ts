@@ -7,6 +7,7 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { ProjectsService } from '../projects/projects.service';
 import { normalizeProfile } from './profile-normalize';
 import { validateProfile } from './profile-required';
+import { ACCOUNT_PHONE_MESSAGE, normalizeAccountPhone } from './account-phone';
 
 @Injectable()
 export class CustomersService {
@@ -76,6 +77,11 @@ export class CustomersService {
   async update(id: string, dto: UpdateCustomerDto): Promise<Customer> {
     const customer = await this.findOne(id);
     const { profile, ...rest } = dto;
+    if (rest.contactPhone !== undefined) {
+      const phone = normalizeAccountPhone(rest.contactPhone);
+      if (rest.contactPhone.trim() !== '' && !phone) throw new BadRequestException(ACCOUNT_PHONE_MESSAGE);
+      (rest as any).contactPhone = phone || null;
+    }
     Object.assign(customer, rest);
     if (rest.notificationEmail !== undefined) {
       customer.notificationEmail = rest.notificationEmail.trim() || null;

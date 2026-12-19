@@ -2302,6 +2302,8 @@
       l1Field('User ID', cust.wpUserId || '', 'Permanent User Reference') +
       l1Field('User Name', userName, 'Login Identity') +
       l1Field('Registered Email', accountEmail, 'Account Email') +
+      l1Field('Phone Number', cust.contactPhone || '', cust.contactPhone ? 'Mobile / WhatsApp' : '',
+        cust.contactPhone ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not given yet — new signups give it on the sign-up form; for others set it under “Edit account details”.</div>') +
       l1Field('Notification Email', effective, notif ? 'Custom Notification Email' : 'Registered Email Fallback',
         '<div class="notif-edit"><input id="notifEmailInput" type="email" placeholder="' + escapeHtml(accountEmail || 'notification email') + '" value="' + escapeHtml(notif) + '">' +
         '<button type="button" class="primary" id="notifSaveBtn">Save</button>' +
@@ -2317,6 +2319,7 @@
       '<label>WP User ID<input id="accWpId" inputmode="numeric" value="' + escapeHtml(cust.wpUserId || '') + '" placeholder="e.g. 12"></label>' +
       '<label>User Name<input id="accUserName" value="' + escapeHtml(cust.userName || '') + '" placeholder="' + escapeHtml(cust.companyName || '') + '"></label>' +
       '<label>Registered Email<input id="accEmail" type="email" value="' + escapeHtml(cust.accountEmail || '') + '" placeholder="' + escapeHtml(cust.contactEmail || '') + '"></label>' +
+      '<label>Phone Number (mobile / WhatsApp, with country code)<input id="accPhone" type="tel" value="' + escapeHtml(cust.contactPhone || '') + '" placeholder="+91 98765 43210"></label>' +
       '<label>Registration Date<input id="accRegDate" type="date" value="' + escapeHtml(String(reg).slice(0, 10)) + '"></label>' +
       '</div><div class="notif-edit"><button type="button" class="primary" id="accSaveBtn">Save account details</button>' +
       '<span id="accMsg" class="muted" style="font-size:12px;"></span></div>' +
@@ -2352,9 +2355,10 @@
       var msg = document.getElementById('accMsg');
       var btn = document.getElementById('accSaveBtn');
       var v = function(id){ return document.getElementById(id).value.trim(); };
-      var body = { wpUserId: v('accWpId'), userName: v('accUserName'), accountEmail: v('accEmail'), actDate: v('accRegDate') };
+      var body = { wpUserId: v('accWpId'), userName: v('accUserName'), accountEmail: v('accEmail'), contactPhone: v('accPhone'), actDate: v('accRegDate') };
       if (body.wpUserId && !/^\d+$/.test(body.wpUserId)) { msg.textContent = 'WP User ID must be a number.'; msg.style.color = 'var(--fail)'; return; }
       if (body.accountEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.accountEmail)) { msg.textContent = 'Enter a valid email address.'; msg.style.color = 'var(--fail)'; return; }
+      if (body.contactPhone && !/^\+?[0-9][0-9\s\-()]{6,20}$/.test(body.contactPhone)) { msg.textContent = 'Enter the phone number with its country code, e.g. +91 98765 43210.'; msg.style.color = 'var(--fail)'; return; }
       btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
       api('/customers/' + cid, { method: 'PATCH', body: body }).then(function(updated){
         var idx = state.customers.findIndex(function(c){ return c.id === cid; });
