@@ -21,7 +21,7 @@ export interface LayerDef {
 export const SECTION_LABELS: Record<string, string> = {"profile": "Profile", "research-publish": "Research & Publish", "on-page": "On Page SEO", "off-page": "Off Page SEO", "technical": "Technical SEO", "local": "Local SEO", "social": "Social Media", "international": "International SEO"};
 
 // Layers built in the Engine so far (built numerically: Layer 1, then 2, 3, ...).
-export const BUILT_LAYERS: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31];
+export const BUILT_LAYERS: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32];
 
 const R = (layer: number, key: string, name: string, visibility: 'customer' | 'admin', expected: number, section: string, subsection: string, day: number | null, dayLabel: string, fromMonth: number, toMonth: number, note: string, internalStorage = false): LayerDef => ({ layer, key, name, visibility, expected, section, subsection, day, dayLabel, fromMonth, toMonth, note, internalStorage });
 
@@ -66,7 +66,7 @@ export const LAYER_REGISTRY: LayerDef[] = [
   R(29, "ai_visibility", "AI Visibility — Crawler & Robots Verification", "customer", 5, "technical", "ai-visibility", 29, "Day 29", 0, 12, ""),
   R(30, "business_profile_link", "Business Profile Link", "customer", 150, "off-page", "backlinks", 1, "Day 1", 0, 12, "M0 = first publish of the Business Profile on the 150 network sites; later months update it only if fresh content is needed. The 150 links are fetched from the network API call."),
   R(31, "guest_post_10", "Guest Post 10", "customer", 10, "off-page", "backlinks", 2, "Day 2", 0, 12, "10 predefined blog sites; each post is published as the customer's Verified Author through the network API, SEO-scored in-house; customer sees site, date, published URL and SEO metrics."),
-  R(32, "backlinks_1000_day_03", "1000 Backlinks — Day 3", "customer", 35, "off-page", "backlinks", 3, "Day 3", 0, 12, "Runs only when Backlinks is assigned"),
+  R(32, "guest_post_20", "Guest Post 20", "customer", 20, "off-page", "backlinks", 3, "Day 3", 0, 12, "20 predefined blog sites; each post is published as the customer's Verified Author through the network API, SEO-scored in-house; customer sees site, date, published URL and SEO metrics."),
   R(33, "backlinks_1000_day_04", "1000 Backlinks — Day 4", "customer", 35, "off-page", "backlinks", 4, "Day 4", 0, 12, "Runs only when Backlinks is assigned"),
   R(34, "backlinks_1000_day_05", "1000 Backlinks — Day 5", "customer", 35, "off-page", "backlinks", 5, "Day 5", 0, 12, "Runs only when Backlinks is assigned"),
   R(35, "backlinks_1000_day_06", "1000 Backlinks — Day 6", "customer", 35, "off-page", "backlinks", 6, "Day 6", 0, 12, "Runs only when Backlinks is assigned"),

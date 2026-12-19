@@ -1,15 +1,17 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 
-// Layer 31 - Guest Post 10: one post per predefined blog site per month, published through the network article API as the
+// Layers 31 / 32 - Guest Post 10 / 20: one post per predefined blog site per month, published through the network article API as the
 // customer's Verified Author. Content is written/pasted by the Admin; SEO metrics are computed here before and after publishing.
 @Entity('layer31_posts')
-@Unique('layer31_slot', ['projectId', 'site'])
+@Unique('layer31_slot_v2', ['projectId', 'layerNo', 'site'])
 @Index('layer31_customer', ['customerId', 'monthIndex'])
 export class Layer31Post {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column() customerId: string;
   @Column() projectId: string;
   @Column({ type: 'int' }) monthIndex: number;
+  // 31 = Guest Post 10, 32 = Guest Post 20
+  @Column({ type: 'int', default: 31 }) layerNo: number;
   @Column({ type: 'varchar', length: 255 }) site: string;
   @Column({ type: 'varchar', length: 100 }) ref: string;
   @Column({ type: 'varchar', length: 300, nullable: true }) title: string | null;

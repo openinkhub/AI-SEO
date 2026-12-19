@@ -10,13 +10,23 @@ import { Layer31Post } from './layer31.entities';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
 
-// The ten predefined guest-post sites (Layer 31). Only these are ever used by this Layer.
+// The predefined guest-post sites (Layer 31: 10, Layer 32: 20). Only these are ever used by these Layers.
 export const GUEST_SITES: string[] = [
   'https://startupseo.blog', 'https://ranklaunch.blog', 'https://seedtosearch.blog', 'https://growthserp.blog', 'https://startupvision.blog',
   'https://signalloom.blog', 'https://beyondmetrics.blog', 'https://openinkhub.blog', 'https://primenarrative.blog', 'https://nexorapress.blog',
 ];
+export const GUEST_SITES_20: string[] = [
+  ...GUEST_SITES,
+  'https://nextreach.blog', 'https://startupstack.blog', 'https://growthscript.blog', 'https://blog.openinkhub.cloud', 'https://worldbuzz.wiki',
+  'https://hitenneotia.online', 'https://crazyshots.in', 'https://worldbuzz.online', 'https://web.openinkhub.io', 'https://web.epanipuricart.com',
+];
 export const PASS_SCORE = 70;
-const LAYER = 31;
+// Layer 31 = Guest Post 10, Layer 32 = Guest Post 20: same engine, different predefined site list and ref prefix.
+export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
+  31: { sites: GUEST_SITES, prefix: 'gp10' },
+  32: { sites: GUEST_SITES_20, prefix: 'gp20' },
+};
+const cfg = (layer: number) => { const c = GUEST_LAYERS[layer]; if (!c) throw new BadRequestException('Unknown guest post layer.'); return c; };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const siteName = (site: string) => NETWORK_SITES.find((s) => s.site === site)?.name || site.replace(/^https?:\/\//, '');
 const slug = (site: string) => site.replace(/^https?:\/\//, '').split('.')[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -49,19 +59,21 @@ export class Layer31Service {
     return p;
   }
 
-  private async site(no: number): Promise<string> {
-    if (!Number.isInteger(no) || no < 1 || no > GUEST_SITES.length) throw new BadRequestException(`Site number must be 1-${GUEST_SITES.length}.`);
-    return GUEST_SITES[no - 1];
+  private async site(layer: number, no: number): Promise<string> {
+    const sites = cfg(layer).sites;
+    if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Site number must be 1-${sites.length}.`);
+    return sites[no - 1];
   }
 
   // The ten slots of a month exist as soon as the Layer is opened.
-  private async ensure(project: Project): Promise<Layer31Post[]> {
-    const rows = await this.repo.find({ where: { projectId: project.id } });
+  private async ensure(layer: number, project: Project): Promise<Layer31Post[]> {
+    const { sites, prefix } = cfg(layer);
+    const rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
     const have = new Set(rows.map((r) => r.site));
-    const add = GUEST_SITES.filter((s) => !have.has(s)).map((site) =>
-      this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, site, ref: `gp10-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
+    const add = sites.filter((s) => !have.has(s)).map((site) =>
+      this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
     if (add.length) rows.push(...(await this.repo.save(add)));
-    return rows.sort((a, b) => GUEST_SITES.indexOf(a.site) - GUEST_SITES.indexOf(b.site));
+    return rows.sort((a, b) => sites.indexOf(a.site) - sites.indexOf(b.site));
   }
 
   private async host(customerId: string): Promise<string | null> {
@@ -83,35 +95,35 @@ export class Layer31Service {
   }
 
   // ---- Admin ----
-  async view(customerId: string, month?: string) {
+  async view(layer: number, customerId: string, month?: string) {
     const p = await this.monthOf(customerId, month);
-    const rows = await this.ensure(p);
-    const posts = rows.map((r) => this.shape(r, GUEST_SITES.indexOf(r.site) + 1, false));
+    const rows = await this.ensure(layer, p);
+    const posts = rows.map((r) => this.shape(r, cfg(layer).sites.indexOf(r.site) + 1, false));
     const published = rows.filter((r) => r.status === 'published').length;
     const scored = rows.filter((r) => !!(r.content && r.content.trim()));
     return {
-      layer: LAYER, month: p.monthCode, monthIndex: p.monthIndex, expected: GUEST_SITES.length, published,
-      complete: published === GUEST_SITES.length, passScore: PASS_SCORE, publishing: this.running.has(customerId),
+      layer, month: p.monthCode, monthIndex: p.monthIndex, expected: cfg(layer).sites.length, published,
+      complete: published === cfg(layer).sites.length, passScore: PASS_SCORE, publishing: this.running.has(customerId + ':' + layer),
       avgScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.seoScore, 0) / scored.length) : 0, posts,
     };
   }
 
-  async get(customerId: string, month: string | undefined, no: number) {
+  async get(layer: number, customerId: string, month: string | undefined, no: number) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(no);
-    const row = (await this.ensure(p)).find((r) => r.site === site)!;
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     return this.shape(row, no, true);
   }
 
-  async save(customerId: string, month: string | undefined, no: number, body: any) {
+  async save(layer: number, customerId: string, month: string | undefined, no: number, body: any) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(no);
-    const row = (await this.ensure(p)).find((r) => r.site === site)!;
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     this.apply(row, body);
     const m = this.metricsOf(row, await this.host(customerId));
     row.metrics = m; row.seoScore = m.score;
     await this.repo.save(row);
-    if (row.status !== 'published') await this.layers.markInProgress(customerId, p.monthIndex, LAYER);
+    if (row.status !== 'published') await this.layers.markInProgress(customerId, p.monthIndex, layer);
     return this.shape(row, no, true);
   }
 
@@ -130,14 +142,14 @@ export class Layer31Service {
     return this.metricsOf(draft, await this.host(customerId));
   }
 
-  async publish(customerId: string, month: string | undefined, no: number, force = false) {
+  async publish(layer: number, customerId: string, month: string | undefined, no: number, force = false) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(no);
-    const row = (await this.ensure(p)).find((r) => r.site === site)!;
-    return this.publishRow(row, p, no, force);
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    return this.publishRow(layer, row, p, no, force);
   }
 
-  private async publishRow(row: Layer31Post, p: Project, no: number, force: boolean) {
+  private async publishRow(layer: number, row: Layer31Post, p: Project, no: number, force: boolean) {
     const host = await this.host(row.customerId);
     const m = this.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
@@ -164,38 +176,38 @@ export class Layer31Service {
       row.message = String(Array.isArray(msg) ? msg.join('; ') : msg || e.message || 'Failed').slice(0, 600);
     }
     await this.repo.save(row);
-    await this.syncLayer(row.customerId, p);
+    await this.syncLayer(layer, row.customerId, p);
     return this.shape(row, no, false);
   }
 
-  private async syncLayer(customerId: string, p: Project) {
-    const rows = await this.repo.find({ where: { projectId: p.id } });
+  private async syncLayer(layer: number, customerId: string, p: Project) {
+    const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer } });
     const done = rows.filter((r) => r.status === 'published').length;
-    if (done === GUEST_SITES.length) await this.layers.setByMonth(customerId, p.monthIndex, LAYER, 'done');
-    else if (done > 0) await this.layers.markInProgress(customerId, p.monthIndex, LAYER);
+    if (done === cfg(layer).sites.length) await this.layers.setByMonth(customerId, p.monthIndex, layer, 'done');
+    else if (done > 0) await this.layers.markInProgress(customerId, p.monthIndex, layer);
   }
 
   // Sends every ready post (not yet published, score passes) one site after another in the background.
-  async publishAll(customerId: string, month?: string) {
-    if (this.running.has(customerId)) throw new BadRequestException('Publishing is already running for this customer.');
+  async publishAll(layer: number, customerId: string, month?: string) {
+    if (this.running.has(customerId + ':' + layer)) throw new BadRequestException('Publishing is already running for this customer.');
     const p = await this.monthOf(customerId, month);
-    const rows = (await this.ensure(p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword);
+    const rows = (await this.ensure(layer, p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword);
     if (!rows.length) throw new BadRequestException('No post is ready: each needs a title, keyword and content.');
-    this.running.add(customerId);
+    this.running.add(customerId + ':' + layer);
     void (async () => {
       try {
         for (const r of rows) {
-          try { await this.publishRow(r, p, GUEST_SITES.indexOf(r.site) + 1, false); } catch (e: any) { this.log.warn(`${r.site}: ${e.message}`); }
+          try { await this.publishRow(layer, r, p, cfg(layer).sites.indexOf(r.site) + 1, false); } catch (e: any) { this.log.warn(`${r.site}: ${e.message}`); }
         }
-      } finally { this.running.delete(customerId); }
+      } finally { this.running.delete(customerId + ':' + layer); }
     })();
     return { started: true, posts: rows.length };
   }
 
-  async recheck(customerId: string, month: string | undefined, no: number) {
+  async recheck(layer: number, customerId: string, month: string | undefined, no: number) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(no);
-    const row = (await this.ensure(p)).find((r) => r.site === site)!;
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     if (!row.url) throw new BadRequestException('This post is not published yet.');
     row.live = await checkLivePage(row.url, row.title || '', await this.host(customerId));
     await this.repo.save(row);
@@ -203,12 +215,12 @@ export class Layer31Service {
   }
 
   // ---- Customer panel: only what is published ----
-  async customerView(wpUserId: string, month?: string) {
+  async customerView(layer: number, wpUserId: string, month?: string) {
     const c = await this.customers.findOne({ where: { wpUserId } });
     if (!c) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
     const p = await this.monthOf(c.id, month);
-    const rows = (await this.repo.find({ where: { projectId: p.id } })).filter((r) => r.status === 'published' && r.url)
-      .sort((a, b) => GUEST_SITES.indexOf(a.site) - GUEST_SITES.indexOf(b.site));
+    const rows = (await this.repo.find({ where: { projectId: p.id, layerNo: layer } })).filter((r) => r.status === 'published' && r.url)
+      .sort((a, b) => cfg(layer).sites.indexOf(a.site) - cfg(layer).sites.indexOf(b.site));
     const items = rows.map((r) => {
       const m = (r.metrics || {}) as Partial<SeoMetrics>;
       const lv = (r.live || {}) as any;
@@ -218,7 +230,7 @@ export class Layer31Service {
         readingEase: m.readingEase ?? null, backlinkLive: lv.backlink ?? null, liveHttp: lv.http ?? null,
       };
     });
-    const base = { layer: LAYER, month: p.monthCode, published: items.length, expected: GUEST_SITES.length, complete: items.length === GUEST_SITES.length, items };
+    const base = { layer, month: p.monthCode, published: items.length, expected: cfg(layer).sites.length, complete: items.length === cfg(layer).sites.length, items };
     if (!items.length) return base;
     const tick = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : '—');
     const body = items.map((x) => `<tr><td>${esc(x.name)}<br><small>${esc(x.site.replace(/^https?:\/\//, ''))}</small></td><td>${esc(x.date || '')}</td>` +
