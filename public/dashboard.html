@@ -20,8 +20,11 @@
   arrive from the WP signup sync (or "Sync WP Customer Profiles").
   Profile page = Layers 1-3. Other pages are placeholders showing which
   Layers they will host, until those Layers are migrated. 2026-10-28: each month
-  cycle runs Layer 1 on Day 1, Layer 2 on Day 2, Layer 3 on Day 3, and the
-  SEO Audit (formerly Brand Audit / Layer 69) lives inside Layer 3.
+  cycle runs Layer 1 (Onboarding & Profile Ownership) on Day 1, Layer 2 (Settings:
+  Business Resolution, Google, Hosting) on Day 2 and Layer 3 (Website Pages Mapping)
+  on Day 3. ACT Account Registration is not a layer: it is the registration-date
+  header of every customer. Billing, SEO Audit, Login access, Network and API
+  settings are admin-only.
 -->
 <style>
   :root{
@@ -228,7 +231,7 @@
   // Mirrors WP KP21_Section_Mapping::map() - labels, subsections, layers.
   function rng(a, b) { var o = []; for (var i = a; i <= b; i++) o.push(i); return o; }
   var NAV = [
-    { key: 'profile', label: 'Profile', subs: [['account', 'Account'], ['settings', 'Settings'], ['billing', 'Billing']], layers: [1, 2, 3] },
+    { key: 'profile', label: 'Profile', subs: [['account', 'Account'], ['settings', 'Settings'], ['pages', 'Website Pages'], ['billing', 'Billing']], layers: [1, 2, 3] },
     { key: 'all-layers', label: 'All Layers', subs: [], layers: [] },
     { key: 'research-publish', label: 'Research & Publish', subs: [['layers', 'Layers']], layers: rng(4, 25) },
     { key: 'off-page', label: 'Off Page SEO', subs: [
@@ -251,9 +254,9 @@
       layers: [61, 62, 63, 64, 65, 66, 67, 68].concat(rng(163, 192)) }
   ];
   var LAYER_TITLES = {
-    1: 'ACT Account Registration',
-    2: 'Onboarding & Profile Ownership',
-    3: 'Business Resolution Mapping'
+    1: 'Onboarding & Profile Ownership',
+    2: 'Settings (Business Resolution, Google & Hosting)',
+    3: 'Website Pages Mapping'
   };
 
   function fmtLayers(arr) {
@@ -270,7 +273,7 @@
 
   var state = {
     customers: [], cid: null, months: [], mid: null,
-    runs: [], runsCid: null, expanded: {}, route: 'profile'
+    runs: [], runsCid: null, pagesCid: null, pagesCount: 0, expanded: {}, route: 'profile'
   };
 
   function curCustomer() {
@@ -353,7 +356,7 @@
   document.getElementById('customerSelect').addEventListener('change', function(e){
     state.cid = e.target.value || null;
     lsSet('oh_admin_cid', state.cid || '');
-    state.months = []; state.mid = null; state.runs = []; state.runsCid = null; state.expanded = {};
+    state.months = []; state.mid = null; state.runs = []; state.runsCid = null; state.pagesCid = null; state.pagesCount = 0; state.expanded = {};
     renderMonthSelect();
     document.getElementById('page').innerHTML = '<p class="muted">Loading…</p>';
     if (state.cid) loadMonths(); else renderPage();
@@ -1924,9 +1927,9 @@
   }
 
   function layerDone(cust, n) {
-    if (n === 1) return !!(cust.wpUserId && (cust.actDate || cust.registeredAt));
-    if (n === 2) return !!cust.onboardingCompletedAt;
-    return state.runsCid === cust.id && state.runs.some(function(r){ return r.status === 'completed'; });
+    if (n === 1) return !!cust.onboardingCompletedAt;
+    if (n === 2) return !!(cust.profile && ProfileFields.SETTINGS_FIELD_GROUPS.some(function(g){ return g.fields.some(function(f){ return isFilled(cust.profile[f[0]]); }); }));
+    return state.pagesCid === cust.id && state.pagesCount > 0;
   }
 
   function scheduleHtml(cust) {
@@ -1936,7 +1939,7 @@
       var date = start ? fmtDay(addDaysISO(start, n - 1)) : '—';
       var done = layerDone(cust, n);
       return '<div class="day-cell"><div class="day-n">Day ' + n + '</div>' +
-        '<div><strong>Layer ' + n + '</strong> · ' + escapeHtml(LAYER_TITLES[n]) + (n === 3 ? ' + SEO Audit' : '') + '</div>' +
+        '<div><strong>Layer ' + n + '</strong> · ' + escapeHtml(LAYER_TITLES[n]) + '</div>' +
         '<div class="muted">' + escapeHtml(date) + '</div>' +
         '<div>' + (done ? '<span class="badge ok">Done</span>' : '<span class="badge pending">Pending</span>') + '</div></div>';
     }).join('');
@@ -1950,14 +1953,15 @@
     if (box && cust) box.innerHTML = scheduleHtml(cust);
   }
 
-  // Loads the customer's audit runs once so Layer 3's status is known on every Profile page.
+  // Loads the customer's mapped-pages count once so Layer 3's status is known on every Profile page.
   function ensureRunsForSchedule(cust) {
-    if (state.runsCid === cust.id) return;
+    if (state.pagesCid === cust.id) return;
     var cid = cust.id;
-    api('/customers/' + cid + '/audits').then(function(data){
+    api('/customers/' + cid + '/page-images/pages').then(function(data){
       if (cid !== state.cid) return;
-      state.runs = Array.isArray(data) ? data : (data.items || []);
-      state.runsCid = cid;
+      var pages = Array.isArray(data) ? data : [];
+      state.pagesCount = pages.filter(function(p){ return !!p.libraryImageId; }).length;
+      state.pagesCid = cid;
       refreshSchedule();
     }).catch(function(){});
   }
@@ -1965,6 +1969,7 @@
   function renderProfilePage(cust, sub) {
     var key = sub ? sub[0] : 'account';
     if (key === 'settings') renderProfileSettings(cust);
+    else if (key === 'pages') renderProfilePages(cust);
     else if (key === 'billing') renderProfileBilling(cust);
     else renderProfileAccount(cust);
     var page = document.getElementById('page');
@@ -1976,18 +1981,19 @@
     ensureRunsForSchedule(cust);
   }
 
-  // Profile > Account = Layer 1 + Layer 2
+  // Profile > Account = ACT Account Registration (header) + Layer 1 (Onboarding & Profile Ownership) + admin-only cards
   function renderProfileAccount(cust) {
-    var html = pageHead('Profile · Account', 'Layers 1–2 · ' + contextLine(cust));
+    var html = pageHead('Profile · Account', 'ACT + Layer 1 · ' + contextLine(cust));
     html += '<div class="actions" style="margin-top:0"><span class="muted">Jump to:</span>' +
-      [1, 2].map(function(n){ return '<a href="#" class="jump" data-target="layer' + n + '">Layer ' + n + ' · ' + escapeHtml(LAYER_TITLES[n]) + '</a>'; }).join(' · ') + '</div>';
-    html += '<div id="layer1"></div><div id="layer2"></div><div id="layer2api"></div><div id="layerAccess"></div><div id="layerNet"></div>';
+      '<a href="#" class="jump" data-target="actReg">ACT Account Registration</a> · ' +
+      '<a href="#" class="jump" data-target="layer1">Layer 1 · ' + escapeHtml(LAYER_TITLES[1]) + '</a></div>';
+    html += '<div id="actReg"></div><div id="layer1"></div><div id="layer2api"></div><div id="layerAccess"></div><div id="layerNet"></div>';
     html += '<div class="card danger-zone"><h2>Remove customer</h2>' +
       '<p class="lead">Deletes this customer and their Month shells from the Engine. It does NOT delete their WordPress account — do that separately in wp-admin.</p>' +
       '<button type="button" id="deleteCustomerBtn" class="btn-danger">Delete customer</button></div>';
     document.getElementById('page').innerHTML = html;
+    renderActRegistration(cust);
     renderLayer1(cust);
-    renderLayer2(cust);
     renderCustomerApis(cust);
     renderLoginAccess(cust);
     NetworkPanel.render(document.getElementById('layerNet'), cust, api);
@@ -2044,22 +2050,41 @@
     if (ub) ub.addEventListener('click', function () { send({ blocked: false }); });
   }
 
-  // Profile > Settings = Layer 3 (resource mapping + website pages & images)
+  // Profile > Settings = Layer 2 (Business Resolution mapping + Google + Hosting). Only the admin edits it.
   function renderProfileSettings(cust) {
-    var html = pageHead('Profile · Settings', 'Layer 3 · ' + contextLine(cust));
-    html += '<div id="layer3"></div><div id="layer3lib"></div><div id="layer3audit"></div>';
+    var html = pageHead('Profile · Settings', 'Layer 2 · ' + contextLine(cust));
+    html += '<div id="layer2"></div>';
     document.getElementById('page').innerHTML = html;
-    renderLayer3(cust);
+    renderLayer2(cust);
+    if (!(user && user.role === 'admin')) lockSettingsForNonAdmin();
+  }
+
+  // Team can read Layer 2 but not change it.
+  function lockSettingsForNonAdmin() {
+    var box = document.getElementById('layer2');
+    if (!box) return;
+    var note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'Read-only: only the admin can change these settings.';
+    box.insertBefore(note, box.firstChild);
+    Array.prototype.forEach.call(box.querySelectorAll('input, select, textarea, button'), function(el){ el.disabled = true; });
+  }
+
+  // Profile > Website Pages = Layer 3 (Website Pages & Image Mapping) + the admin-only SEO Audit
+  function renderProfilePages(cust) {
+    var html = pageHead('Profile · Website Pages', 'Layer 3 · ' + contextLine(cust));
+    html += '<div id="layer3lib"></div><div id="layer3audit"></div>';
+    document.getElementById('page').innerHTML = html;
     renderLayer3Library();
     renderSeoAuditCard();
   }
 
-  // Profile > Billing = Layer 3: the customer's billing details (filled on the
+  // Profile > Billing (admin only): the customer's billing details (filled on the
   // onboarding form, editable here) and the monthly bills the admin uploads.
   var bill = { items: [], msg: null };
 
   function renderProfileBilling(cust) {
-    var html = pageHead('Profile · Billing', 'Layer 3 · ' + contextLine(cust));
+    var html = pageHead('Profile · Billing', 'Admin only · ' + contextLine(cust));
     html += '<section class="card" id="billDetails"></section><section class="card" id="billInvoices"></section>';
     document.getElementById('page').innerHTML = html;
     renderBillingDetails(cust);
@@ -2073,7 +2098,7 @@
     if (!box) return;
     var profile = cust.profile || {};
     var ctx = { companyName: cust.companyName || '', getAddress: function(){ return ProfileFields.composeAddress(cust.profile || {}); } };
-    box.innerHTML = '<h2><span class="layer-tag">Layer 3 · Day 3</span>Billing details</h2>' +
+    box.innerHTML = '<h2><span class="layer-tag">Admin only</span>Billing details</h2>' +
       '<p class="lead">Filled by the customer on the onboarding form. The admin can correct them here.</p>' +
       ProfileFields.billingFormHtml(profile, cust.companyName) +
       '<div class="group-save-row"><button type="button" class="primary" id="billSaveBtn">Save billing details</button> <span id="billMsg" class="muted" style="font-size:12px;"></span></div>';
@@ -2117,7 +2142,7 @@
       drawInvoices(false);
     }).catch(function(err){
       var box = document.getElementById('billInvoices');
-      if (box && cid === state.cid) box.innerHTML = '<h2><span class="layer-tag">Layer 3 · Day 3</span>Monthly bills</h2><p class="muted">Could not load bills: ' + escapeHtml(err.message) + '</p>';
+      if (box && cid === state.cid) box.innerHTML = '<h2><span class="layer-tag">Admin only</span>Monthly bills</h2><p class="muted">Could not load bills: ' + escapeHtml(err.message) + '</p>';
     });
   }
 
@@ -2137,7 +2162,7 @@
     }).join('');
     var unpaid = bill.items.filter(function(i){ return i.status !== 'paid'; });
     var unpaidTotal = unpaid.reduce(function(a, i){ return a + Number(i.amount || 0); }, 0);
-    var h = '<h2><span class="layer-tag">Layer 3 · Day 3</span>Monthly bills</h2>' +
+    var h = '<h2><span class="layer-tag">Admin only</span>Monthly bills</h2>' +
       '<p class="lead">Upload each month\'s bill with its cycle, date, invoice number and amount. You can change an amount any time, and enter the paid date by hand when marking a bill paid.' +
       (bill.items.length ? ' <strong>' + unpaid.length + ' unpaid</strong> · ' + money(unpaidTotal) + ' outstanding.' : '') + '</p>';
     h += '<div class="actions" style="margin:6px 0;flex-wrap:wrap;align-items:flex-end;gap:8px;">' +
@@ -2269,7 +2294,7 @@
     }).catch(function(err){ setBillMsg('Could not delete: ' + err.message, true); });
   }
 
-  // Layer 1 - ACT Account Registration (mirrors WP's Layer 1 card: User ID,
+  // ACT Account Registration - not a layer (mirrors WP's ACT card: User ID,
   // User Name, Registered Email, Notification Email, Registration Date,
   // Month Context). Months are no longer managed here: they follow the
   // registration-date rule automatically (M0 = registration date + 1 day,
@@ -2286,7 +2311,7 @@
       (chip ? '<em class="chip">' + escapeHtml(chip) + '</em>' : '') + '</div>' + (extra || '') + '</div>';
   }
 
-  function renderLayer1(cust) {
+  function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
     var accountEmail = cust.accountEmail || cust.contactEmail || '';
     var notif = cust.notificationEmail || '';
@@ -2296,7 +2321,7 @@
     var filled = [cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
     var pct = Math.round(filled / 6 * 100);
     var needsSetup = !cust.wpUserId || !reg;
-    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">ACT</span>ACT Account Registration</h2>' +
       '<span class="progress-chip">' + (pct === 100 ? 'Complete · 100%' : 'In Progress · ' + pct + '%') + '</span></div>';
     h += '<div class="l1-grid">' +
       l1Field('User ID', cust.wpUserId || '', 'Permanent User Reference') +
@@ -2325,7 +2350,7 @@
       '<span id="accMsg" class="muted" style="font-size:12px;"></span></div>' +
       '<p class="muted" style="font-size:12px;margin:8px 0 0;">New signups fill these automatically. Manual entry is for customers created before the WP sync. Saving a registration date recalculates the month cycle (M0–M12).</p>' +
       '</details></section>';
-    document.getElementById('layer1').innerHTML = h;
+    document.getElementById('actReg').innerHTML = h;
 
     function saveNotif(value) {
       var cid = state.cid;
@@ -2338,7 +2363,7 @@
         var idx = state.customers.findIndex(function(c){ return c.id === cid; });
         if (idx !== -1) state.customers[idx] = updated;
         if (cid !== state.cid) return;
-        renderLayer1(updated);
+        renderActRegistration(updated);
         var m2 = document.getElementById('notifMsg');
         if (m2) { m2.textContent = 'Saved.'; m2.style.color = 'var(--ok)'; }
       }).catch(function(err){
@@ -2378,10 +2403,10 @@
   }
 
   // Layer 2 - Onboarding & Profile Ownership
-  function renderLayer2(cust) {
+  function renderLayer1(cust) {
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
-    var h = '<section class="card"><h2><span class="layer-tag">Layer 2 · Day 2</span>' + escapeHtml(LAYER_TITLES[2]) + '</h2>' +
+    var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
       '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved.</p>';
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt
@@ -2411,7 +2436,7 @@
         ' <span id="profileSaveMsg_' + gi + '" class="muted"></span></div></div>';
     });
     h += '</div></section>';
-    document.getElementById('layer2').innerHTML = h;
+    document.getElementById('layer1').innerHTML = h;
     ProfileFields.setLogoUploader(function(file){ var fd = new FormData(); fd.append('file', file); return api('/customers/' + cust.id + '/logo', { method: 'POST', body: fd }); });
     if (ProfileFields.wireTaxonomy) ProfileFields.wireTaxonomy(document.getElementById('profileForm'));
     PROFILE_FIELD_GROUPS.forEach(function(g, gi){ updateGroupCount(gi); });
@@ -2486,7 +2511,7 @@
         ProfileFields.markSaved(btn);
         updateGroupCount(groupIndex);
         var c = curCustomer();
-        if (c && cid === state.cid) renderLayer3(c);
+        if (c && cid === state.cid) renderLayer2(c);
         return;
       }
       api('/customers/' + cid, { method: 'PATCH', body: { profile: chunks[idx] } })
@@ -2526,19 +2551,19 @@
     return '';
   }
 
-  function renderLayer3(cust) {
-    var box = document.getElementById('layer3');
+  function renderLayer2(cust) {
+    var box = document.getElementById('layer2');
     if (!box) return;
     // The card is built once; later calls (a section was saved) only redraw the mapping table so typed values stay.
-    if (!document.getElementById('layer3Map')) {
-      box.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Business Resolution Mapping</h2>' +
-        '<div id="layer3Map"></div><div id="settingsForm"></div></section>';
+    if (!document.getElementById('layer2Map')) {
+      box.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 2 · Day 2</span>Settings — Business Resolution, Google &amp; Hosting</h2>' +
+        '<div id="layer2Map"></div><div id="settingsForm"></div></section>';
       renderSettingsGroups(cust);
     }
-    renderLayer3Map(cust);
+    renderLayer2Map(cust);
   }
 
-  function renderLayer3Map(cust) {
+  function renderLayer2Map(cust) {
     var profile = cust.profile || {};
     var mapped = 0;
     var rows = RESOURCES.map(function(res){
@@ -2552,7 +2577,7 @@
         '<td>' + (ok ? '<span class="badge ok">Mapped</span>' : '<span class="badge fail">Not Mapped</span>') + '</td>' +
         '<td>' + (ok ? 'Customer resource/profile value is available.' : 'Resource has not been mapped yet.') + '</td></tr>';
     }).join('');
-    var m = document.getElementById('layer3Map');
+    var m = document.getElementById('layer2Map');
     if (m) m.innerHTML = '<p class="lead">Google and YouTube customer-resource resolution. <strong>' + mapped + ' of ' + RESOURCES.length + '</strong> mapped. ' +
       'The Google &amp; Analytics IDs and the Hosting &amp; DNS details below are admin only (the customer is not asked for them); this table updates when you save a section.</p>' +
       '<div style="overflow:auto"><table><thead><tr><th>Resource</th><th>Mapped Customer Resource</th><th>Access / Identity</th><th>Status</th><th>Exact Reason</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
@@ -2600,7 +2625,7 @@
     function next(idx) {
       if (idx >= chunks.length) {
         msg.textContent = ''; btn.disabled = false; ProfileFields.markSaved(btn);
-        var c = curCustomer(); if (c && cid === state.cid) renderLayer3Map(c);
+        var c = curCustomer(); if (c && cid === state.cid) renderLayer2Map(c);
         return;
       }
       api('/customers/' + cid, { method: 'PATCH', body: { profile: chunks[idx] } })
@@ -2643,7 +2668,7 @@
     var box = document.getElementById('layer3lib');
     if (!box) return;
     var cid = state.cid;
-    box.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages &amp; Image Mapping</h2><p class="muted">Loading…</p></section>';
+    box.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages Mapping</h2><p class="muted">Loading…</p></section>';
     lib.msg = null;
     Promise.all([api(libBase() + '/pages'), api(libBase() + '/images'), api(libBase() + '/storage').catch(function(){ return { backend: '' }; }), api(libBase() + '/pages/summary').catch(function(){ return null; })]).then(function(r){
       if (cid !== state.cid) return;
@@ -2654,7 +2679,7 @@
       drawLibrary();
     }).catch(function(err){
       var b = document.getElementById('layer3lib');
-      if (b && cid === state.cid) b.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages &amp; Image Mapping</h2>' +
+      if (b && cid === state.cid) b.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages Mapping</h2>' +
         '<p class="muted">Failed to load: ' + escapeHtml(err.message) + '</p></section>';
     });
   }
@@ -2664,7 +2689,7 @@
     if (!box) return;
     var cust = curCustomer() || {};
     var mappedCount = lib.pages.filter(function(p){ return !!p.libraryImageId && findImage(p.libraryImageId); }).length;
-    var h = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages &amp; Image Mapping</h2>' +
+    var h = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Website Pages Mapping</h2>' +
       '<p class="lead">Each page keeps its URL, alias name, H1 keyword and mapped image - the same four values are used wherever a Layer needs a page. <strong>' + mappedCount + ' of ' + lib.pages.length + '</strong> pages have an image mapped.</p>' +
       '<div id="libMsg" class="muted" style="margin-bottom:6px;"></div>';
 
@@ -2940,12 +2965,12 @@
       });
   }
 
-  // ---- Layer 3 > SEO Audit (formerly Brand Audit / Layer 69) ---------
+  // ---- SEO Audit (formerly Brand Audit / Layer 69) - admin only; the customer sees the compiled report ---------
 
   function renderSeoAuditCard() {
     var box = document.getElementById('layer3audit');
     if (!box) return;
-    box.innerHTML = ((user && user.role === 'admin') ? '<div id="cycleTodo"></div>' : '') + '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 3 · Day 3</span>SEO Audit</h2>' +
+    box.innerHTML = ((user && user.role === 'admin') ? '<div id="cycleTodo"></div>' : '') + '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Admin only</span>SEO Audit</h2>' +
       '<span><button id="runInstantBtn" title="Run a report right now, before Day 3. It replaces this month\u2019s scheduled report.">Instant report</button> <button class="primary" id="runAuditBtn">Run SEO Audit</button></span></div>' +
       '<p class="lead">Audits the customer’s website with the SEO skill matrix (each skill is a task). It runs once per month cycle, from Day 3. The customer sees one compiled document (SEO Report + Strategy + Deliverables + Terms &amp; Conditions) after you compile it from the Package button.</p>' +
       '<div id="auditRule" class="muted" style="margin:6px 0 10px">Checking the month cycle…</div>' +
@@ -2974,7 +2999,7 @@
           (t.done && t.doneAt ? '<br><span class="muted">done by ' + escapeHtml(t.doneBy || '') + ' · ' + escapeHtml(String(t.doneAt).slice(0, 10)) + '</span>' : '') + '</td>' +
           '<td><input type="text" class="ctNote" style="width:100%" placeholder="Result / note (for example DR 11 vs 35-83)" value="' + escapeHtml(t.note || '') + '"></td></tr>';
       }).join('');
-      box.innerHTML = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 3 · Admin only</span>To-do for this month cycle</h2>' +
+      box.innerHTML = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Admin only</span>To-do for this month cycle</h2>' +
         '<span class="badge ' + (d.doneCount === d.total ? 'ok' : 'pending') + '">' + d.doneCount + ' / ' + d.total + ' done</span></div>' +
         '<p class="lead">Tasks the admin side does for this customer in <strong>' + escapeHtml(d.monthCode || 'the current cycle') + '</strong>' + (d.monthStart ? ' (' + escapeHtml(fmtDay(d.monthStart)) + ' – ' + escapeHtml(fmtDay(d.monthEnd)) + ')' : '') + '. Customers and the team do not see this list.</p>' +
         '<table><tbody>' + rows + '</tbody></table></section>';
@@ -3201,7 +3226,7 @@
     var box = document.getElementById('layer2api');
     if (!box) return;
     apiState.cid = cust.id;
-    box.innerHTML = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 2</span>Customer API settings</h2>' +
+    box.innerHTML = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Admin only</span>Customer API settings</h2>' +
       '<a href="#api-settings" class="muted">See all customers</a></div>' +
       '<p class="lead">Admin only. These keys belong to this customer and are used when the SEO Audit and the research layers run. Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p>' +
       '<div id="apiBody"><p class="muted">Loading…</p></div></section>';
