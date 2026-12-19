@@ -10,7 +10,7 @@ import { Layer31Post } from './layer31.entities';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
 
-// The predefined guest-post sites (Layer 31: 10, Layer 32: 20). Only these are ever used by these Layers.
+// The predefined guest-post sites (Layer 31: 10, 32: 20, 33: 40). Only these are ever used by these Layers.
 export const GUEST_SITES: string[] = [
   'https://startupseo.blog', 'https://ranklaunch.blog', 'https://seedtosearch.blog', 'https://growthserp.blog', 'https://startupvision.blog',
   'https://signalloom.blog', 'https://beyondmetrics.blog', 'https://openinkhub.blog', 'https://primenarrative.blog', 'https://nexorapress.blog',
@@ -20,16 +20,25 @@ export const GUEST_SITES_20: string[] = [
   'https://nextreach.blog', 'https://startupstack.blog', 'https://growthscript.blog', 'https://blog.openinkhub.cloud', 'https://worldbuzz.wiki',
   'https://hitenneotia.online', 'https://crazyshots.in', 'https://worldbuzz.online', 'https://web.openinkhub.io', 'https://web.epanipuricart.com',
 ];
+export const GUEST_SITES_40: string[] = [
+  ...GUEST_SITES_20,
+  'https://app.startupseo.blog', 'https://app.ranklaunch.blog', 'https://app.seedtosearch.blog', 'https://app.growthserp.blog', 'https://app.startupvision.blog',
+  'https://web.openinkhub.cloud', 'https://app.signalloom.blog', 'https://app.beyondmetrics.blog', 'https://app.openinkhub.blog', 'https://app.primenarrative.blog',
+  'https://app.nexorapress.blog', 'https://app.nextreach.blog', 'https://app.startupstack.blog', 'https://app.growthscript.blog', 'https://app.worldbuzz.wiki',
+  'https://app.crazyshots.in', 'https://app.hitenneotia.online', 'https://app.worldbuzz.online', 'https://app.openinkhub.io', 'https://app.epanipuricart.com',
+];
 export const PASS_SCORE = 70;
-// Layer 31 = Guest Post 10, Layer 32 = Guest Post 20: same engine, different predefined site list and ref prefix.
+// Layer 31 = Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 40: same engine, different predefined site list and ref prefix.
 export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
   31: { sites: GUEST_SITES, prefix: 'gp10' },
   32: { sites: GUEST_SITES_20, prefix: 'gp20' },
+  33: { sites: GUEST_SITES_40, prefix: 'gp40' },
 };
 const cfg = (layer: number) => { const c = GUEST_LAYERS[layer]; if (!c) throw new BadRequestException('Unknown guest post layer.'); return c; };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const siteName = (site: string) => NETWORK_SITES.find((s) => s.site === site)?.name || site.replace(/^https?:\/\//, '');
-const slug = (site: string) => site.replace(/^https?:\/\//, '').split('.')[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
+// Whole host (not the first label): app.x.blog and x.blog, or two web.* hosts, must never share a ref.
+const slug = (site: string) => site.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '').toLowerCase();
 
 @Injectable()
 export class Layer31Service {
