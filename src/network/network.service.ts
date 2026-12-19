@@ -299,6 +299,32 @@ export class NetworkService {
     return started;
   }
 
+  // One article to ONE network site and wait for the answer (Layer 31 guest posts). Same signed Verified-Author call as
+  // publishArticle, but synchronous and with no customer-wide job lock, so ten posts can go out one after another.
+  async publishArticleToSite(customerId: string, input: ArticleInput, site: string) {
+    const cust = await this.customers.findOne(customerId);
+    const email = this.loginOf(cust);
+    const { fields, problems } = buildArticle({ ...input }, email, (cust as any).networkRegisteredAt);
+    if (problems.length) throw new BadRequestException({ message: problems });
+    const target = this.sitesFor('custom', [site]);
+    if (target.length !== 1) throw new BadRequestException('Unknown network site.');
+    const cred = this.credential();
+    const ref = String(fields.ref);
+    const r = await callSite(target[0], 'POST', NETWORK_PATHS.articles, JSON.stringify({ ...fields, email, action: 'publish' }), cred, 90000);
+    try { await this.saveArticle(customerId, ref, 'publish', r); } catch (e: any) { this.log.warn(`save article ${r.site}: ${e.message}`); }
+    let doc = await this.docRepo.findOne({ where: { customerId, ref } });
+    if (!doc) doc = this.docRepo.create({ customerId, ref });
+    doc.title = String(fields.title).slice(0, 300); doc.payload = JSON.stringify(fields); doc.sites = target[0];
+    await this.docRepo.save(doc);
+    const b = r.body ?? {};
+    return {
+      ok: r.ok, http: r.http, status: r.status, message: r.message,
+      url: r.ok && typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 500) : null,
+      postId: b.post_id != null ? String(b.post_id) : null,
+      postStatus: typeof b.post_status === 'string' ? b.post_status : null,
+    };
+  }
+
   // Send the same ref again to the sites that failed (or never answered): the ref prevents duplicates.
   async retryArticle(customerId: string, ref: string) {
     const doc = await this.docRepo.findOne({ where: { customerId, ref } });

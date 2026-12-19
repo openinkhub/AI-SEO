@@ -917,10 +917,10 @@
     if (hasL4) html += '<div id="layerBox"></div>';
     if (hasL4) html += '<div id="l4Box"></div><div id="l5Box"></div><div id="l6Box"></div><div id="l7Box"></div><div id="l8Box"></div><div id="l9Box"></div><div id="l10Box"></div><div id="consBox"></div><div id="l11Box"></div><div id="l12Box"></div><div id="l13Box"></div><div id="l14Box"></div><div id="l15Box"></div><div id="l16Box"></div><div id="l17Box"></div><div id="l18Box"></div><div id="l19Box"></div><div id="l20Box"></div><div id="l21Box"></div><div id="l22Box"></div><div id="l23Box"></div><div id="l24Box"></div><div id="l25Box"></div>';
     var hasL30 = r.sec.key === 'off-page' && r.sub && r.sub[0] === 'backlinks';
-    if (hasL30) html += '<div id="l30Box"></div>';
+    if (hasL30) html += '<div id="l30Box"></div><div id="l31Box"></div>';
     if (!hasL4) html += '<div id="layerBox"></div>';
     document.getElementById('page').innerHTML = html;
-    if (hasL30) mountLayer30(cust);
+    if (hasL30) { mountLayer30(cust); mountLayer31(cust); }
     if (hasL4) { mountLayer4(cust); mountLayer5(cust); mountLayer6(cust); mountLayer7(cust); mountLayer8(cust); mountLayer9(cust); mountLayer10(cust); mountCons(cust); mountLayer11(cust); mountKw(cust); mountBlogIntent(cust); mountPlatformMap(cust); mountWebsiteBlog(cust); mountWebsitePublish(cust); mountTierBlogs(cust); }
     mountLayers(cust, { section: r.sec.key, sub: r.sub ? r.sub[0] : null, showSection: false });
   }
@@ -955,6 +955,108 @@
     });
     box.innerHTML = h + '</tbody></table></div></section>';
     document.getElementById('l30Refresh').addEventListener('click', function(){ mountLayer30(curCustomer()); });
+  }
+
+  // ---- Layer 31 · Guest Post 10: ten predefined blog sites, one post each, published through the network API as the Verified Author ----
+  var l31 = { cid: null, month: null, data: null, open: null, timer: null, note: '' };
+  function mountLayer31(cust) {
+    var cm = currentMonth(), box = document.getElementById('l31Box');
+    if (!box || !cm) return;
+    l31.cid = cust.id; l31.month = cm.monthCode; l31.open = null;
+    box.innerHTML = '<section class="card"><p class="muted">Loading Layer 31…</p></section>';
+    loadLayer31();
+  }
+  function l31Base() { return '/customers/' + l31.cid + '/layer31'; }
+  function loadLayer31() {
+    var box = document.getElementById('l31Box'); if (!box) return;
+    if (l31.timer) { clearTimeout(l31.timer); l31.timer = null; }
+    api(l31Base() + '?month=' + encodeURIComponent(l31.month)).then(function(d){
+      if (l31.cid !== state.cid) return;
+      l31.data = d; drawLayer31();
+      if (d.publishing) l31.timer = setTimeout(loadLayer31, 6000);
+    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 31: ' + escapeHtml(err.message) + '</p></section>'; });
+  }
+  function drawLayer31() {
+    var d = l31.data, box = document.getElementById('l31Box'); if (!box || !d) return;
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 31 · Day 2</span>Guest Post 10</h2>' +
+      '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
+      '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
+      '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    d.posts.forEach(function(x){
+      var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
+      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+        '<td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
+        '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
+        '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
+        '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+    });
+    h += '</tbody></table></div><div id="l31Edit"></div></section>';
+    box.innerHTML = h;
+    document.getElementById('l31All').addEventListener('click', function(){
+      document.getElementById('l31Msg').textContent = 'Starting…';
+      api(l31Base() + '/publish-all?month=' + encodeURIComponent(l31.month), { method: 'POST', body: {} }).then(function(){ loadLayer31(); })
+        .catch(function(e){ document.getElementById('l31Msg').textContent = e.message; });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('.l31-edit'), function(b){ b.addEventListener('click', function(){ openLayer31Editor(parseInt(b.getAttribute('data-no'), 10)); }); });
+    if (l31.open) openLayer31Editor(l31.open);
+  }
+  function l31Fields() {
+    var g = function(id){ var e = document.getElementById(id); return e ? e.value : ''; };
+    return { title: g('l31Title'), seoTitle: g('l31SeoTitle'), metaDescription: g('l31Meta'), keyword: g('l31Kw'), category: g('l31Cat'), imageUrl: g('l31Img'), content: g('l31Body') };
+  }
+  function renderL31Checks(m) {
+    var el = document.getElementById('l31Checks'); if (!el) return;
+    var h = '<p style="margin:6px 0"><b>SEO score ' + m.score + ' / 100 (' + m.grade + ')</b> · ' + m.words + ' words · ~' + m.readingMinutes + ' min · density ' + m.keywordDensity + '% · readability ' + m.readingEase + '</p><ul style="list-style:none;padding:0;margin:0">';
+    m.checks.forEach(function(c){
+      h += '<li style="margin:2px 0"><span class="badge ' + (c.pass ? 'ok' : 'fail') + '">' + (c.pass ? '✓' : '✗') + '</span> ' + escapeHtml(c.label) + ': <b>' + escapeHtml(c.value) + '</b>' + (c.hint ? ' <span class="muted">— ' + escapeHtml(c.hint) + '</span>' : '') + '</li>';
+    });
+    el.innerHTML = h + '</ul>';
+    el.setAttribute('data-score', m.score);
+  }
+  function openLayer31Editor(no) {
+    if (l31.open !== no) l31.note = '';
+    l31.open = no;
+    var el = document.getElementById('l31Edit'); if (!el) return;
+    el.innerHTML = '<p class="muted">Loading…</p>';
+    api(l31Base() + '/posts/' + no + '?month=' + encodeURIComponent(l31.month)).then(function(p){
+      var f = function(id, label, val, extra){ return '<label style="display:block;margin:6px 0"><span class="muted">' + label + '</span><br><input id="' + id + '" value="' + escapeHtml(val || '') + '" style="width:100%" ' + (extra || '') + '></label>'; };
+      el.innerHTML = '<hr><h3 style="margin:8px 0">Post ' + p.no + ' · ' + escapeHtml(p.name) + ' <span class="muted">(' + escapeHtml(p.site) + ')</span></h3>' +
+        f('l31Title', 'Title', p.title) + f('l31Kw', 'Target keyword', p.keyword) + f('l31SeoTitle', 'SEO title (30-60 characters)', p.seoTitle) +
+        f('l31Meta', 'Meta description (120-160 characters)', p.metaDescription) + f('l31Cat', 'Category (optional)', p.category) + f('l31Img', 'Featured image https link (optional)', p.imageUrl) +
+        '<label style="display:block;margin:6px 0"><span class="muted">Content (HTML: H2/H3, paragraphs, a link to the customer’s website)</span><br><textarea id="l31Body" rows="14" style="width:100%;font-family:monospace">' + escapeHtml(p.content || '') + '</textarea></label>' +
+        '<div id="l31Checks" class="muted">Press “Check SEO” to measure this post.</div>' +
+        '<p style="margin:10px 0"><button type="button" id="l31Check">Check SEO</button> <button type="button" id="l31Save">Save</button> <button type="button" id="l31Pub">Save &amp; publish</button> ' +
+        '<button type="button" id="l31Force" title="Publish even if the SEO score is under ' + l31.data.passScore + '">Publish anyway</button> <button type="button" id="l31Live"' + (p.url ? '' : ' disabled') + '>Re-check live page</button> <span class="muted" id="l31EMsg"></span></p>';
+      var msg = function(t){ l31.note = t; var m = document.getElementById('l31EMsg'); if (m) m.textContent = t; };
+      document.getElementById('l31EMsg').textContent = l31.note || '';
+      var live = function(m){ if (m) msg(m); };
+      if (p.metrics) renderL31Checks(p.metrics);
+      document.getElementById('l31Check').addEventListener('click', function(){
+        api(l31Base() + '/analyze', { method: 'POST', body: l31Fields() }).then(renderL31Checks).catch(function(e){ msg(e.message); });
+      });
+      var save = function(){ return api(l31Base() + '/posts/' + no + '?month=' + encodeURIComponent(l31.month), { method: 'PUT', body: l31Fields() }); };
+      document.getElementById('l31Save').addEventListener('click', function(){
+        save().then(function(r){ renderL31Checks(r.metrics); msg('Saved ✓'); loadLayer31(); }).catch(function(e){ msg(e.message); });
+      });
+      var pub = function(force){
+        msg('Publishing…');
+        save().then(function(){ return api(l31Base() + '/posts/' + no + '/publish?month=' + encodeURIComponent(l31.month), { method: 'POST', body: { force: !!force } }); })
+          .then(function(r){ msg(r.status === 'published' ? 'Published ✓ ' + (r.url || '') : 'Not published: ' + (r.message || r.status)); loadLayer31(); })
+          .catch(function(e){ msg(e.message); });
+      };
+      document.getElementById('l31Pub').addEventListener('click', function(){ pub(false); });
+      document.getElementById('l31Force').addEventListener('click', function(){ pub(true); });
+      document.getElementById('l31Live').addEventListener('click', function(){
+        msg('Checking…');
+        api(l31Base() + '/posts/' + no + '/recheck?month=' + encodeURIComponent(l31.month), { method: 'POST', body: {} }).then(function(r){
+          var lv = r.live || {}; live('Live check: HTTP ' + lv.http + ' · title ' + (lv.titleFound ? 'found' : 'not found') + ' · backlink ' + (lv.backlink === true ? 'present' : lv.backlink === false ? 'missing' : 'n/a'));
+        }).catch(function(e){ msg(e.message); });
+      });
+    }).catch(function(e){ el.innerHTML = '<p class="muted">' + escapeHtml(e.message) + '</p>'; });
   }
 
   // ---- Layer 21 · Website Blog: the Admin writes the blog content (rich text) and pushes it to the customer panel ----
