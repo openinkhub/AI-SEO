@@ -47,7 +47,7 @@ var ProfileFields = (function () {
       ['address_line_1', 'Address Line 1'], ['address_line_2', 'Address Line 2'],
       ['town', 'Town / City'], ['state', 'State'], ['country', 'Country'], ['pincode', 'PIN Code'],
       // The primary contact is also the Verified Author on the Openink network (admin only: the admin can change or fill these
-      // in Profile > Account > Openink Network). Optional here; a value that is given must have the right shape.
+      // in Profile > Account > Openink Network). The last 7 are mandatory (no NA); a value that is given must have the right shape.
       ['contact_person', 'Contact Person Full Name (also your author name on the Openink network)'], ['contact_designation', 'Designation / Job Title'],
       ['contact_whatsapp', 'Contact Person Mobile / WhatsApp (10 digits; add +country code if outside India)'],
       ['contact_age_confirm', 'Contact Person Age Confirmation'],
@@ -141,9 +141,11 @@ var ProfileFields = (function () {
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
     'services_offered', 'competitors',
-    // Required by the Openink network API (Business Profile sheet 3): see API_REQUIRED_KEYS. The Verified Author details are not
-    // mandatory here: they come from the Primary Contact fields or are filled by the admin (Openink Network panel).
+    // Required by the Openink network API (Business Profile sheet 3): see API_REQUIRED_KEYS. The Verified Author details are admin only: they come
+    // from the Primary Contact fields (mandatory below) or are typed by the admin (Openink Network panel).
     'registration_status',
+    // Primary contact details that also become the Verified Author (the admin can still override them in the Openink Network panel).
+    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   // Legal & Certifications: the section needs at least one field filled (a value, or NA).
@@ -160,11 +162,12 @@ var ProfileFields = (function () {
     'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
+    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   var NO_NA_KEYS = API_REQUIRED_KEYS;
   // Also no NA tick on the Primary Contact details that become the Verified Author (NA would mean nothing there: leave them blank).
-  var NO_NA_BOX = API_REQUIRED_KEYS.concat(['contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']);
+  var NO_NA_BOX = API_REQUIRED_KEYS.concat(['contact_person', 'contact_designation', 'contact_whatsapp']);
   function isNA(v) {
     if (Array.isArray(v)) return v.length === 1 && isNA(v[0]);
     return String(v == null ? '' : v).trim().toUpperCase() === 'NA';
@@ -192,7 +195,7 @@ var ProfileFields = (function () {
   function empty(v) { return Array.isArray(v) ? v.length === 0 : v === ''; }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function reg_bad(p) { var r = val(p, 'registration_status'); return r !== '' && !isNA(r) && r !== 'Registered' && r !== 'Not registered'; }
-  // Optional Primary Contact details: never required, but a value that is given must have the right shape (mirrors FORMAT_RULES in profile-required.ts).
+  // Primary Contact details: a value that is given must have the right shape (mirrors FORMAT_RULES in profile-required.ts).
   var FORMAT_RULES = [
     { keys: ['contact_age_confirm'], test: function (t) { return t === 'adult'; }, msg: 'must be confirmed as adult' },
     { keys: ['contact_bio'], test: function (t) { return t.length >= 50 && t.length <= 1000; }, msg: 'must be 50-1,000 characters' },

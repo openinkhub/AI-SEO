@@ -6,9 +6,10 @@ export const MANDATORY_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size', 'services_offered', 'competitors',
-  // Required by the Openink network API (Business Profile): see API_REQUIRED_KEYS. The Verified Author details are NOT mandatory here:
-  // they come from the Primary Contact fields (contact_*) or are filled by the admin in Profile > Account > Openink Network.
+  // Required by the Openink network API (Business Profile): see API_REQUIRED_KEYS. The Verified Author details themselves are admin only: they come from the Primary Contact fields (contact_*, mandatory below) or are typed by the admin in Profile > Account > Openink Network.
   'registration_status',
+  // Primary contact details that also become the Verified Author (the admin can still override them in the Openink Network panel).
+  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 // Legal & Certifications: at least one of these must be filled (a value, or NA).
@@ -24,6 +25,7 @@ export const API_REQUIRED_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size',
+  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 const NO_NA_KEYS = API_REQUIRED_KEYS;
@@ -39,7 +41,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Profile = Record<string, unknown>;
 
-// Optional Primary Contact / Verified Author details: never required here, but a value that is given must have the right shape.
+// Primary Contact / Verified Author details: a value that is given must have the right shape (the contact_* ones are also mandatory above).
 // contact_* = filled by the customer (onboarding), author_* = filled by the admin (Openink Network panel).
 const LINKEDIN_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i;
 export const FORMAT_RULES: { keys: string[]; test: (t: string) => boolean; msg: string }[] = [
