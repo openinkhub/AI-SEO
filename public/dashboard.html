@@ -3871,12 +3871,21 @@
         var bytes = new Uint8Array(rd.result), bin = '';
         for (var i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
         msg.textContent = 'Importing…';
-        api('/customer-accounts/import', { method: 'POST', body: { data: btoa(bin), force: document.getElementById('clForce').checked } }).then(function(r){
-          msg.textContent = r.created + ' created · ' + r.updated + ' updated · ' + r.skipped + ' skipped';
-          document.getElementById('clReport').innerHTML = '<table class="tbl"><thead><tr><th>Login</th><th>Email</th><th>Customer</th><th>Result</th></tr></thead><tbody>' +
-            r.report.map(function(x){ return '<tr><td>' + escapeHtml(x.login) + '</td><td>' + escapeHtml(x.email) + '</td><td>' + escapeHtml(x.customer || '—') + '</td><td>' + escapeHtml(x.result) + '</td></tr>'; }).join('') + '</tbody></table>';
-          loadList();
-        }).catch(function(e){ msg.textContent = e.message; });
+        // Plain fetch so the real server answer (status + text) is shown if it is not the expected JSON.
+        fetch('/api/v1/customer-accounts/import', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ data: btoa(bin), force: document.getElementById('clForce').checked }) })
+          .then(function(res){ return res.text().then(function(txt){ var r = null; try { r = JSON.parse(txt); } catch (e) {} return { res: res, txt: txt, r: r }; }); })
+          .then(function(o){
+            var r = o.r;
+            if (!o.res.ok || !r || !Array.isArray(r.report)) {
+              var m = r && r.message ? (Array.isArray(r.message) ? r.message.join('; ') : r.message) : String(o.txt || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+              msg.textContent = 'Import failed (HTTP ' + o.res.status + '): ' + (m || 'empty answer from the server');
+              return;
+            }
+            msg.textContent = r.created + ' created · ' + r.updated + ' updated · ' + r.skipped + ' skipped';
+            document.getElementById('clReport').innerHTML = '<table class="tbl"><thead><tr><th>Login</th><th>Email</th><th>Customer</th><th>Result</th></tr></thead><tbody>' +
+              r.report.map(function(x){ return '<tr><td>' + escapeHtml(x.login) + '</td><td>' + escapeHtml(x.email) + '</td><td>' + escapeHtml(x.customer || '—') + '</td><td>' + escapeHtml(x.result) + '</td></tr>'; }).join('') + '</tbody></table>';
+            loadList();
+          }).catch(function(e){ msg.textContent = 'Import failed: ' + (e && e.message ? e.message : e); });
       };
       rd.readAsArrayBuffer(file);
     });
