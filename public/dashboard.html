@@ -460,6 +460,58 @@
     });
   }
 
+
+  // ---- Layer headings (Layer no. · Day · Date · Name) and the admin "Import from earlier month" tool (Layers 4-14) ----
+  // Runs after every page draw: it adds the month's date to each "Layer N · Day D" tag, and an import control to
+  // Layers 4-14 of months after M0 (the Engine endpoint is admin-only).
+  var headTimer = null;
+  function enhanceLayerHeads() {
+    var cust = curCustomer(), cm = currentMonth();
+    var pg = document.getElementById('page');
+    if (!cust || !cm || !pg) return;
+    var tags = [].filter.call(pg.querySelectorAll('.layer-tag'), function(t){ return !t.getAttribute('data-lh') && /^Layer\s+\d+\b/.test(t.textContent); });
+    if (!tags.length) return;
+    tags.forEach(function(t){ t.setAttribute('data-lh', '1'); });
+    layerRowsFor(cust).then(function(rows){
+      tags.forEach(function(t){
+        var n = Number(/^Layer\s+(\d+)/.exec(t.textContent)[1]);
+        var r = (rows || []).filter(function(x){ return x.layer === n; })[0];
+        if (r && r.scheduledDate && t.textContent.indexOf(fmtDay(r.scheduledDate)) < 0) t.textContent = t.textContent.replace(/\s+$/, '') + ' \u00b7 ' + fmtDay(r.scheduledDate);
+        if (n >= 4 && n <= 14 && cm.monthIndex > 0) addImportTool(t, cust, cm, n);
+      });
+    }).catch(function(){});
+  }
+  function addImportTool(tag, cust, cm, n) {
+    var h2 = tag.closest('h2');
+    if (!h2 || h2.nextElementSibling && h2.nextElementSibling.className === 'l-import') return;
+    var box = document.createElement('div');
+    box.className = 'l-import';
+    box.style.cssText = 'margin:6px 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    box.innerHTML = '<button type="button" class="btn">Import from earlier month</button>';
+    h2.insertAdjacentElement('afterend', box);
+    box.querySelector('button').addEventListener('click', function(){
+      box.innerHTML = '<span class="muted">Checking earlier months…</span>';
+      api('/customers/' + cust.id + '/layer-import/' + n).then(function(d){
+        var opts = (d.months || []).filter(function(m){ return m.monthIndex < cm.monthIndex && m.rows > 0; });
+        if (!opts.length) { box.innerHTML = '<span class="muted">No earlier month has Layer ' + n + ' data to import.</span>'; return; }
+        box.innerHTML = '<label class="muted">Import Layer ' + n + ' from</label> <select class="l-imp-src">' + opts.map(function(m){ return '<option value="' + escapeHtml(m.month) + '">' + escapeHtml(m.month) + ' (' + m.rows + ' rows)</option>'; }).join('') + '</select> ' +
+          '<button type="button" class="btn primary l-imp-go">Import into ' + escapeHtml(cm.monthCode) + '</button> <button type="button" class="btn l-imp-x">Cancel</button> <span class="muted l-imp-msg"></span>';
+        box.querySelector('.l-imp-x').addEventListener('click', function(){ box.remove(); tag.removeAttribute('data-lh'); enhanceLayerHeads(); });
+        box.querySelector('.l-imp-go').addEventListener('click', function(){
+          var from = box.querySelector('.l-imp-src').value;
+          if (!confirm('Replace Layer ' + n + ' of ' + cm.monthCode + ' with the data of ' + from + '? What this month has now is overwritten.')) return;
+          var msg = box.querySelector('.l-imp-msg'); msg.textContent = 'Importing…';
+          api('/customers/' + cust.id + '/layer-import/' + n, { method: 'POST', body: { fromMonth: from, toMonth: cm.monthCode } }).then(function(r){
+            msg.textContent = 'Imported ' + r.rows + ' rows from ' + r.from + '.';
+            layerCache = {};
+            setTimeout(renderPage, 600);
+          }).catch(function(err){ msg.textContent = 'Could not import: ' + err.message; });
+        });
+      }).catch(function(err){ box.innerHTML = '<span class="muted">Could not check earlier months: ' + escapeHtml(err.message) + '</span>'; });
+    });
+  }
+  new MutationObserver(function(){ clearTimeout(headTimer); headTimer = setTimeout(enhanceLayerHeads, 80); }).observe(document.getElementById('page'), { childList: true, subtree: true });
+
   function layerMonthRange(r) {
     return (r.fromMonth === 0 && r.toMonth === 12) ? 'M0–M12' : 'M' + r.fromMonth + (r.toMonth !== r.fromMonth ? '–M' + r.toMonth : ' only');
   }

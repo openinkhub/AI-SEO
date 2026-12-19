@@ -183,10 +183,19 @@ export class LayersService {
     const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null }));
     const codes = new Map(projects.map((p) => [p.id, p.monthCode]));
     const defs = new Map(LAYER_REGISTRY.map((d) => [d.layer, d]));
+    // Layers 1-3 (profile, settings, pages) are the customer's own data and are the same in every month: a month whose
+    // Layer 1-3 row has not been touched (still pending) shows M0's status until someone edits that month.
+    const m0 = new Map<number, ProjectLayer>();
+    if (rows.some((r) => r.monthIndex > 0 && r.layerNo <= 3)) {
+      const base = idx == null || idx === 0 ? rows.filter((r) => r.monthIndex === 0) : await this.repo.find({ where: { customerId, monthIndex: 0 } });
+      base.filter((r) => r.layerNo <= 3).forEach((r) => m0.set(r.layerNo, r));
+    }
     const out: any[] = [];
     for (const r of rows) {
       const d = defs.get(r.layerNo);
       if (!d) continue;
+      const base = r.layerNo <= 3 && r.monthIndex > 0 && r.status === 'pending' ? m0.get(r.layerNo) : undefined;
+      const inherited = !!base && base.status !== 'pending' && base.status !== 'not_applicable';
       out.push({
         id: r.id,
         projectId: r.projectId,
@@ -203,8 +212,9 @@ export class LayersService {
         applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
         // Layers 30-59 the Admin did not choose for this customer are not shown at all.
         planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
-        status: r.status,
-        completedAt: r.completedAt,
+        status: inherited ? base!.status : r.status,
+        completedAt: inherited ? base!.completedAt : r.completedAt,
+        inheritedFromM0: inherited,
         built: BUILT_LAYERS.includes(d.layer),
         expected: d.expected,
       });
