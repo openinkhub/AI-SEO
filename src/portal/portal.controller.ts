@@ -1,4 +1,9 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { LayersService } from '../layers/layers.service';
+import { Project } from '../projects/project.entity';
+import { todayInTz } from '../projects/month-cycle';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
@@ -26,7 +31,11 @@ export class CustomerAccountsAdminController {
 // Customer panel API (separate token): sign in and read the signed-in customer.
 @Controller('api/v1/portal')
 export class PortalController {
-  constructor(private readonly service: CustomerAccountsService) {}
+  constructor(
+    private readonly service: CustomerAccountsService,
+    private readonly layers: LayersService,
+    @InjectRepository(Project) private readonly projects: Repository<Project>,
+  ) {}
 
   @Post('login')
   login(@Req() req: any, @Body() body: { identifier?: string; password?: string }) {
@@ -36,4 +45,22 @@ export class PortalController {
   @UseGuards(CustomerAuthGuard)
   @Get('me')
   me(@Req() req: any) { return this.service.me(req.customerId); }
+
+  // Layers 1-59 for the signed-in customer: one month (?month=M3, default = the current month). Only Layers the customer's
+  // plan includes are returned (planHidden and admin-only Layers are never sent).
+  @UseGuards(CustomerAuthGuard)
+  @Get('layers')
+  async layerList(@Req() req: any, @Query('month') month?: string) {
+    const id: string = req.customerId;
+    const projects = await this.projects.find({ where: { customerId: id }, order: { monthIndex: 'ASC' } });
+    if (!projects.length) return { months: [], month: null, layers: [] };
+    const today = todayInTz();
+    const asked = month ? projects.find((p) => p.monthCode.toLowerCase() === String(month).toLowerCase()) : undefined;
+    const cur = asked || projects.find((p) => p.monthStartDate && p.monthEndDate && p.monthStartDate <= today && today <= p.monthEndDate) || projects[projects.length - 1];
+    const rows = await this.layers.listForCustomer(id, cur.monthCode);
+    const layers = rows
+      .filter((r: any) => r.layer >= 1 && r.layer <= 59 && r.visibility === 'customer' && !r.planHidden)
+      .map((r: any) => ({ layer: r.layer, name: r.name, section: r.section, sectionLabel: r.sectionLabel, subsection: r.subsection, dayLabel: r.dayLabel, scheduledDate: r.scheduledDate, applicable: r.applicable, status: r.status, completedAt: r.completedAt, built: r.built }));
+    return { months: projects.map((p) => ({ code: p.monthCode, index: p.monthIndex, start: p.monthStartDate, end: p.monthEndDate })), month: cur.monthCode, layers };
+  }
 }

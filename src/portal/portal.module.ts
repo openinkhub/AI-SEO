@@ -3,6 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Customer } from '../customers/customer.entity';
+import { LayersModule } from '../layers/layers.module';
+import { Project } from '../projects/project.entity';
 import { CustomerAccount } from './customer-account.entity';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
@@ -10,7 +12,8 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CustomerAccount, Customer]),
+    TypeOrmModule.forFeature([CustomerAccount, Customer, Project]),
+    LayersModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

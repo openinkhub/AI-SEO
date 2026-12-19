@@ -84,9 +84,17 @@ export class CustomerAccountsService {
     return { token, customer: { id: cust.id, companyName: cust.companyName, email: acc.email } };
   }
 
+  // The signed-in customer (never other customers). wpUserId is what the panel server uses to address the read-only Layer endpoints.
   async me(customerId: string) {
     const cust = await this.customers.findOne({ where: { id: customerId } });
     if (!cust || cust.loginBlocked) throw new UnauthorizedException('Session ended');
-    return { id: cust.id, companyName: cust.companyName, website: cust.website, status: cust.status };
+    const acc = await this.repo.findOne({ where: { customerId } });
+    return {
+      id: cust.id, wpUserId: cust.wpUserId, companyName: cust.companyName, website: cust.website, industry: cust.industry,
+      description: cust.description, contactName: cust.contactName, contactEmail: cust.contactEmail, contactPhone: cust.contactPhone,
+      address: cust.address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
+      actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
+      onboardingCompleted: !!cust.onboardingCompletedAt,
+    };
   }
 }
