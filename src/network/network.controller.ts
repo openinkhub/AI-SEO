@@ -50,6 +50,17 @@ export class NetworkController {
   @Get('customers/:customerId')
   state(@Param('customerId') customerId: string) { return this.service.state(customerId); }
 
+  // Verified Author details (admin only): one base64 JSON text in `data` ({ values }) - the hosting edge refuses bodies with many values.
+  @Put('customers/:customerId/author')
+  saveAuthor(@Param('customerId') customerId: string, @Body() body: { data?: string }) {
+    let values: Record<string, unknown> | undefined;
+    if (body && typeof body.data === 'string') {
+      try { values = JSON.parse(Buffer.from(body.data, 'base64').toString('utf8')).values; } catch { throw new BadRequestException('The details could not be read.'); }
+    }
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw new BadRequestException('Nothing to save.');
+    return this.service.saveAuthor(customerId, values);
+  }
+
   @Post('customers/:customerId/run')
   run(@Param('customerId') customerId: string, @Body() body: RunBody) {
     if (!body || !KINDS.includes(body.kind)) throw new BadRequestException('Unknown call.');

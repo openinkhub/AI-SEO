@@ -11,6 +11,7 @@ import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkSettings } from './network-settings.entity';
 import { SETTING_FIELDS } from './network-settings-fields';
 import { NetworkResult } from './network-result.entity';
+import { authorFields, authorOverrides, authorValueProblems } from './author-details';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
 export type Scope = 'all' | 'live' | 'custom';
@@ -101,12 +102,25 @@ export class NetworkService {
       config: this.config(),
       loginEmail: (cust.accountEmail || cust.contactEmail || '').trim(),
       registeredAt: (cust as any).networkRegisteredAt || '',
+      author: authorFields(cust.profile ?? {}),
       problems,
       results: { account: group(customerId, 'account'), author: group(customerId, 'author'), profile: group(customerId, 'profile'), keys: group(customerId, 'keys') },
       ping: group(GLOBAL, 'ping'),
       job: job(customerId),
       pingJob: job(GLOBAL),
     };
+  }
+
+  // Verified Author details (admin only). A value equal to what the onboarding form gives is not stored (it keeps following the
+  // form); an emptied value goes back to the form's value. The result is the fresh list for the panel.
+  async saveAuthor(customerId: string, values: Record<string, unknown>) {
+    const cust = await this.customers.findOne(customerId);
+    const problems = authorValueProblems(values);
+    if (problems.length) throw new BadRequestException({ message: problems });
+    const profile = authorOverrides(cust.profile ?? {}, values);
+    if (Object.keys(profile).length) await this.customers.update(customerId, { profile } as any);
+    const fresh = await this.customers.findOne(customerId);
+    return { author: authorFields(fresh.profile ?? {}) };
   }
 
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.

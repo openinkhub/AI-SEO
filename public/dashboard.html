@@ -148,8 +148,8 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261218a"></script>
-<script src="network-panel.js?v=20261218a"></script>
+<script src="profile-fields.js?v=20261219a"></script>
+<script src="network-panel.js?v=20261219a"></script>
 <script src="network-settings.js?v=20261217a"></script>
 <script>
 (function(){
@@ -220,6 +220,7 @@
   var ARRAY_PROFILE_FIELDS = ProfileFields.ARRAY_PROFILE_FIELDS;
   var LONGTEXT_PROFILE_FIELDS = ProfileFields.LONGTEXT_PROFILE_FIELDS;
   var PROFILE_FIELD_GROUPS = ProfileFields.PROFILE_FIELD_GROUPS;
+  var SETTINGS_FIELD_GROUPS = ProfileFields.SETTINGS_FIELD_GROUPS;
   // Hostinger's edge blocks request bodies over 10 leaf values (see
   // profile-fields.js chunkProfile) - keep headroom.
   var PROFILE_SAVE_CHUNK_SIZE = 8;
@@ -2377,7 +2378,7 @@
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
     var h = '<section class="card"><h2><span class="layer-tag">Layer 2 · Day 2</span>' + escapeHtml(LAYER_TITLES[2]) + '</h2>' +
-      '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own. Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved.</p>';
+      '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved.</p>';
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt
         ? '<span class="badge ok">Submitted</span> ' + escapeHtml(fmtDate(cust.onboardingCompletedAt))
@@ -2410,7 +2411,8 @@
     ProfileFields.setLogoUploader(function(file){ var fd = new FormData(); fd.append('file', file); return api('/customers/' + cust.id + '/logo', { method: 'POST', body: fd }); });
     if (ProfileFields.wireTaxonomy) ProfileFields.wireTaxonomy(document.getElementById('profileForm'));
     PROFILE_FIELD_GROUPS.forEach(function(g, gi){ updateGroupCount(gi); });
-    Array.prototype.forEach.call(document.querySelectorAll('.group-save-btn'), function(btn){
+    ProfileFields.watchSaved(document.getElementById('profileForm'));
+    Array.prototype.forEach.call(document.querySelectorAll('#profileForm .group-save-btn'), function(btn){
       btn.addEventListener('click', function(){ saveProfileGroup(parseInt(btn.getAttribute('data-group-index'), 10)); });
     });
     var copyBtn = document.getElementById('copyLinkBtn');
@@ -2475,12 +2477,12 @@
 
     function saveChunk(idx) {
       if (idx >= chunks.length) {
-        msg.textContent = 'Saved.';
+        msg.textContent = '';
         btn.disabled = false;
+        ProfileFields.markSaved(btn);
         updateGroupCount(groupIndex);
         var c = curCustomer();
         if (c && cid === state.cid) renderLayer3(c);
-        setTimeout(function () { if (msg) msg.textContent = ''; }, 2000);
         return;
       }
       api('/customers/' + cid, { method: 'PATCH', body: { profile: chunks[idx] } })
@@ -2521,6 +2523,18 @@
   }
 
   function renderLayer3(cust) {
+    var box = document.getElementById('layer3');
+    if (!box) return;
+    // The card is built once; later calls (a section was saved) only redraw the mapping table so typed values stay.
+    if (!document.getElementById('layer3Map')) {
+      box.innerHTML = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Business Resolution Mapping</h2>' +
+        '<div id="layer3Map"></div><div id="settingsForm"></div></section>';
+      renderSettingsGroups(cust);
+    }
+    renderLayer3Map(cust);
+  }
+
+  function renderLayer3Map(cust) {
     var profile = cust.profile || {};
     var mapped = 0;
     var rows = RESOURCES.map(function(res){
@@ -2534,12 +2548,67 @@
         '<td>' + (ok ? '<span class="badge ok">Mapped</span>' : '<span class="badge fail">Not Mapped</span>') + '</td>' +
         '<td>' + (ok ? 'Customer resource/profile value is available.' : 'Resource has not been mapped yet.') + '</td></tr>';
     }).join('');
-    var h = '<section class="card"><h2><span class="layer-tag">Layer 3 · Day 3</span>Business Resolution Mapping</h2>' +
-      '<p class="lead">Google and YouTube customer-resource resolution, taken from the onboarding profile (Layer 2). ' +
-      '<strong>' + mapped + ' of ' + RESOURCES.length + '</strong> mapped. This table updates when you save a section above.</p>' +
-      '<div style="overflow:auto"><table><thead><tr><th>Resource</th><th>Mapped Customer Resource</th><th>Access / Identity</th><th>Status</th><th>Exact Reason</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>';
-    var box = document.getElementById('layer3');
-    if (box) box.innerHTML = h;
+    var m = document.getElementById('layer3Map');
+    if (m) m.innerHTML = '<p class="lead">Google and YouTube customer-resource resolution. <strong>' + mapped + ' of ' + RESOURCES.length + '</strong> mapped. ' +
+      'The Google &amp; Analytics IDs and the Hosting &amp; DNS details below are admin only (the customer is not asked for them); this table updates when you save a section.</p>' +
+      '<div style="overflow:auto"><table><thead><tr><th>Resource</th><th>Mapped Customer Resource</th><th>Access / Identity</th><th>Status</th><th>Exact Reason</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  // Admin-only sections (moved here from the customer Profile / onboarding form): Google & Analytics IDs, Hosting & DNS.
+  function renderSettingsGroups(cust) {
+    var profile = cust.profile || {};
+    var h = '';
+    SETTINGS_FIELD_GROUPS.forEach(function(group, si){
+      h += '<div class="profile-group" data-settings-index="' + si + '" style="margin-top:18px"><h3>' + escapeHtml(group.title) + '</h3><div class="profile-grid">';
+      group.fields.forEach(function(f){
+        var key = f[0], raw = profile[key];
+        var isArray = ARRAY_PROFILE_FIELDS.indexOf(key) !== -1;
+        var value = isArray ? (Array.isArray(raw) ? raw.join('\n') : (raw || '')) : (raw || '');
+        h += '<label class="profile-field' + (isArray ? ' wide' : '') + '"><span>' + escapeHtml(f[1]) + (isArray ? ' <small>(one per line)</small>' : '') + '</span>' +
+          ProfileFields.controlHtml(key, value, isArray, false) + '</label>';
+      });
+      h += '</div><div class="group-save-row"><button type="button" class="primary group-save-btn" data-settings-index="' + si + '">Save this section</button>' +
+        ' <span id="settingsSaveMsg_' + si + '" class="muted"></span></div></div>';
+    });
+    var box = document.getElementById('settingsForm');
+    if (!box) return;
+    box.innerHTML = h;
+    ProfileFields.syncNA(box);
+    ProfileFields.watchSaved(box);
+    Array.prototype.forEach.call(box.querySelectorAll('.group-save-btn'), function(btn){
+      btn.addEventListener('click', function(){ saveSettingsGroup(parseInt(btn.getAttribute('data-settings-index'), 10)); });
+    });
+  }
+
+  function saveSettingsGroup(si) {
+    var groupEl = document.querySelector('#settingsForm .profile-group[data-settings-index="' + si + '"]');
+    var msg = document.getElementById('settingsSaveMsg_' + si);
+    var btn = groupEl.querySelector('.group-save-btn');
+    var cid = state.cid;
+    var profile = {};
+    Array.prototype.forEach.call(groupEl.querySelectorAll('[data-key]'), function(el){
+      var key = el.getAttribute('data-key');
+      profile[key] = ARRAY_PROFILE_FIELDS.indexOf(key) !== -1 ? el.value.split('\n').map(function(x){ return x.trim(); }).filter(Boolean) : el.value;
+    });
+    var chunks = ProfileFields.chunkProfile(profile, PROFILE_SAVE_CHUNK_SIZE);
+    btn.disabled = true; msg.style.color = '';
+    msg.textContent = chunks.length > 1 ? 'Saving… (0/' + chunks.length + ')' : 'Saving…';
+    function next(idx) {
+      if (idx >= chunks.length) {
+        msg.textContent = ''; btn.disabled = false; ProfileFields.markSaved(btn);
+        var c = curCustomer(); if (c && cid === state.cid) renderLayer3Map(c);
+        return;
+      }
+      api('/customers/' + cid, { method: 'PATCH', body: { profile: chunks[idx] } })
+        .then(function(updated){
+          var cidx = state.customers.findIndex(function(c){ return c.id === cid; });
+          if (cidx !== -1) state.customers[cidx] = updated;
+          if (chunks.length > 1) msg.textContent = 'Saving… (' + (idx + 1) + '/' + chunks.length + ')';
+          next(idx + 1);
+        })
+        .catch(function(err){ msg.textContent = 'Failed: ' + err.message; msg.style.color = 'var(--fail)'; btn.disabled = false; });
+    }
+    next(0);
   }
 
   // ---- Layer 3: Website Pages & Image Mapping (Page Image Library) ----

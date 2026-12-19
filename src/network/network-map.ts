@@ -1,4 +1,5 @@
 import { isNA } from '../customers/profile-required';
+import { authorProfile } from './author-details';
 
 // Builds the request bodies for the Openink network API from a customer's Company Profile.
 // Field names and rules: "Openink Author and Business Profile API Fields v3" (sheets 1-4) and the network client README.
@@ -172,7 +173,8 @@ export function publishedAtProblem(v: string, registeredAt?: string | null): str
 
 // ---- 1. Login account: POST /openink/v1/accounts ----
 export function buildAccount(c: CustomerLike, opts: NetworkOptions): Built {
-  const p = c.profile ?? {};
+  // Personal details: the admin's Verified Author values, else the Primary Contact fields of the onboarding form.
+  const p = authorProfile(c.profile ?? {});
   const k = new Collector(p);
   const email = emailProblem(c, k.problems);
   const username = usernameFor(c);
@@ -210,7 +212,7 @@ export function buildAccount(c: CustomerLike, opts: NetworkOptions): Built {
 
 // ---- 2. Verified Author: POST /openink/v1/authors ----
 export function buildAuthor(c: CustomerLike, opts: NetworkOptions): Built {
-  const p = c.profile ?? {};
+  const p = authorProfile(c.profile ?? {});
   const k = new Collector(p);
   const email = emailProblem(c, k.problems);
   const who = person(p, k, opts);

@@ -58,7 +58,7 @@
   <div class="card" id="root"><p class="center-state">Loading…</p></div>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261218a"></script>
+<script src="profile-fields.js?v=20261219a"></script>
 <script>
 (function(){
   var token = new URLSearchParams(window.location.search).get('token');
@@ -129,7 +129,7 @@
       'Save each section as you go - you do not need to finish everything at once, but the profile is only marked complete when all mandatory fields are filled. ' +
       'You can come back and update these details any time using the same link.</p>';
     html += '<div class="save-note"><b>Please save each section before moving on.</b>' +
-      'This form has 11 sections, and each one has its own save button: <em>Save to Proceed further</em>. ' +
+      'This form has ' + (ProfileFields.PROFILE_FIELD_GROUPS.length + 2) + ' sections, and each one has its own save button: <em>Save to Proceed further</em> (it shows <em>Saved</em> once saved). ' +
       'Click it at the end of every section - anything you type but do not save is not recorded. ' +
       'When all sections are saved, click Submit profile at the bottom.</div>';
     if (data.completedAt) {
@@ -144,13 +144,8 @@
       '</div><div class="group-save-row"><button type="button" class="secondary" id="notifSaveBtn">Save to Proceed further</button>' +
       ' <span id="notifMsg" class="msg"></span></div></div>';
     html += '<form id="onbForm">';
-    var GOOGLE_NOTE = '<div class="profile-field wide" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.6;color:#1e3a8a">' +
-      '<b>Give Google access to both addresses below</b> (Manager or Admin where the product offers it, otherwise add them as a user), then enter the IDs in the fields.<br>' +
-      '1. <b>openink.in@gmail.com</b> - Search Console, GA4, Tag Manager, Google Ads, Merchant Center, Ad Manager, Business Profile and YouTube.<br>' +
-      '2. <b>keyword-planner@openink-hub-1785436666839.iam.gserviceaccount.com</b> - Search Console (Restricted user) and GA4 (Viewer).</div>';
     ProfileFields.PROFILE_FIELD_GROUPS.forEach(function(group, gi){
-      html += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) + '</h3><div class="profile-grid">' +
-        (group.title.indexOf('Google & Analytics IDs') === 0 ? GOOGLE_NOTE : '');
+      html += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) + '</h3><div class="profile-grid">';
       group.fields.forEach(function(f){
         var key = f[0], label = f[1];
         var raw = profile[key];
@@ -191,6 +186,7 @@
     root.innerHTML = html;
     if (ProfileFields.wireTaxonomy) ProfileFields.wireTaxonomy(document.getElementById('onbForm'));
     document.getElementById('onbForm').addEventListener('submit', function(e){ e.preventDefault(); });
+    ProfileFields.watchSaved(document.getElementById('onbForm'));
     Array.prototype.forEach.call(document.querySelectorAll('.group-save-btn'), function(btn){
       btn.addEventListener('click', function(){
         submitGroup(parseInt(btn.getAttribute('data-group-index'), 10));
@@ -198,8 +194,10 @@
     });
     document.getElementById('finalSubmitBtn').addEventListener('click', submitComplete);
     document.getElementById('notifSaveBtn').addEventListener('click', saveNotification);
+    document.getElementById('notifEmail').addEventListener('input', function(){ ProfileFields.watchDirty(document.getElementById('notifSaveBtn')); });
     ProfileFields.wireBilling(document.getElementById('billingGroup'), billingCtx);
     document.getElementById('billSaveBtn').addEventListener('click', saveBilling);
+    ['input', 'change'].forEach(function(ev){ document.getElementById('billingGroup').addEventListener(ev, function(){ ProfileFields.watchDirty(document.getElementById('billSaveBtn')); }); });
   }
 
   // Confirmed by direct testing 2026-10-07: Hostinger's edge (hcdn) blocks
@@ -245,9 +243,10 @@
     }
     next(0).then(function () {
       Object.keys(r.values).forEach(function (k) { lastProfile[k] = r.values[k]; });
-      msg.textContent = 'Saved.';
+      msg.textContent = '';
       msg.className = 'msg ok';
       btn.disabled = false;
+      ProfileFields.markSaved(btn);
     }).catch(function (err) {
       msg.textContent = 'Could not save: ' + err.message;
       msg.className = 'msg err';
@@ -272,9 +271,10 @@
     msg.className = 'msg';
     api('/' + encodeURIComponent(token), { method: 'POST', body: { notificationEmail: value } })
       .then(function () {
-        msg.textContent = value ? 'Saved.' : 'Saved - notifications will use your registered email.';
+        msg.textContent = value ? '' : 'Notifications will use your registered email.';
         msg.className = 'msg ok';
         btn.disabled = false;
+        ProfileFields.markSaved(btn);
       })
       .catch(function (err) {
         msg.textContent = 'Could not save: ' + err.message;
@@ -307,9 +307,10 @@
 
     function submitChunk(idx) {
       if (idx >= chunks.length) {
-        msg.textContent = 'Saved.';
+        msg.textContent = '';
         msg.className = 'msg ok';
         btn.disabled = false;
+        ProfileFields.markSaved(btn);
         return;
       }
       api('/' + encodeURIComponent(token), { method: 'POST', body: { profile: chunks[idx] } })

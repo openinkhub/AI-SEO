@@ -3,12 +3,12 @@
 // (src/network/); this file only draws the panel. NetworkPanel.render(boxEl, customer, api, opts)
 //   api(path, {method, body}) -> Promise (the dashboard's authenticated fetch helper)
 var NetworkPanel = (function () {
-  var S = { cid: null, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '' };
+  var S = { cid: null, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false };
   var STEPS = [
     { kind: 'account', n: 1, title: 'Login account', btn: 'Create account',
       text: 'Creates the person\'s verified login on every site (same email, one account per site). Safe to repeat: sites that already have it answer "exists".' },
     { kind: 'author', n: 2, title: 'Verified Author', btn: 'Make Verified Author',
-      text: 'Personal details, "Verified Author" badge and publishing access. Fill the "Verified Author" section of the Company Profile first.' },
+      text: 'Personal details, "Verified Author" badge and publishing access. The details are in the Verified Author card above: they come from the customer\'s Primary Contact in the Company Profile, or you fill them in there.' },
     { kind: 'profile', n: 3, title: 'Business Profile', btn: 'Create Business Profile link',
       text: 'The public business page (industry / domain / sector / brand). Verified only with a registered GST / CIN / Udyam and "business checked" ticked; otherwise it is live as "verification pending".' },
     { kind: 'keys', n: 4, title: 'Article publishing keys', btn: 'Create publishing keys',
@@ -28,7 +28,7 @@ var NetworkPanel = (function () {
       '.net-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.net-fix{margin:8px 0 0;padding:8px 12px;background:var(--fail-bg);color:var(--fail);border-radius:8px;font-size:12.5px}.net-fix ul{margin:4px 0 0 18px;padding:0}' +
       '.net-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.net-tbl th,.net-tbl td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);vertical-align:top}.net-tbl td.msg{word-break:break-word;max-width:420px}' +
       '.net-bar{height:6px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin-top:6px;max-width:320px}.net-bar i{display:block;height:100%;background:var(--accent-dark,#4f46e5)}.net-warn{padding:8px 12px;border-radius:8px;font-size:13px;margin:8px 0}' +
-      '.net-warn.bad{background:var(--fail-bg);color:var(--fail)}.net-warn.good{background:var(--ok-bg);color:var(--ok)}';
+      'button.saved{background:#16a34a!important;border-color:#16a34a!important;color:#fff!important}.net-warn.bad{background:var(--fail-bg);color:var(--fail)}.net-warn.good{background:var(--ok-bg);color:var(--ok)}';
     document.head.appendChild(st);
   })();
 
@@ -36,11 +36,11 @@ var NetworkPanel = (function () {
 
   function render(box, cust, api) {
     stop();
-    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', api: api, cust: cust, box: box };
+    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, api: api, cust: cust, box: box };
     box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
       '<p class="lead">Admin only. The Engine signs each call with the network private key (kept in the server settings, never on this page) and sends it to the Openink network sites. Details come from this customer\'s Company Profile; nothing is sent while a call still has problems listed.</p>' +
-      '<div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
+      '<div id="netConfig"></div><div id="netAuthor"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
     $('netPingBtn').addEventListener('click', ping);
     load(true);
   }
@@ -52,6 +52,7 @@ var NetworkPanel = (function () {
       if (!$('netSteps')) { stop(); return; } // the page was left
       S.state = st;
       if (first) { drawOpts(); drawArtForm(); }
+      drawAuthor(first);
       draw();
       loadArts();
       var running = (st.job && !st.job.finishedAt) || (st.pingJob && !st.pingJob.finishedAt);
@@ -128,7 +129,7 @@ var NetworkPanel = (function () {
       h += '</div>';
       if (running) h += '<div class="muted" style="font-size:12px;margin-top:6px">Running… ' + job.done + ' of ' + job.total + ' sites answered</div><div class="net-bar"><i style="width:' + Math.round(job.done / Math.max(1, job.total) * 100) + '%"></i></div>';
       if (S.msg[s.kind]) h += '<div class="net-fix">' + S.msg[s.kind] + '</div>';
-      if (problems.length) h += '<div class="net-fix"><b>Fix before sending (Company Profile):</b><ul>' + problems.slice(0, 20).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + (problems.length > 20 ? '<li>…and ' + (problems.length - 20) + ' more</li>' : '') + '</ul></div>';
+      if (problems.length) h += '<div class="net-fix"><b>Fix before sending (' + (s.kind === 'account' || s.kind === 'author' ? 'Verified Author card above, or the Company Profile' : 'Company Profile') + '):</b><ul>' + problems.slice(0, 20).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + (problems.length > 20 ? '<li>…and ' + (problems.length - 20) + ' more</li>' : '') + '</ul></div>';
       if (S.open[s.kind] && rows.length) h += siteTable(rows, s.kind);
       if (s.kind === 'keys') h += testHtml(rows);
       h += '</div>';
@@ -137,6 +138,69 @@ var NetworkPanel = (function () {
     wire();
   }
 
+
+  // ---------- Verified Author (admin only): the 13 details, from the onboarding form or typed here ----------
+  function authorInput(f) {
+    var id = 'netAu_' + f.key, v = Array.isArray(f.value) ? f.value.join('\n') : (f.value || '');
+    if (f.kind === 'age') return '<select id="' + id + '" data-au="' + f.key + '"><option value="">— select —</option><option value="adult"' + (v === 'adult' ? ' selected' : '') + '>Adult - the person is 18 or older</option></select>';
+    if (f.kind === 'long' || f.kind === 'list') return '<textarea id="' + id + '" data-au="' + f.key + '" rows="' + (f.kind === 'long' ? 4 : 3) + '" style="width:100%">' + esc(v) + '</textarea>';
+    var up = f.kind === 'photo' ? '<span class="muted" style="font-size:11px;display:block;margin-top:3px">or upload JPG / PNG / WebP (max 2 MB): <input type="file" data-au-file="' + f.key + '" accept="image/png,image/jpeg,image/webp" style="width:auto;font-size:11px"> <span data-au-msg="' + f.key + '"></span></span>' : '';
+    return '<input type="text" id="' + id + '" data-au="' + f.key + '" value="' + esc(v) + '" style="width:100%">' + up;
+  }
+
+  function sourceBadge(f) {
+    if (f.source === 'admin') return '<span class="badge">set by admin</span>';
+    if (f.source === 'onboarding') return '<span class="badge ok">from onboarding: ' + esc(f.from) + '</span>';
+    return f.required ? '<span class="badge fail">missing</span> <span class="muted" style="font-size:11px">(onboarding: ' + esc(f.from) + ')</span>' : '<span class="muted" style="font-size:11px">optional</span>';
+  }
+
+  function drawAuthor(force) {
+    var box = $('netAuthor'), st = S.state;
+    if (!box || !st || !st.author) return;
+    if (S.authorDirty && !force) return;
+    var miss = st.author.filter(function (f) { return f.required && f.source === 'missing'; }).length;
+    var h = '<div class="net-step"><h3>Verified Author <span class="badge">admin only</span></h3>' +
+      '<p class="lead">The 13 personal details sent with the login account and the Verified Author. Each one is taken from the matching Primary Contact field the customer filled in the onboarding form; if the form has nothing, type it here (it is saved for this customer). ' +
+      (miss ? '<b>' + miss + ' required detail' + (miss === 1 ? ' is' : 's are') + ' still missing.</b>' : 'Nothing required is missing.') + '</p><div class="net-opts" id="netAuForm">';
+    st.author.forEach(function (f) {
+      var wide = f.kind === 'long' || f.kind === 'list';
+      h += '<div' + (wide ? ' style="grid-column:1/-1"' : '') + '><label style="display:block;font-weight:600">' + esc(f.label) + (f.required ? ' <b class="req" style="color:#dc2626">*</b>' : '') + '</label>' + authorInput(f) + '<div style="margin-top:3px">' + sourceBadge(f) + '</div></div>';
+    });
+    h += '</div><div class="net-row"><button type="button" class="primary" id="netAuSave">Save author details</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
+    box.innerHTML = h;
+    S.authorDirty = false;
+    var form = $('netAuForm');
+    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
+    $('netAuSave').addEventListener('click', saveAuthor);
+    Array.prototype.forEach.call(form.querySelectorAll('[data-au-file]'), function (inp) { inp.addEventListener('change', function () { uploadAuthorPhoto(inp); }); });
+  }
+
+  function uploadAuthorPhoto(inp) {
+    var key = inp.getAttribute('data-au-file'), msg = form_msg(key), f = inp.files && inp.files[0], cid = S.cid;
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { msg.textContent = 'Over 2 MB.'; inp.value = ''; return; }
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { msg.textContent = 'Choose a PNG, JPG or WebP image.'; inp.value = ''; return; }
+    msg.textContent = 'Uploading…';
+    var fd = new FormData(); fd.append('file', f);
+    S.api('/customers/' + cid + '/logo', { method: 'POST', body: fd }).then(function (r) {
+      if (cid !== S.cid) return;
+      var el = $('netAu_' + key); if (el) { el.value = r.url; S.authorDirty = true; }
+      msg.textContent = 'Uploaded - save the author details to keep it.';
+    }).catch(function (err) { msg.textContent = 'Upload failed: ' + err.message; }).then(function () { inp.value = ''; });
+  }
+  function form_msg(key) { return document.querySelector('[data-au-msg="' + key + '"]') || document.createElement('span'); }
+
+  function saveAuthor() {
+    var cid = S.cid, btn = $('netAuSave'), msg = $('netAuMsg'), values = {};
+    Array.prototype.forEach.call($('netAuForm').querySelectorAll('[data-au]'), function (el) {
+      var k = el.getAttribute('data-au'), v = el.value;
+      values[k] = k === 'author_expertise' ? v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) : v.trim();
+    });
+    btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
+    S.api('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values })) } })
+      .then(function () { if (cid !== S.cid) return; S.authorDirty = false; return load(false).then(function () { drawAuthor(true); var b = $('netAuSave'); if (b) { b.textContent = 'Saved \u2713'; b.classList.add('saved'); } }); })
+      .catch(function (err) { var m = err.message; msg.style.color = 'var(--fail)'; msg.innerHTML = Array.isArray(m) ? m.map(esc).join('; ') : esc(m); btn.disabled = false; });
+  }
 
   // ---------- Publish article (signed by the Engine as the customer's Verified Author; no API key) ----------
   var AFIELDS = [

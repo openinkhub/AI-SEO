@@ -6,10 +6,9 @@ export const MANDATORY_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size', 'services_offered', 'competitors',
-  // Required by the Openink network API (Business Profile + Verified Author): see API_REQUIRED_KEYS.
+  // Required by the Openink network API (Business Profile): see API_REQUIRED_KEYS. The Verified Author details are NOT mandatory here:
+  // they come from the Primary Contact fields (contact_*) or are filled by the admin in Profile > Account > Openink Network.
   'registration_status',
-  'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-  'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 // Legal & Certifications: at least one of these must be filled (a value, or NA).
@@ -25,8 +24,6 @@ export const API_REQUIRED_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size',
-  'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-  'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 const NO_NA_KEYS = API_REQUIRED_KEYS;
@@ -41,10 +38,22 @@ const LABEL = (k: string) => k.replace(/_/g, ' ');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Profile = Record<string, unknown>;
+
+// Optional Primary Contact / Verified Author details: never required here, but a value that is given must have the right shape.
+// contact_* = filled by the customer (onboarding), author_* = filled by the admin (Openink Network panel).
+const LINKEDIN_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i;
+export const FORMAT_RULES: { keys: string[]; test: (t: string) => boolean; msg: string }[] = [
+  { keys: ['author_mobile'], test: (t) => /^\d{10}$/.test(t), msg: 'must be 10 digits, no country code' },
+  { keys: ['author_phone_country'], test: (t) => /^\(?\+?\d{1,4}\)?$/.test(t.trim()), msg: 'must look like +91' },
+  { keys: ['author_age_confirm', 'contact_age_confirm'], test: (t) => t === 'adult', msg: 'must be confirmed as adult' },
+  { keys: ['author_bio', 'contact_bio'], test: (t) => t.length >= 50 && t.length <= 1000, msg: 'must be 50-1,000 characters' },
+  { keys: ['author_linkedin_url', 'contact_linkedin_url'], test: (t) => LINKEDIN_RE.test(t), msg: 'must look like https://www.linkedin.com/in/...' },
+  { keys: ['author_photo_url', 'contact_photo_url'], test: (t) => /^https:\/\/\S+$/i.test(t), msg: 'must be an https link to a JPG, PNG or WebP image' },
+];
 const val = (p: Profile, k: string): string | string[] => {
   const v = p[k];
   if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
-  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'products_services', 'brand_usps', 'ownership', 'author_expertise'].includes(k)) {
+  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'products_services', 'brand_usps', 'ownership', 'author_expertise', 'contact_expertise'].includes(k)) {
     return v.split('\n').map((x) => x.trim()).filter(Boolean);
   }
   return v == null ? '' : String(v).trim();
@@ -73,11 +82,12 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
     else if (k === 'logo_url' && !/^https:\/\/\S+$/i.test(t)) bad(k, 'must be an https link');
     else if (k === 'content_responsibility' && t !== 'yes') bad(k, 'must be confirmed');
     else if (k === 'seed_keywords' && Array.isArray(v) && v.length > 10) bad(k, 'allows 1-10 keywords');
-    else if (k === 'author_mobile' && !/^\d{10}$/.test(t)) bad(k, 'must be 10 digits, no country code');
-    else if (k === 'author_bio' && (t.length < 50 || t.length > 1000)) bad(k, 'must be 50-1,000 characters');
-    else if (k === 'author_age_confirm' && t !== 'adult') bad(k, 'must be confirmed as adult');
-    else if (k === 'author_linkedin_url' && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(t)) bad(k, 'must look like https://www.linkedin.com/in/...');
-    else if (k === 'author_photo_url' && !/^https:\/\/\S+$/i.test(t)) bad(k, 'must be an https link to a JPG, PNG or WebP image');
+  }
+  for (const r of FORMAT_RULES) for (const k of r.keys) {
+    if (partial && !(k in profile)) continue;
+    const v = val(profile, k);
+    if (Array.isArray(v) || v === '' || isNA(v)) continue;
+    if (!r.test(v)) bad(k, r.msg);
   }
   const filled = (k: string) => !isEmpty(val(profile, k));
   const real = (k: string) => filled(k) && !isNA(val(profile, k));

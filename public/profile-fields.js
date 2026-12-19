@@ -20,9 +20,9 @@ var ProfileFields = (function () {
     'secondary_business_categories', 'areas_served', 'brand_usps',
     'target_customer_segments', 'secondary_websites', 'seed_keywords',
     'locations', 'products_services', 'services_offered', 'competitors',
-    'branches', 'group_companies', 'nameservers', 'ownership', 'author_expertise'
+    'branches', 'group_companies', 'nameservers', 'ownership', 'author_expertise', 'contact_expertise'
   ];
-  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about', 'author_bio', 'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'];
+  var LONGTEXT_PROFILE_FIELDS = ['company_profile', 'mission_statement', 'business_about', 'author_bio', 'contact_bio', 'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'];
   var PROFILE_FIELD_GROUPS = [
     { title: 'Business Identity', fields: [
       ['brand_name', 'Brand Name'], ['legal_name', 'Legal Registered Name'],
@@ -46,8 +46,17 @@ var ProfileFields = (function () {
       ['public_email', 'Public Email'],
       ['address_line_1', 'Address Line 1'], ['address_line_2', 'Address Line 2'],
       ['town', 'Town / City'], ['state', 'State'], ['country', 'Country'], ['pincode', 'PIN Code'],
-      ['contact_person', 'Contact Person Name'], ['contact_designation', 'Designation'],
-      ['contact_whatsapp', 'Contact Person WhatsApp Number'] ] },
+      // The primary contact is also the Verified Author on the Openink network (admin only: the admin can change or fill these
+      // in Profile > Account > Openink Network). Optional here; a value that is given must have the right shape.
+      ['contact_person', 'Contact Person Full Name (also your author name on the Openink network)'], ['contact_designation', 'Designation / Job Title'],
+      ['contact_whatsapp', 'Contact Person Mobile / WhatsApp (10 digits; add +country code if outside India)'],
+      ['contact_age_confirm', 'Contact Person Age Confirmation'],
+      ['contact_bio', 'Contact Person Bio (50-1,000 characters)'],
+      ['contact_qualification', 'Contact Person Qualification'],
+      ['contact_experience', 'Contact Person Experience (e.g. 8 years in B2B marketing)'],
+      ['contact_expertise', 'Contact Person Expertise / Topics'],
+      ['contact_linkedin_url', 'Contact Person LinkedIn Profile (https://www.linkedin.com/in/...)'],
+      ['contact_photo_url', 'Contact Person Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] },
     { title: 'Web & Keywords', fields: [
       ['domain', 'Primary Website'], ['target_page', 'Target Page'],
       ['secondary_websites', 'Secondary Websites (up to 5)'],
@@ -63,39 +72,12 @@ var ProfileFields = (function () {
       ['instagram', 'Instagram URL'], ['twitter', 'X / Twitter URL'],
       ['threads', 'Threads URL'], ['pinterest', 'Pinterest URL'],
       ['tumblr', 'Tumblr URL'], ['youtube', 'YouTube URL'] ] },
-    { title: 'Google & Analytics IDs (only required for SEO)', fields: [
-      ['gsc_property', 'Google Search Console Property URL'],
-      ['ga4_property', 'GA4 Property ID'], ['gtm_container', 'GTM Container ID'],
-      ['gam_network', 'Google Ad Manager Network Code'],
-      ['gmc_account', 'Google Merchant Center Account ID'],
-      ['google_ads_id', 'Google Ads Customer ID'],
-      ['gmb_url', 'Google Business Profile URL'],
-      ['youtube_channel_url', 'YouTube Channel URL'] ] },
-    { title: 'Hosting & DNS (sensitive - handle with care; only required for SEO)', fields: [
-      ['hosting_provider', 'Web Hosting Provider'], ['hosting_account', 'Hosting Account / Customer ID'],
-      ['hosting_url', 'Hosting Control Panel URL'], ['hosting_owner_email', 'Hosting Account Owner Email'],
-      ['hosting_access_type', 'Hosting Access Type / Details'],
-      ['dns_registrar', 'Domain Registrar'], ['dns_provider', 'DNS Provider'],
-      ['dns_url', 'Domain / DNS Management URL'], ['dns_account', 'DNS Account / Customer ID'],
-      ['dns_owner_email', 'DNS Account Owner Email'], ['nameservers', 'Nameservers'],
-      ['dns_access_type', 'DNS Access Type / Details'] ] },
     { title: 'Legal & Certifications (at least 1 field required; tick NA if not applicable)', fields: [
       ['registration_status', 'Registered / Not registered Entity'], ['aadhaar', 'Aadhaar Number'],
       ['trademark', 'Trademark'], ['patent', 'Patent'], ['copyright', 'Copyright'],
       ['design_patent', 'Design Patent'], ['certifications', 'Certifications'],
       ['licenses', 'Licenses'], ['gst', 'GST'], ['cin', 'CIN'], ['udyam', 'Udyam'],
       ['iso', 'ISO'], ['awards', 'Awards'], ['govt_recognition', 'Government Recognition'] ] },
-    // Personal details of the person who owns the Openink Network login (Verified Author). Required by the API, so
-    // mandatory here; they are used by the calls sent from Profile > Account > Openink Network.
-    { title: 'Verified Author - Openink Network (all fields mandatory)', fields: [
-      ['author_full_name', 'Author Full Name (legal name of the login owner)'], ['author_name', 'Author Display Name (optional, defaults to the full name)'],
-      ['author_mobile', 'Author Mobile / WhatsApp (10 digits, no country code)'], ['author_phone_country', 'Author Country Code (e.g. +91)'],
-      ['author_age_confirm', 'Author Age Confirmation'],
-      ['author_bio', 'Author Bio (50-1,000 characters)'], ['author_job_title', 'Author Job Title'],
-      ['author_qualification', 'Author Qualification'], ['author_experience', 'Author Experience (e.g. 8 years in B2B marketing)'],
-      ['author_expertise', 'Author Expertise / Topics'], ['author_company', 'Author Works At (company name)'],
-      ['author_linkedin_url', 'Author LinkedIn Profile (https://www.linkedin.com/in/...)'],
-      ['author_photo_url', 'Author Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] },
     // Founder Q&A: sent as founder_qa with the Business Profile call. Answers 40-120 words work best, hard cap 700 characters.
     // {Business} / {Domain} / {Industry} / {Business model} in the question are filled from the profile when it is sent.
     { title: 'Founder Q&A - Openink Network (all fields mandatory; 40-120 words each, max 700 characters)', fields: [
@@ -106,6 +88,26 @@ var ProfileFields = (function () {
       ['founder_qa_5', 'Q5. What is the biggest change you expect in your industry over the next three years?'],
       ['founder_qa_6', 'Q6. Why did you choose your business model for your business?'],
       ['founder_qa_7', 'Q7. What sets your business apart from other providers in your domain?'] ] }
+  ];
+  // Admin-only sections shown in Profile > Settings (Layer 3), next to Business Resolution Mapping - not part of the customer's
+  // Company Profile or onboarding form. Same profile keys as before, so saved values are unchanged.
+  var SETTINGS_FIELD_GROUPS = [
+    { title: 'Google & Analytics IDs (admin only; only required for SEO)', fields: [
+      ['gsc_property', 'Google Search Console Property URL'],
+      ['ga4_property', 'GA4 Property ID'], ['gtm_container', 'GTM Container ID'],
+      ['gam_network', 'Google Ad Manager Network Code'],
+      ['gmc_account', 'Google Merchant Center Account ID'],
+      ['google_ads_id', 'Google Ads Customer ID'],
+      ['gmb_url', 'Google Business Profile URL'],
+      ['youtube_channel_url', 'YouTube Channel URL'] ] },
+    { title: 'Hosting & DNS (admin only; sensitive - handle with care; only required for SEO)', fields: [
+      ['hosting_provider', 'Web Hosting Provider'], ['hosting_account', 'Hosting Account / Customer ID'],
+      ['hosting_url', 'Hosting Control Panel URL'], ['hosting_owner_email', 'Hosting Account Owner Email'],
+      ['hosting_access_type', 'Hosting Access Type / Details'],
+      ['dns_registrar', 'Domain Registrar'], ['dns_provider', 'DNS Provider'],
+      ['dns_url', 'Domain / DNS Management URL'], ['dns_account', 'DNS Account / Customer ID'],
+      ['dns_owner_email', 'DNS Account Owner Email'], ['nameservers', 'Nameservers'],
+      ['dns_access_type', 'DNS Access Type / Details'] ] }
   ];
   // Added 2026-10-07: Hostinger's edge CDN (hcdn) returns a bare 403
   // "Forbidden" for any request body with more than 10 leaf values, and
@@ -139,10 +141,9 @@ var ProfileFields = (function () {
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
     'services_offered', 'competitors',
-    // Required by the Openink network API (Business Profile sheet 3 + Verified Author sheet 2): see API_REQUIRED_KEYS.
+    // Required by the Openink network API (Business Profile sheet 3): see API_REQUIRED_KEYS. The Verified Author details are not
+    // mandatory here: they come from the Primary Contact fields or are filled by the admin (Openink Network panel).
     'registration_status',
-    'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   // Legal & Certifications: the section needs at least one field filled (a value, or NA).
@@ -151,7 +152,7 @@ var ProfileFields = (function () {
     'licenses', 'gst', 'cin', 'udyam', 'iso', 'awards', 'govt_recognition'
   ];
   // Every field can be answered "NA" (tick the NA box) when it does not apply - EXCEPT the fields the Openink network
-  // API requires (Business Profile + Verified Author calls): the sites refuse a missing or NA value, so these need a real
+  // API requires (Business Profile call): the sites refuse a missing or NA value, so these need a real
   // answer and show no NA box. Registered / Not registered carries its own "not" answer.
   var API_REQUIRED_KEYS = [
     'legal_name', 'brand_name', 'registration_status', 'industry', 'business_domain', 'sector', 'primary_business_category',
@@ -159,13 +160,11 @@ var ProfileFields = (function () {
     'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
-    'author_full_name', 'author_mobile', 'author_age_confirm', 'author_bio', 'author_job_title', 'author_qualification',
-    'author_experience', 'author_expertise', 'author_company', 'author_linkedin_url', 'author_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   var NO_NA_KEYS = API_REQUIRED_KEYS;
-  // Also no NA tick on the two optional author fields (display name / country code: NA means nothing there).
-  var NO_NA_BOX = API_REQUIRED_KEYS.concat(['author_name', 'author_phone_country']);
+  // Also no NA tick on the Primary Contact details that become the Verified Author (NA would mean nothing there: leave them blank).
+  var NO_NA_BOX = API_REQUIRED_KEYS.concat(['contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']);
   function isNA(v) {
     if (Array.isArray(v)) return v.length === 1 && isNA(v[0]);
     return String(v == null ? '' : v).trim().toUpperCase() === 'NA';
@@ -174,14 +173,14 @@ var ProfileFields = (function () {
   var UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
   // key -> short label
   var LABELS = {};
-  PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { LABELS[f[0]] = f[1].replace(/\s*\(.*?\)\s*/g, ' ').trim(); }); });
+  PROFILE_FIELD_GROUPS.concat(SETTINGS_FIELD_GROUPS).forEach(function (g) { g.fields.forEach(function (f) { LABELS[f[0]] = f[1].replace(/\s*\(.*?\)\s*/g, ' ').trim(); }); });
   var FLAG_FIELDS = {
     content_responsibility: [['', '— select —'], ['yes', 'Yes - I confirm the business information is accurate']],
     registration_status: [['', '— select —'], ['Registered', 'Registered'], ['Not registered', 'Not registered']],
-    author_age_confirm: [['', '— select —'], ['adult', 'Adult - the person is 18 or older']]
+    contact_age_confirm: [['', '— select —'], ['adult', 'Adult - the person is 18 or older']]
   };
   // Photos: paste a link or upload a file (same endpoint as the business logo).
-  var PHOTO_KEYS = ['logo_url', 'author_photo_url'];
+  var PHOTO_KEYS = ['logo_url', 'contact_photo_url'];
   var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, founder_qa_1: 700, founder_qa_2: 700, founder_qa_3: 700, founder_qa_4: 700, founder_qa_5: 700, founder_qa_6: 700, founder_qa_7: 700 };
   function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
@@ -193,6 +192,13 @@ var ProfileFields = (function () {
   function empty(v) { return Array.isArray(v) ? v.length === 0 : v === ''; }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function reg_bad(p) { var r = val(p, 'registration_status'); return r !== '' && !isNA(r) && r !== 'Registered' && r !== 'Not registered'; }
+  // Optional Primary Contact details: never required, but a value that is given must have the right shape (mirrors FORMAT_RULES in profile-required.ts).
+  var FORMAT_RULES = [
+    { keys: ['contact_age_confirm'], test: function (t) { return t === 'adult'; }, msg: 'must be confirmed as adult' },
+    { keys: ['contact_bio'], test: function (t) { return t.length >= 50 && t.length <= 1000; }, msg: 'must be 50-1,000 characters' },
+    { keys: ['contact_linkedin_url'], test: function (t) { return /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(t); }, msg: 'must look like https://www.linkedin.com/in/...' },
+    { keys: ['contact_photo_url'], test: function (t) { return /^https:\/\/\S+$/i.test(t); }, msg: 'must be an https link to a JPG, PNG or WebP image' }
+  ];
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).
   function validate(profile, partial) {
     profile = profile || {};
@@ -215,12 +221,13 @@ var ProfileFields = (function () {
       else if (k === 'logo_url' && !/^https:\/\/\S+$/i.test(v)) bad(k, 'must be an https link');
       else if (k === 'content_responsibility' && v !== 'yes') bad(k, 'must be confirmed');
       else if (k === 'seed_keywords' && v.length > 10) bad(k, 'allows 1-10 keywords');
-      else if (k === 'author_mobile' && !/^\d{10}$/.test(v)) bad(k, 'must be 10 digits, no country code');
-      else if (k === 'author_bio' && (v.length < 50 || v.length > 1000)) bad(k, 'must be 50-1,000 characters');
-      else if (k === 'author_age_confirm' && v !== 'adult') bad(k, 'must be confirmed as adult');
-      else if (k === 'author_linkedin_url' && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(v)) bad(k, 'must look like https://www.linkedin.com/in/...');
-      else if (k === 'author_photo_url' && !/^https:\/\/\S+$/i.test(v)) bad(k, 'must be an https link to a JPG, PNG or WebP image');
     });
+    FORMAT_RULES.forEach(function (r) { r.keys.forEach(function (k) {
+      if (partial && !(k in profile)) return;
+      var v = val(profile, k);
+      if (Array.isArray(v) || v === '' || isNA(v)) return;
+      if (!r.test(v)) bad(k, r.msg);
+    }); });
     function filled(k) { return !empty(val(profile, k)); }
     function real(k) { var v = val(profile, k); return !empty(v) && !isNA(v); }
     if (!partial) {
@@ -548,6 +555,35 @@ var ProfileFields = (function () {
     syncNA(rootEl);
   }
 
+  // "Save this section" turns into "Saved ✓" once the section is saved, and goes back to its normal label as soon as a field in it changes.
+  function markSaved(btn) {
+    if (!btn) return;
+    if (!btn.getAttribute('data-label')) btn.setAttribute('data-label', btn.textContent);
+    btn.textContent = 'Saved \u2713';
+    btn.classList.add('saved');
+  }
+  function markDirty(btn) {
+    if (!btn || !btn.classList.contains('saved')) return;
+    btn.textContent = btn.getAttribute('data-label') || 'Save this section';
+    btn.classList.remove('saved');
+  }
+  // rootEl: the form holding .profile-group blocks, each with one .group-save-btn.
+  function watchSaved(rootEl) {
+    if (!rootEl) return;
+    var fn = function (ev) {
+      var g = ev.target && ev.target.closest && ev.target.closest('.profile-group');
+      if (g) markDirty(g.querySelector('.group-save-btn'));
+    };
+    rootEl.addEventListener('input', fn);
+    rootEl.addEventListener('change', fn);
+  }
+  (function () {
+    if (typeof document === 'undefined' || document.getElementById('pf-saved-css')) return;
+    var st = document.createElement('style'); st.id = 'pf-saved-css';
+    st.textContent = '.group-save-btn.saved,button.saved{background:#16a34a!important;border-color:#16a34a!important;color:#fff!important}';
+    document.head.appendChild(st);
+  })();
+
   return {
     wireTaxonomy: wireTaxonomy,
     setLogoUploader: function (fn) { api.logoUploader = fn; },
@@ -563,6 +599,10 @@ var ProfileFields = (function () {
     ARRAY_PROFILE_FIELDS: ARRAY_PROFILE_FIELDS,
     LONGTEXT_PROFILE_FIELDS: LONGTEXT_PROFILE_FIELDS,
     PROFILE_FIELD_GROUPS: PROFILE_FIELD_GROUPS,
+    SETTINGS_FIELD_GROUPS: SETTINGS_FIELD_GROUPS,
+    markSaved: markSaved,
+    watchDirty: markDirty,
+    watchSaved: watchSaved,
     MANDATORY_KEYS: MANDATORY_KEYS,
     API_REQUIRED_KEYS: API_REQUIRED_KEYS,
     isMandatory: isMandatory,
