@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { LayersService } from './layers.service';
+import { SERVICE_PLANS } from '../portal/service-plans';
 
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1')
@@ -28,6 +29,17 @@ export class LayersController {
   @Put('customers/:customerId/backlink-plan')
   setBacklinkPlan(@Param('customerId') customerId: string, @Body() body: { plan?: string | null; guestPostLayer?: number | null }) {
     return this.service.setBacklinkPlan(customerId, body);
+  }
+
+  // The ten services and their prices (the same list the customer panel offers).
+  @Get('service-plans')
+  servicePlans() {
+    return SERVICE_PLANS.map(({ id, label, price, group, onboarding }) => ({ id, label, price, group, onboarding }));
+  }
+
+  @Put('customers/:customerId/service-plan')
+  setServicePlan(@Param('customerId') customerId: string, @Body() body: { plan?: string | null }) {
+    return this.service.setServicePlan(customerId, body?.plan);
   }
 
   @Post('customers/:customerId/layers/sync')

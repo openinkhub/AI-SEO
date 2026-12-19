@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { Customer } from '../customers/customer.entity';
+import { SERVICE_PLANS, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
 import { BUILT_LAYERS, LAYER_REGISTRY, LayerDef, SECTION_LABELS } from './layers.registry';
@@ -52,9 +53,26 @@ export class LayersService {
       if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (10 sites), 32 (20), 33 (40) or 34 (60).');
     }
     c.backlinkPlan = plan; c.guestPostLayer = gl;
+    // Keep the service in step when it is a backlink service (SEO and GMB services are left alone: the backlink plan is an add-on there).
+    if (planById(c.servicePlan)?.group === 'backlinks') c.servicePlan = SERVICE_PLANS.find((p) => p.backlinkPlan === plan && p.guestPostLayer === gl)?.id ?? null;
     await this.customerRepo.save(c);
     await this.syncForCustomer(customerId);
     return { plan, guestPostLayer: gl };
+  }
+
+  // Admin: set the customer's service (ACT Account Registration). The plan fields follow from it and the Layer schedule is re-synced.
+  // An empty value clears the service (the customer is then treated like an older customer: Layers 1-29 plus whatever backlink plan is set).
+  async setServicePlan(customerId: string, planId?: string | null) {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    if (!c) throw new NotFoundException('Customer not found');
+    const id = planId ? String(planId) : null;
+    const plan = id ? planById(id) : null;
+    if (id && !plan) throw new BadRequestException('Choose one of the listed services.');
+    c.servicePlan = plan ? plan.id : null;
+    if (plan) { c.backlinkPlan = plan.backlinkPlan; c.guestPostLayer = plan.guestPostLayer; }
+    await this.customerRepo.save(c);
+    await this.syncForCustomer(customerId);
+    return { servicePlan: c.servicePlan, backlinkPlan: c.backlinkPlan, guestPostLayer: c.guestPostLayer };
   }
 
   // True when this customer's plan allows the Layer (Layers outside 30-59 always).

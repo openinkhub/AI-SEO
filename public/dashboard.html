@@ -2790,7 +2790,7 @@
       l1Field('User Name', userName, 'Login Identity') +
       l1Field('Registered Email', accountEmail, 'Account Email') +
       l1Field('Phone Number', cust.contactPhone || '', cust.contactPhone ? 'Mobile / WhatsApp' : '',
-        cust.contactPhone ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not given yet — new signups give it on the sign-up form; for others set it under “Edit account details”.</div>') +
+        cust.contactPhone ? '' : '<div class="muted" style="font-size:12px;margin-top:4px;">Not given yet — set it under “Edit account details” below.</div>') +
       l1Field('Notification Email', effective, notif ? 'Custom Notification Email' : 'Registered Email Fallback',
         '<div class="notif-edit"><input id="notifEmailInput" type="email" placeholder="' + escapeHtml(accountEmail || 'notification email') + '" value="' + escapeHtml(notif) + '">' +
         '<button type="button" class="primary" id="notifSaveBtn">Save</button>' +
@@ -2808,6 +2808,7 @@
       '<label>Registered Email<input id="accEmail" type="email" value="' + escapeHtml(cust.accountEmail || '') + '" placeholder="' + escapeHtml(cust.contactEmail || '') + '"></label>' +
       '<label>Phone Number (mobile / WhatsApp, with country code)<input id="accPhone" type="tel" value="' + escapeHtml(cust.contactPhone || '') + '" placeholder="+91 98765 43210"></label>' +
       '<label>Registration Date<input id="accRegDate" type="date" value="' + escapeHtml(String(reg).slice(0, 10)) + '"></label>' +
+      '<label>Service plan<select id="accPlan"><option value="">' + (cust.servicePlan ? '— none —' : '— not chosen —') + '</option></select></label>' +
       '</div><div class="notif-edit"><button type="button" class="primary" id="accSaveBtn">Save account details</button>' +
       '<span id="accMsg" class="muted" style="font-size:12px;"></span></div>' +
       '<p class="muted" style="font-size:12px;margin:8px 0 0;">New signups fill these automatically. Manual entry is for customers created before the WP sync. Saving a registration date recalculates the month cycle (M0–M12).</p>' +
@@ -2837,6 +2838,15 @@
     document.getElementById('notifSaveBtn').addEventListener('click', function(){ saveNotif(document.getElementById('notifEmailInput').value); });
     document.getElementById('notifResetBtn').addEventListener('click', function(){ saveNotif(''); });
 
+    // Service plan choices (same list and prices as the customer panel). Fill the select, then keep the saved value selected.
+    api('/service-plans').then(function(list){
+      var sel = document.getElementById('accPlan'); if (!sel) return;
+      list.forEach(function(p){
+        var o = document.createElement('option'); o.value = p.id; o.textContent = p.label + ' · ₹' + p.price.toLocaleString('en-IN');
+        if (cust.servicePlan === p.id) o.selected = true; sel.appendChild(o);
+      });
+    }).catch(function(){});
+
     document.getElementById('accSaveBtn').addEventListener('click', function(){
       var cid = state.cid;
       var msg = document.getElementById('accMsg');
@@ -2847,7 +2857,16 @@
       if (body.accountEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.accountEmail)) { msg.textContent = 'Enter a valid email address.'; msg.style.color = 'var(--fail)'; return; }
       if (body.contactPhone && !/^\+?[0-9][0-9\s\-()]{6,20}$/.test(body.contactPhone)) { msg.textContent = 'Enter the phone number with its country code, e.g. +91 98765 43210.'; msg.style.color = 'var(--fail)'; return; }
       btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
+      var planSel = document.getElementById('accPlan');
+      var planNew = planSel ? planSel.value : '';
+      var planChanged = !!planSel && planSel.options.length > 1 && planNew !== (cust.servicePlan || '');
       api('/customers/' + cid, { method: 'PATCH', body: body }).then(function(updated){
+        if (!planChanged) return updated;
+        return api('/customers/' + cid + '/service-plan', { method: 'PUT', body: { plan: planNew || null } }).then(function(r){
+          updated.servicePlan = r.servicePlan; updated.backlinkPlan = r.backlinkPlan; updated.guestPostLayer = r.guestPostLayer;
+          return updated;
+        });
+      }).then(function(updated){
         var idx = state.customers.findIndex(function(c){ return c.id === cid; });
         if (idx !== -1) state.customers[idx] = updated;
         if (cid !== state.cid) return;
