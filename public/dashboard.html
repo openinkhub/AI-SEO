@@ -3847,10 +3847,46 @@
   function renderGlobalApis() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('Global API Settings', 'All customers · admin only') +
-      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div>';
+      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div><div id="custLoginBox"></div>';
     NetworkSettings.render(document.getElementById('netSettingsBox'), api);
+    mountCustomerLogins();
     api('/global-api-settings').then(function(items){ globalState.items = items; drawGlobalApis(); })
       .catch(function(err){ var b = document.getElementById('globalBody'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + escapeHtml(err.message) + '</p>'; });
+  }
+
+  // ---- Customer logins: import login, email and password hash from the WordPress wp_users export (admin only) ----
+  function mountCustomerLogins() {
+    var box = document.getElementById('custLoginBox'); if (!box) return;
+    box.innerHTML = '<section class="card"><h2 style="margin:0 0 6px">Customer logins</h2>' +
+      '<p class="lead">Import the <b>wp_users</b> export (.sql) to create or update each customer’s sign-in (login name, email and password hash) for the new customer panel. Customers keep their current password; it is checked here and upgraded on their first sign-in. Rows that are not customers (admin, team, test) are skipped. The file is read in your browser and sent once, and the hashes are never shown.</p>' +
+      '<p><input type="file" id="clFile" accept=".sql,text/plain"> <label class="muted"><input type="checkbox" id="clForce"> also replace passwords already moved to the Engine</label></p>' +
+      '<p><button type="button" id="clImport" disabled>Import logins</button> <span class="muted" id="clMsg"></span></p><div id="clReport"></div><div id="clList"></div></section>';
+    var f = document.getElementById('clFile');
+    f.addEventListener('change', function(){ document.getElementById('clImport').disabled = !f.files.length; });
+    document.getElementById('clImport').addEventListener('click', function(){
+      var file = f.files[0]; if (!file) return;
+      var msg = document.getElementById('clMsg'); msg.textContent = 'Reading…';
+      var rd = new FileReader();
+      rd.onload = function(){
+        var bytes = new Uint8Array(rd.result), bin = '';
+        for (var i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        msg.textContent = 'Importing…';
+        api('/customer-accounts/import', { method: 'POST', body: { data: btoa(bin), force: document.getElementById('clForce').checked } }).then(function(r){
+          msg.textContent = r.created + ' created · ' + r.updated + ' updated · ' + r.skipped + ' skipped';
+          document.getElementById('clReport').innerHTML = '<table class="tbl"><thead><tr><th>Login</th><th>Email</th><th>Customer</th><th>Result</th></tr></thead><tbody>' +
+            r.report.map(function(x){ return '<tr><td>' + escapeHtml(x.login) + '</td><td>' + escapeHtml(x.email) + '</td><td>' + escapeHtml(x.customer || '—') + '</td><td>' + escapeHtml(x.result) + '</td></tr>'; }).join('') + '</tbody></table>';
+          loadList();
+        }).catch(function(e){ msg.textContent = e.message; });
+      };
+      rd.readAsArrayBuffer(file);
+    });
+    function loadList() {
+      api('/customer-accounts').then(function(rows){
+        document.getElementById('clList').innerHTML = '<h3 style="margin:16px 0 6px">Accounts (' + rows.length + ')</h3>' + (rows.length ? '<table class="tbl"><thead><tr><th>Customer</th><th>Login</th><th>Email</th><th>Password</th><th>Last sign-in</th></tr></thead><tbody>' +
+          rows.map(function(x){ return '<tr><td>' + escapeHtml(x.customer || '') + '</td><td>' + escapeHtml(x.login) + '</td><td>' + escapeHtml(x.email) + '</td><td>' + (x.hashKind === 'bcrypt' ? 'moved to Engine' : 'WordPress hash') + '</td><td class="muted">' + (x.lastLoginAt ? escapeHtml(fmtDate(x.lastLoginAt)) : '—') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">No accounts yet.</p>');
+      }).catch(function(){});
+    }
+    loadList();
   }
 
   function drawGlobalApis() {

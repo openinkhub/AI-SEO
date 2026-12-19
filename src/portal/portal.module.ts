@@ -1,0 +1,27 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Customer } from '../customers/customer.entity';
+import { CustomerAccount } from './customer-account.entity';
+import { CustomerAccountsService } from './customer-accounts.service';
+import { CustomerAuthGuard } from './customer-auth.guard';
+import { CustomerAccountsAdminController, PortalController } from './portal.controller';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([CustomerAccount, Customer]),
+    JwtModule.registerAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        // Own secret for customer tokens: a customer token never verifies as an admin token.
+        const secret = config.get<string>('CUSTOMER_JWT_SECRET') || (config.get<string>('JWT_SECRET') || '') + ':customer-portal';
+        return { secret, signOptions: { expiresIn: '12h' } };
+      },
+    }),
+  ],
+  providers: [CustomerAccountsService, CustomerAuthGuard],
+  controllers: [CustomerAccountsAdminController, PortalController],
+})
+export class PortalModule {}

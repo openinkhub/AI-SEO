@@ -9,6 +9,7 @@ import { ProjectsModule } from './projects/projects.module';
 import { PageImagesModule } from './page-images/page-images.module';
 import { AuditsModule } from './audits/audits.module';
 import { WpIntegrationModule } from './wp-integration/wp-integration.module';
+import { PortalModule } from './portal/portal.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { EmailModule } from './email/email.module';
 import { BillingModule } from './billing/billing.module';
@@ -33,6 +34,7 @@ import { NetworkModule } from './network/network.module';
     EmailModule,
     OnboardingModule,
     WpIntegrationModule,
+    PortalModule,
   ],
   controllers: [AppController],
 })

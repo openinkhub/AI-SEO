@@ -1,0 +1,92 @@
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { JwtService } from '@nestjs/jwt';
+import { Repository } from 'typeorm';
+import { Customer } from '../customers/customer.entity';
+import { CustomerAccount } from './customer-account.entity';
+import { hashKindOf, hashPassword, verifyPassword } from './password';
+import { parseWpUsersSql } from './wp-users-sql';
+
+const lc = (s: string | null | undefined) => (s || '').trim().toLowerCase();
+
+@Injectable()
+export class CustomerAccountsService {
+  private readonly log = new Logger('CustomerAccounts');
+  private readonly attempts = new Map<string, { n: number; first: number }>();
+
+  constructor(
+    @InjectRepository(CustomerAccount) private readonly repo: Repository<CustomerAccount>,
+    @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+    private readonly jwt: JwtService,
+  ) {}
+
+  // Admin: load login, email and password hash from a wp_users export. Existing accounts are updated, never duplicated.
+  // A password the customer already moved to the Engine (plain bcrypt) is kept unless force is true.
+  async importSql(sql: string, force = false) {
+    const users = parseWpUsersSql(sql);
+    if (!users.length) throw new BadRequestException('No wp_users rows found in that file.');
+    const all = await this.customers.find();
+    const byWp = new Map(all.filter((c) => c.wpUserId).map((c) => [String(c.wpUserId), c]));
+    const byEmail = new Map<string, Customer>();
+    for (const c of all) for (const e of [c.accountEmail, c.contactEmail]) if (e && !byEmail.has(lc(e))) byEmail.set(lc(e), c);
+    const taken = new Set<string>();
+    const report: { login: string; email: string; customer: string | null; result: string }[] = [];
+    for (const u of users) {
+      const cust = byWp.get(u.ID) || byEmail.get(lc(u.user_email)) || null;
+      const row = { login: u.user_login, email: u.user_email, customer: cust ? cust.companyName : null };
+      if (!cust) { report.push({ ...row, result: 'skipped: no matching customer (not a customer account)' }); continue; }
+      if (taken.has(cust.id)) { report.push({ ...row, result: 'skipped: this customer already has an account from another row' }); continue; }
+      if (!hashKindOf(u.user_pass)) { report.push({ ...row, result: 'skipped: password hash format not supported' }); continue; }
+      taken.add(cust.id);
+      let acc = await this.repo.findOne({ where: { customerId: cust.id } });
+      const isNew = !acc;
+      if (!acc) acc = this.repo.create({ customerId: cust.id });
+      acc.wpUserId = u.ID; acc.login = u.user_login.slice(0, 60); acc.email = lc(u.user_email).slice(0, 100);
+      const keep = !isNew && acc.hashKind === 'bcrypt' && !force;
+      if (!keep) { acc.passwordHash = u.user_pass; acc.hashKind = hashKindOf(u.user_pass)!; }
+      await this.repo.save(acc);
+      report.push({ ...row, result: isNew ? 'created' : keep ? 'updated login and email (password already moved to the Engine, kept)' : 'updated' });
+    }
+    return { rows: users.length, created: report.filter((r) => r.result === 'created').length, updated: report.filter((r) => r.result.startsWith('updated')).length, skipped: report.filter((r) => r.result.startsWith('skipped')).length, report };
+  }
+
+  // Admin list, never with hashes.
+  async list() {
+    const rows = await this.repo.find({ order: { login: 'ASC' } });
+    const cust = new Map((await this.customers.find()).map((c) => [c.id, c.companyName]));
+    return rows.map((r) => ({ customerId: r.customerId, customer: cust.get(r.customerId) || null, login: r.login, email: r.email, hashKind: r.hashKind, lastLoginAt: r.lastLoginAt }));
+  }
+
+  private throttle(key: string) {
+    const now = Date.now(), win = 15 * 60 * 1000;
+    const a = this.attempts.get(key);
+    if (a && now - a.first < win && a.n >= 8) throw new HttpException('Too many attempts. Try again in a few minutes.', HttpStatus.TOO_MANY_REQUESTS);
+    if (!a || now - a.first >= win) this.attempts.set(key, { n: 0, first: now });
+  }
+
+  // Customer sign-in: email or login name + password. The token carries the customer id (never taken from a URL).
+  async login(identifier: string, password: string, ip: string) {
+    const id = lc(identifier);
+    if (!id || !password) throw new UnauthorizedException('Invalid login or password');
+    const key = `${id}|${ip}`;
+    this.throttle(key);
+    const acc = (await this.repo.findOne({ where: { email: id } })) || (await this.repo.createQueryBuilder('a').where('LOWER(a.login) = :id', { id }).getOne());
+    const ok = acc ? await verifyPassword(password, acc.passwordHash) : false;
+    if (!ok || !acc) { this.attempts.get(key)!.n++; throw new UnauthorizedException('Invalid login or password'); }
+    const cust = await this.customers.findOne({ where: { id: acc.customerId } });
+    if (!cust) throw new UnauthorizedException('Invalid login or password');
+    if (cust.loginBlocked) throw new UnauthorizedException('This account is temporarily blocked. Please contact support.');
+    this.attempts.delete(key);
+    if (acc.hashKind === 'wp') { acc.passwordHash = await hashPassword(password); acc.hashKind = 'bcrypt'; }
+    acc.lastLoginAt = new Date();
+    await this.repo.save(acc);
+    const token = await this.jwt.signAsync({ sub: acc.customerId, aid: acc.id, role: 'customer' });
+    return { token, customer: { id: cust.id, companyName: cust.companyName, email: acc.email } };
+  }
+
+  async me(customerId: string) {
+    const cust = await this.customers.findOne({ where: { id: customerId } });
+    if (!cust || cust.loginBlocked) throw new UnauthorizedException('Session ended');
+    return { id: cust.id, companyName: cust.companyName, website: cust.website, status: cust.status };
+  }
+}
