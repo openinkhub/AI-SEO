@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CustomersModule } from '../customers/customers.module';
 import { NetworkController } from './network.controller';
@@ -8,7 +8,7 @@ import { NetworkSettings } from './network-settings.entity';
 import { NetworkService } from './network.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkArticle, NetworkArticleDoc, NetworkSettings]), CustomersModule],
+  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkArticle, NetworkArticleDoc, NetworkSettings]), forwardRef(() => CustomersModule)],
   providers: [NetworkService],
   controllers: [NetworkController],
   exports: [NetworkService],

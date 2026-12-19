@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CustomersService } from '../customers/customers.service';
@@ -29,7 +29,7 @@ export class NetworkService {
     @InjectRepository(NetworkArticle) private readonly artRepo: Repository<NetworkArticle>,
     @InjectRepository(NetworkArticleDoc) private readonly docRepo: Repository<NetworkArticleDoc>,
     @InjectRepository(NetworkSettings) private readonly setRepo: Repository<NetworkSettings>,
-    private readonly customers: CustomersService,
+    @Inject(forwardRef(() => CustomersService)) private readonly customers: CustomersService,
   ) {}
 
   // Where the signing key stands (never the key itself).
