@@ -38,7 +38,7 @@ export class LayersService {
   async getBacklinkPlan(customerId: string) {
     const c = await this.customerRepo.findOne({ where: { id: customerId } });
     if (!c) throw new NotFoundException('Customer not found');
-    return { plan: c.backlinkPlan ?? null, guestPostLayer: c.guestPostLayer ?? null };
+    return { plan: c.backlinkPlan ?? null, guestPostLayer: c.guestPostLayer ?? null, service: c.servicePlan ?? null };
   }
 
   async setBacklinkPlan(customerId: string, body: { plan?: string | null; guestPostLayer?: number | null }) {
@@ -61,7 +61,7 @@ export class LayersService {
   async layerSelected(customerId: string, layerNo: number): Promise<boolean> {
     if (!isBacklinkLayer(layerNo)) return true;
     const p = await this.getBacklinkPlan(customerId);
-    return layerAllowed(p.plan, p.guestPostLayer, layerNo);
+    return layerAllowed(p.plan, p.guestPostLayer, layerNo, p.service);
   }
 
   registry() {
@@ -90,13 +90,13 @@ export class LayersService {
     const months = projects ?? (await this.projectRepo.find({ where: { customerId } }));
     if (!months.length) return 0;
     const rows = await this.repo.find({ where: { customerId } });
-    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null }));
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null }));
     const byKey = new Map(rows.map((r) => [r.projectId + ':' + r.layerNo, r]));
     const toSave: ProjectLayer[] = [];
     for (const p of months) {
       for (const def of LAYER_REGISTRY) {
         const date = layerDate(p.monthStartDate, def.day);
-        const applies = appliesToMonth(def, p.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, def.layer);
+        const applies = appliesToMonth(def, p.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, def.layer, plan.service);
         const found = byKey.get(p.id + ':' + def.layer);
         if (!found) {
           toSave.push(
@@ -162,7 +162,7 @@ export class LayersService {
       where: idx == null ? { customerId } : { customerId, monthIndex: idx },
       order: { monthIndex: 'ASC', layerNo: 'ASC' },
     });
-    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null }));
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null }));
     const codes = new Map(projects.map((p) => [p.id, p.monthCode]));
     const defs = new Map(LAYER_REGISTRY.map((d) => [d.layer, d]));
     const out: any[] = [];
@@ -182,9 +182,9 @@ export class LayersService {
         visibility: d.visibility,
         dayLabel: d.dayLabel,
         scheduledDate: r.scheduledDate,
-        applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer),
+        applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
         // Layers 30-59 the Admin did not choose for this customer are not shown at all.
-        planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer),
+        planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
         status: r.status,
         completedAt: r.completedAt,
         built: BUILT_LAYERS.includes(d.layer),

@@ -10,6 +10,7 @@ import { Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { ProjectsService } from '../projects/projects.service';
+import { nowStampInTz } from '../projects/month-cycle';
 import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
@@ -163,6 +164,8 @@ export class OnboardingService {
       if (customer.status === CustomerStatus.ONBOARDING) {
         customer.status = CustomerStatus.ACTIVE;
       }
+      // Customers who signed up on the customer panel: registration is complete now, so the dashboard is active and the month cycle starts today.
+      if (customer.source === 'signup' && !customer.actDate) customer.actDate = nowStampInTz();
     }
     const saved = await this.customers.save(customer);
     // "M0 & M1 should be present, with no data" applies here too - a
@@ -171,7 +174,8 @@ export class OnboardingService {
     // is idempotent, so calling it on every section save (not just on
     // complete) is harmless and keeps this working even if the customer
     // never clicks the final "Submit profile" control.
-    await this.projects.ensureMonths(saved.id);
+    // Sign-up customers get their months only once registration is complete (actDate set above).
+    if (!(saved.source === 'signup' && !saved.actDate)) await this.projects.ensureMonths(saved.id);
     return saved;
   }
 }

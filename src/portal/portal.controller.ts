@@ -8,6 +8,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
+import { PlanService } from './plan.service';
 
 // Admin: import / list customer sign-in accounts. The file arrives as one base64 field (Hostinger's edge limits the number of values in a body).
 @UseGuards(JwtAuthGuard)
@@ -36,6 +37,7 @@ export class PortalController {
     private readonly service: CustomerAccountsService,
     private readonly layers: LayersService,
     private readonly signup: SignupService,
+    private readonly plans: PlanService,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
   ) {}
 
@@ -48,6 +50,16 @@ export class PortalController {
   @Post('signup')
   signupRequest(@Body() body: any) {
     return this.signup.request(body);
+  }
+
+  @UseGuards(CustomerAuthGuard)
+  @Get('plans')
+  planList() { return this.plans.catalog(); }
+
+  @UseGuards(CustomerAuthGuard)
+  @Post('plan')
+  choosePlan(@Req() req: any, @Body() body: { plan?: string }) {
+    return this.plans.choose(req.customerId, String(body?.plan ?? ''));
   }
 
   @UseGuards(CustomerAuthGuard)
@@ -64,7 +76,8 @@ export class PortalController {
     if (!projects.length) return { months: [], month: null, layers: [] };
     const today = todayInTz();
     const asked = month ? projects.find((p) => p.monthCode.toLowerCase() === String(month).toLowerCase()) : undefined;
-    const cur = asked || projects.find((p) => p.monthStartDate && p.monthEndDate && p.monthStartDate <= today && today <= p.monthEndDate) || projects[projects.length - 1];
+    // Before the first month starts (it begins the day after activation) show M0; after the last month ends show the last.
+    const cur = asked || projects.find((p) => p.monthStartDate && p.monthEndDate && p.monthStartDate <= today && today <= p.monthEndDate) || (projects[0].monthStartDate && today < projects[0].monthStartDate ? projects[0] : projects[projects.length - 1]);
     const rows = await this.layers.listForCustomer(id, cur.monthCode);
     const layers = rows
       .filter((r: any) => r.layer >= 1 && r.layer <= 59 && r.visibility === 'customer' && !r.planHidden)

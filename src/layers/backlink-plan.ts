@@ -14,7 +14,9 @@ export const PLAN_LABEL: Record<BacklinkPlan, string> = {
 export function isBacklinkLayer(layerNo: number): boolean { return layerNo >= BACKLINK_FIRST && layerNo <= BACKLINK_LAST; }
 
 // Layers outside 30-59 are never affected. Inside, only the chosen plan's Layers are allowed (none when nothing is chosen).
-export function layerAllowed(plan: string | null | undefined, guestLayer: number | null | undefined, layerNo: number): boolean {
+// service = the plan chosen at sign-up (null for customers set up by the Admin): a backlink-only or GMB service hides the research Layers 1-29.
+export function layerAllowed(plan: string | null | undefined, guestLayer: number | null | undefined, layerNo: number, service?: string | null): boolean {
+  if (service && layerNo < BACKLINK_FIRST) return service.startsWith('seo_');
   if (!isBacklinkLayer(layerNo)) return true;
   if (plan === 'business_profile') return layerNo === 30;
   if (plan === 'guest_post') return !!guestLayer && layerNo === guestLayer;

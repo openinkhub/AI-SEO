@@ -95,6 +95,10 @@ export class Customer {
   @Column({ type: 'int', nullable: true })
   guestPostLayer: number | null;
 
+  // Service chosen by the customer on first login (sign-up flow): see portal/service-plans.ts. null = not chosen (admin-created / WordPress customers keep the old rules).
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  servicePlan: string | null;
+
   @Column({ nullable: true })
   address: string | null;
 

@@ -9,12 +9,17 @@ import { CustomerAccount } from './customer-account.entity';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
+import { PlanService } from './plan.service';
+import { OnboardingModule } from '../onboarding/onboarding.module';
+import { ProjectsModule } from '../projects/projects.module';
 import { CustomerAccountsAdminController, PortalController } from './portal.controller';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([CustomerAccount, Customer, Project]),
     LayersModule,
+    OnboardingModule,
+    ProjectsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -25,7 +30,7 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
       },
     }),
   ],
-  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService],
+  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService, PlanService],
   controllers: [CustomerAccountsAdminController, PortalController],
 })
 export class PortalModule {}

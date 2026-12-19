@@ -5,6 +5,8 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { CustomerAccount } from './customer-account.entity';
 import { hashKindOf, hashPassword, verifyPassword } from './password';
+import { planById } from './service-plans';
+import { onboardingUrlFor } from './plan.service';
 import { parseWpUsersSql } from './wp-users-sql';
 
 const lc = (s: string | null | undefined) => (s || '').trim().toLowerCase();
@@ -95,6 +97,13 @@ export class CustomerAccountsService {
       address: cust.address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
       actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
       onboardingCompleted: !!cust.onboardingCompletedAt,
+      servicePlan: cust.servicePlan,
+      servicePlanLabel: planById(cust.servicePlan)?.label ?? null,
+      servicePrice: planById(cust.servicePlan)?.price ?? null,
+      // Customers who signed up here must choose a service on first login; those set up by the Admin never see this.
+      needsPlan: cust.source === 'signup' && !cust.servicePlan,
+      onboardingPending: !!planById(cust.servicePlan)?.onboarding && !cust.onboardingCompletedAt,
+      onboardingUrl: planById(cust.servicePlan)?.onboarding && !cust.onboardingCompletedAt ? onboardingUrlFor(cust) : null,
     };
   }
 }

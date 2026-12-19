@@ -38,6 +38,12 @@ export function todayInTz(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
 }
 
+// "YYYY-MM-DD HH:mm:ss" in the business timezone: the format of Customer.actDate (the anchor of the month cycle).
+export function nowStampInTz(): string {
+  const tz = process.env.APP_TIMEZONE || 'Asia/Kolkata';
+  return new Date().toLocaleString('sv-SE', { timeZone: tz });
+}
+
 export function statusForCycle(start: string, end: string, today: string): ProjectStatus {
   if (end < today) return ProjectStatus.COMPLETED;
   if (start > today) return ProjectStatus.PENDING;
