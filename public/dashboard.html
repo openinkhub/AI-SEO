@@ -2515,6 +2515,11 @@
   // Profile > Settings = Layer 2 (Business Resolution mapping + Google + Hosting). Only the admin edits it.
   function renderProfileSettings(cust) {
     var html = pageHead('Profile · Settings', 'Layer 2 · ' + contextLine(cust));
+    if (PLAN_LIGHT[cust.servicePlan]) {
+      html += '<section class="card"><p class="lead">Not required for ' + escapeHtml(planText(cust)) + '. Google &amp; Analytics IDs and Hosting &amp; DNS details are only needed for the SEO plans.</p></section>';
+      document.getElementById('page').innerHTML = html;
+      return;
+    }
     html += '<div id="layer2"></div>';
     document.getElementById('page').innerHTML = html;
     renderLayer2(cust);
@@ -2535,6 +2540,16 @@
   // Profile > Website Pages = Layer 3 (Website Pages & Image Mapping) + the admin-only SEO Audit
   function renderProfilePages(cust) {
     var html = pageHead('Profile · Website Pages', 'Layer 3 · ' + contextLine(cust));
+    if (PLAN_LIGHT[cust.servicePlan]) {
+      var pr = cust.profile || {}, pgs = Array.isArray(pr.target_pages) ? pr.target_pages : [], kws = Array.isArray(pr.seed_keywords) ? pr.seed_keywords : [];
+      html += '<section class="card"><h2>Pages and keywords for ' + escapeHtml(planText(cust)) + '</h2>' +
+        '<p class="lead">Given in the short onboarding (edit them under Profile · Account).</p>' +
+        '<table><thead><tr><th>#</th><th>Website page</th><th>Seed keyword</th></tr></thead><tbody>' +
+        (pgs.length || kws.length ? Array.apply(null, Array(Math.max(pgs.length, kws.length))).map(function(_, i){ return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(pgs[i] || '—') + '</td><td>' + escapeHtml(kws[i] || '—') + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="muted">Not given yet.</td></tr>') +
+        '</tbody></table></section>';
+      document.getElementById('page').innerHTML = html;
+      return;
+    }
     html += '<div id="layer3lib"></div><div id="layer3audit"></div>';
     document.getElementById('page').innerHTML = html;
     renderLayer3Library();
@@ -2559,6 +2574,7 @@
     var box = document.getElementById('billDetails');
     if (!box) return;
     var profile = cust.profile || {};
+    if (PLAN_LIGHT[cust.servicePlan]) { box.style.display = 'none'; return; } // short plans: invoices only, no billing details form
     var ctx = { companyName: cust.companyName || '', getAddress: function(){ return ProfileFields.composeAddress(cust.profile || {}); } };
     box.innerHTML = '<h2><span class="layer-tag">Billing</span>Billing details</h2>' +
       '<p class="lead">Filled by the customer on the onboarding form. The admin can correct them here.</p>' +
@@ -2786,13 +2802,14 @@
     var effective = notif || accountEmail;
     var userName = cust.userName || cust.companyName || '';
     var ctx = monthContextText();
-    var filled = [cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
+    var light = !!PLAN_LIGHT[cust.servicePlan]; // short-plan customers: no WP user reference
+    var filled = [light ? 1 : cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
     var pct = Math.round(filled / 6 * 100);
-    var needsSetup = !cust.wpUserId || !reg;
+    var needsSetup = (!light && !cust.wpUserId) || !reg;
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">ACT</span>ACT Account Registration</h2>' +
       '<span class="progress-chip">' + (pct === 100 ? 'Complete · 100%' : 'In Progress · ' + pct + '%') + '</span></div>';
     h += '<div class="l1-grid">' +
-      l1Field('User ID', cust.wpUserId || '', 'Permanent User Reference') +
+      (light ? '' : l1Field('User ID', cust.wpUserId || '', 'Permanent User Reference')) +
       l1Field('User Name', userName, 'Login Identity') +
       l1Field('Registered Email', accountEmail, 'Account Email') +
       l1Field('Phone Number', cust.contactPhone || '', cust.contactPhone ? 'Mobile / WhatsApp' : '',
@@ -2810,7 +2827,7 @@
       '<details class="l1-edit"' + (needsSetup || accKeepOpen === cust.id ? ' open' : '') + '><summary>Edit account details' +
       (needsSetup ? ' — some values are missing, set them manually' : '') + '</summary>' +
       '<div class="l1-edit-grid">' +
-      '<label>WP User ID<input id="accWpId" inputmode="numeric" value="' + escapeHtml(cust.wpUserId || '') + '" placeholder="e.g. 12"></label>' +
+      (light ? '<input id="accWpId" type="hidden" value="' + escapeHtml(cust.wpUserId || '') + '">' : '<label>WP User ID<input id="accWpId" inputmode="numeric" value="' + escapeHtml(cust.wpUserId || '') + '" placeholder="e.g. 12"></label>') +
       '<label>User Name<input id="accUserName" value="' + escapeHtml(cust.userName || '') + '" placeholder="' + escapeHtml(cust.companyName || '') + '"></label>' +
       '<label>Registered Email<input id="accEmail" type="email" value="' + escapeHtml(cust.accountEmail || '') + '" placeholder="' + escapeHtml(cust.contactEmail || '') + '"></label>' +
       '<label>Phone Number (mobile / WhatsApp, with country code)<input id="accPhone" type="tel" value="' + escapeHtml(cust.contactPhone || '') + '" placeholder="+91 98765 43210"></label>' +

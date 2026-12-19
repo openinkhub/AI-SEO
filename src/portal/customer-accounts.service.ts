@@ -113,6 +113,14 @@ export class CustomerAccountsService {
       address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
       actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
       onboardingCompleted: !!cust.onboardingCompletedAt,
+      // Short plans (Guest Post / 1000 Backlinks): the panel shows only the details they gave (author, pages, keywords) instead of the company profile.
+      shortForm: planById(cust.servicePlan)?.onboardingMode === 'light' ? {
+        slots: planById(cust.servicePlan)?.slots ?? 6,
+        details: ([['Brand name', 'brand_name'], ['Author name', 'contact_person'], ['Designation', 'contact_designation'], ['Mobile / WhatsApp', 'contact_whatsapp'], ['Qualification', 'contact_qualification'], ['Experience', 'contact_experience'], ['Expertise', 'contact_expertise'], ['LinkedIn', 'contact_linkedin_url'], ['Bio', 'contact_bio']] as [string, string][])
+          .map(([label, k]) => ({ label, value: Array.isArray(p[k]) ? (p[k] as string[]).join(', ') : String(p[k] ?? '') })),
+        pages: Array.isArray(p['target_pages']) ? (p['target_pages'] as string[]) : [],
+        keywords: Array.isArray(p['seed_keywords']) ? (p['seed_keywords'] as string[]) : [],
+      } : null,
       servicePlan: cust.servicePlan,
       servicePlanLabel: planById(cust.servicePlan)?.label ?? null,
       servicePrice: planById(cust.servicePlan)?.price ?? null,
