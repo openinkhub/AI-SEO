@@ -56,6 +56,12 @@ export class CustomersController {
     return this.onboarding.resendOnboardingEmail(id);
   }
 
+  // Admin "Mark onboarding complete" (fields filled in the dashboard for the customer): validates, then starts the month cycle like a customer submit.
+  @Post(':id/onboarding/complete')
+  completeOnboarding(@Param('id') id: string) {
+    return this.onboarding.completeByAdmin(id);
+  }
+
   // Returns a small JSON body rather than void/204 - the dashboard's
   // fetch helper always calls res.json() on a non-HTML response, which
   // throws on a truly empty body.

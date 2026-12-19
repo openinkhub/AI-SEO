@@ -58,7 +58,7 @@
   <div class="card" id="root"><p class="center-state">Loading…</p></div>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261219b"></script>
+<script src="profile-fields.js?v=20261220a"></script>
 <script>
 (function(){
   var token = new URLSearchParams(window.location.search).get('token');
@@ -123,13 +123,16 @@
   // to be separate from any individual section's save.
   function renderForm(data) {
     var profile = data.profile || {};
+    ProfileFields.setMode(data.mode, data.slots);
+    var light = ProfileFields.isLight();
+    var groups = ProfileFields.groups();
     var html = '<h1>Welcome' + (data.companyName ? ', ' + escapeHtml(data.companyName) : '') + '!</h1>';
-    html += '<p class="lead">Tell us about your business so we can start your SEO work. ' +
+    html += '<p class="lead">' + (light ? 'A few short details so we can start your work. All fields are mandatory and none can be NA. ' : 'Tell us about your business so we can start your SEO work. ') +
       'Fields marked <b class="req">*</b> are mandatory. Where a field has an NA box you may tick it if it does not apply, but the fields needed for your public author and business pages cannot be NA. ' +
       'Save each section as you go - you do not need to finish everything at once, but the profile is only marked complete when all mandatory fields are filled. ' +
       'You can come back and update these details any time using the same link.</p>';
     html += '<div class="save-note"><b>Please save each section before moving on.</b>' +
-      'This form has ' + (ProfileFields.PROFILE_FIELD_GROUPS.length + 2) + ' sections, and each one has its own save button: <em>Save to Proceed further</em> (it shows <em>Saved</em> once saved). ' +
+      'This form has ' + (groups.length + (light ? 1 : 2)) + ' sections, and each one has its own save button: <em>Save to Proceed further</em> (it shows <em>Saved</em> once saved). ' +
       'Click it at the end of every section - anything you type but do not save is not recorded. ' +
       'When all sections are saved, click Submit profile at the bottom.</div>';
     if (data.completedAt) {
@@ -144,7 +147,7 @@
       '</div><div class="group-save-row"><button type="button" class="secondary" id="notifSaveBtn">Save to Proceed further</button>' +
       ' <span id="notifMsg" class="msg"></span></div></div>';
     html += '<form id="onbForm">';
-    ProfileFields.PROFILE_FIELD_GROUPS.forEach(function(group, gi){
+    groups.forEach(function(group, gi){
       html += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) + '</h3><div class="profile-grid">';
       group.fields.forEach(function(f){
         var key = f[0], label = f[1];
@@ -173,7 +176,7 @@
         return ProfileFields.composeAddress(p);
       }
     };
-    html += '<div class="profile-group" id="billingGroup"><h3>Billing details</h3>' +
+    if (!light) html += '<div class="profile-group" id="billingGroup"><h3>Billing details</h3>' +
       ProfileFields.billingFormHtml(profile, data.companyName) +
       '<div class="group-save-row"><button type="button" class="secondary" id="billSaveBtn">Save to Proceed further</button>' +
       ' <span id="billMsg" class="msg"></span></div></div>';
@@ -195,9 +198,11 @@
     document.getElementById('finalSubmitBtn').addEventListener('click', submitComplete);
     document.getElementById('notifSaveBtn').addEventListener('click', saveNotification);
     document.getElementById('notifEmail').addEventListener('input', function(){ ProfileFields.watchDirty(document.getElementById('notifSaveBtn')); });
-    ProfileFields.wireBilling(document.getElementById('billingGroup'), billingCtx);
-    document.getElementById('billSaveBtn').addEventListener('click', saveBilling);
-    ['input', 'change'].forEach(function(ev){ document.getElementById('billingGroup').addEventListener(ev, function(){ ProfileFields.watchDirty(document.getElementById('billSaveBtn')); }); });
+    if (!light) {
+      ProfileFields.wireBilling(document.getElementById('billingGroup'), billingCtx);
+      document.getElementById('billSaveBtn').addEventListener('click', saveBilling);
+      ['input', 'change'].forEach(function(ev){ document.getElementById('billingGroup').addEventListener(ev, function(){ ProfileFields.watchDirty(document.getElementById('billSaveBtn')); }); });
+    }
   }
 
   // Confirmed by direct testing 2026-10-07: Hostinger's edge (hcdn) blocks

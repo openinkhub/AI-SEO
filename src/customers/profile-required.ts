@@ -55,7 +55,7 @@ export const FORMAT_RULES: { keys: string[]; test: (t: string) => boolean; msg: 
 const val = (p: Profile, k: string): string | string[] => {
   const v = p[k];
   if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
-  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'products_services', 'brand_usps', 'ownership', 'author_expertise', 'contact_expertise'].includes(k)) {
+  if (typeof v === 'string' && /\n/.test(v) && ['secondary_business_categories', 'areas_served', 'seed_keywords', 'target_pages', 'products_services', 'brand_usps', 'ownership', 'author_expertise', 'contact_expertise'].includes(k)) {
     return v.split('\n').map((x) => x.trim()).filter(Boolean);
   }
   return v == null ? '' : String(v).trim();
@@ -117,6 +117,40 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
     if (k === 'gst' && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(v)) bad(k, 'must be a valid 15-character GSTIN');
     if (k === 'cin' && !/^[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(v)) bad(k, 'must be a valid 21-character CIN');
     if (k === 'udyam' && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(v)) bad(k, 'must look like UDYAM-XX-00-0000000');
+  }
+  return out;
+}
+
+// Short onboarding (Guest Post / 1000 Backlinks): the Verified Author details (Primary Contact fields + brand name give all 13 author details),
+// the website pages links point to and the seed keywords - as many of each as the plan says (`slots`); duplicates are allowed.
+// Mirrors LIGHT_KEYS / validateLight() in public/profile-fields.js.
+export const LIGHT_KEYS = [
+  'brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
+  'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords',
+];
+const PAGE_URL_RE = /^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i;
+export function validateLightProfile(profile: Profile, partial: boolean, slots = 6): string[] {
+  const out: string[] = [];
+  const bad = (k: string, msg: string) => out.push(`${LABEL(k)} ${msg}`);
+  const n = (c: number, w: string) => `${c} ${w}${c === 1 ? '' : 's'}`;
+  for (const k of LIGHT_KEYS) {
+    if (partial && !(k in profile)) continue;
+    const v = val(profile, k);
+    if (isEmpty(v)) { bad(k, 'is required'); continue; }
+    if (isNA(v)) { bad(k, 'cannot be NA'); continue; }
+    const t = Array.isArray(v) ? '' : v;
+    if (MAXLEN[k] && t.length > MAXLEN[k]) bad(k, `is too long (max ${MAXLEN[k]} characters)`);
+    else if (k === 'seed_keywords' && Array.isArray(v) && v.length !== slots) bad(k, `needs exactly ${n(slots, 'keyword')} (you gave ${v.length})`);
+    else if (k === 'target_pages' && Array.isArray(v)) {
+      if (v.length !== slots) bad(k, `needs exactly ${n(slots, 'page link')} (you gave ${v.length})`);
+      else if (v.some((u) => !PAGE_URL_RE.test(u))) bad(k, 'must be full page links starting with https://');
+    }
+  }
+  for (const r of FORMAT_RULES) for (const k of r.keys) {
+    if (!LIGHT_KEYS.includes(k) || (partial && !(k in profile))) continue;
+    const v = val(profile, k);
+    if (Array.isArray(v) || v === '' || isNA(v)) continue;
+    if (!r.test(v)) bad(k, r.msg);
   }
   return out;
 }

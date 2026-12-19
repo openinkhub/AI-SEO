@@ -119,8 +119,8 @@ export class CustomerAccountsService {
       // Customers who signed up here must choose a service on first login; those set up by the Admin never see this.
       needsPlan: cust.source === 'signup' && !cust.servicePlan,
       // Only a customer who signed up on the new site is held at the onboarding step. Older (WordPress) customers already have their profile and go straight to the panel.
-      onboardingPending: cust.source === 'signup' && !!planById(cust.servicePlan)?.onboarding && !cust.onboardingCompletedAt,
-      onboardingUrl: cust.source === 'signup' && planById(cust.servicePlan)?.onboarding && !cust.onboardingCompletedAt ? onboardingUrlFor(cust) : null,
+      onboardingPending: cust.source === 'signup' && !!planById(cust.servicePlan)?.onboardingMode && !cust.onboardingCompletedAt,
+      onboardingUrl: cust.source === 'signup' && planById(cust.servicePlan)?.onboardingMode && !cust.onboardingCompletedAt ? onboardingUrlFor(cust) : null,
     };
   }
 }

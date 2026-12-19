@@ -143,11 +143,13 @@ export class EmailService {
     onboardingUrl: string,
     resend = false,
     account: { username?: string | null; loginUrl?: string | null } = {},
+    lightSlots = 0,
   ): Promise<boolean> {
     const loginText = account.username
       ? `\n\nYour username: ${account.username}\nYou can also sign in with your email address.${account.loginUrl ? '\nLog in: ' + account.loginUrl : ''}`
       : '';
     const READY_TEXT = '\n\nHave ready (fields marked * are mandatory; where a field has an NA box you may tick it if it truly does not apply):\n- Business: legal and brand name, entity type, category, address, about text, tagline, products/services, keywords, competitor domains\n- Business logo: a link or upload (PNG, JPG or WebP, up to 2 MB)\n- Registration: GST / CIN / Udyam number if your business is registered, otherwise choose Not registered\n- At least one https social profile link\n- Primary contact (also used for your author profile on the Openink network): full name, designation, 10-digit mobile / WhatsApp, and (all mandatory) age confirmation, bio (50-1000 characters), qualification, experience, expertise, LinkedIn profile link (linkedin.com/in/...) and a photo\n- Founder Q&A (7 short questions about why you started the business, what you offer and what sets you apart): 40-120 words each, maximum 700 characters\n- Fields needed for your public author and business pages cannot be NA\n\nSave each of the 8 sections with its own button, then press Submit profile at the bottom. The profile is only marked complete when every mandatory field is filled.';
+    const LIGHT_TEXT = `\n\nHave ready (all fields are mandatory):\n- Your author details for the Openink network: full name, designation, 10-digit mobile / WhatsApp, brand name, age confirmation, bio (50-1000 characters), qualification, experience, expertise, LinkedIn profile link (linkedin.com/in/...) and a photo\n- ${lightSlots} page${lightSlots === 1 ? '' : 's'} of your website (full https links) that we should build links to (the same page may be repeated)\n- ${lightSlots} seed keyword${lightSlots === 1 ? '' : 's'} (the same keyword may be repeated)\n\nSave each section with its own button, then press Submit profile at the bottom.`;
     // resend = an admin sending the link again so the customer can finish or
     // update the profile. The form opens pre-filled with what is already saved.
     return this.deliver({
@@ -155,8 +157,10 @@ export class EmailService {
       subject: resend
         ? 'Openink Hub - review and update your business profile'
         : 'Welcome to Openink Hub - complete your business profile',
-      html: this.renderOnboardingHtml(companyName, onboardingUrl, resend, account),
-      text: resend
+      html: this.renderOnboardingHtml(companyName, onboardingUrl, resend, account, lightSlots),
+      text: lightSlots
+        ? `${resend ? 'Hello!\n\nPlease review and complete your details here:' : 'Welcome to Openink Hub!\n\nComplete your details here:'}\n${onboardingUrl}${LIGHT_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`
+        : resend
         ? `Hello!\n\nPlease review and complete your business profile here:\n${onboardingUrl}\n\nThe details we already have are filled in. Update anything and save. Fields marked * are mandatory, and the profile is marked complete only when all are filled.${READY_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`
         : `Welcome to Openink Hub!\n\nComplete your business profile here:\n${onboardingUrl}${READY_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`,
     });
@@ -202,6 +206,7 @@ export class EmailService {
     onboardingUrl: string,
     resend = false,
     account: { username?: string | null; loginUrl?: string | null } = {},
+    lightSlots = 0,
   ): string {
     const safeName = companyName
       ? companyName.replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -229,7 +234,7 @@ export class EmailService {
               ${
                 resend
                   ? 'Please review and complete your business profile. The details we already have are filled in - update anything and save. Fields marked * are mandatory, and your profile is marked complete only when all of them are filled.'
-                  : 'Your account is ready. The last step is telling us about your business so we can start your SEO work - have the items below ready first.'
+                  : lightSlots ? 'Your account is ready. The last step is a few short details so we can start your work - have the items below ready first.' : 'Your account is ready. The last step is telling us about your business so we can start your SEO work - have the items below ready first.'
               }
             </p>
             <p style="text-align:center;margin:0 0 24px;">
@@ -239,7 +244,13 @@ export class EmailService {
               </a>
             </p>
             ${loginHtml}
-            <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.6;color:#374151;">
+            ${lightSlots ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.6;color:#374151;">
+              <b>Have ready</b> (all fields are mandatory):<br>
+              &bull; <b>Your author details</b> for the Openink network: full name, designation, 10-digit mobile / WhatsApp, brand name, age confirmation, bio (50-1000 characters), qualification, experience, expertise, LinkedIn profile link (linkedin.com/in/...) and a photo<br>
+              &bull; <b>${lightSlots} page${lightSlots === 1 ? '' : 's'} of your website</b> (full https links) that we should build links to (the same page may be repeated)<br>
+              &bull; <b>${lightSlots} seed keyword${lightSlots === 1 ? '' : 's'}</b> (the same keyword may be repeated)<br><br>
+              Save each section with its own button, then press <b>Submit profile</b> at the bottom.
+            </td></tr></table>` : `<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.6;color:#374151;">
               <b>Have ready</b> (fields marked * are mandatory; where a field has an NA box you may tick it if it truly does not apply):<br>
               &bull; <b>Business:</b> legal and brand name, entity type, category, address, about text, tagline, products/services, keywords, competitor domains<br>
               &bull; <b>Business logo:</b> a link or an upload (PNG, JPG or WebP, up to 2 MB)<br>
@@ -249,7 +260,7 @@ export class EmailService {
               &bull; <b>Founder Q&amp;A</b> (7 short questions: why you started the business, what you offer, what sets you apart): 40-120 words each, maximum 700 characters<br>
               Fields needed for your public author and business pages cannot be NA.<br><br>
               Save each of the 8 sections with its own button, then press <b>Submit profile</b> at the bottom. The profile is marked complete only when every mandatory field is filled.
-            </td></tr></table>
+            </td></tr></table>`}
             <p style="font-size:13px;line-height:1.6;color:#6b7280;margin:0;">
               This link is unique to your account - no separate login needed. You can come back
               and update these details any time.

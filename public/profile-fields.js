@@ -18,7 +18,7 @@
 var ProfileFields = (function () {
   var ARRAY_PROFILE_FIELDS = [
     'secondary_business_categories', 'areas_served', 'brand_usps',
-    'target_customer_segments', 'secondary_websites', 'seed_keywords',
+    'target_customer_segments', 'secondary_websites', 'seed_keywords', 'target_pages',
     'locations', 'products_services', 'services_offered', 'competitors',
     'branches', 'group_companies', 'nameservers', 'ownership', 'author_expertise', 'contact_expertise'
   ];
@@ -62,6 +62,7 @@ var ProfileFields = (function () {
       ['secondary_websites', 'Secondary Websites (up to 5)'],
       ['target_customer_segments', 'Target Customer Segments (5)'],
       ['seed_keywords', 'Seed Keywords (5)'],
+      ['target_pages', 'Website Pages to build links to (one full link per line)'],
       ['locations', 'Target Locations (5)'],
       ['products_services', 'Products'], ['services_offered', 'Services Offered'],
       ['competitors', 'Competitor Domains (5)'],
@@ -185,7 +186,50 @@ var ProfileFields = (function () {
   // Photos: paste a link or upload a file (same endpoint as the business logo).
   var PHOTO_KEYS = ['logo_url', 'contact_photo_url'];
   var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, founder_qa_1: 700, founder_qa_2: 700, founder_qa_3: 700, founder_qa_4: 700, founder_qa_5: 700, founder_qa_6: 700, founder_qa_7: 700 };
-  function isMandatory(key) { return MANDATORY_KEYS.indexOf(key) !== -1; }
+  // Short form (Guest Post / 1000 Backlinks): Verified Author details + website pages + seed keywords, `slots` of each (duplicates allowed).
+  // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
+  var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
+    'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords'];
+  var mode = 'full', slots = 6;
+  function setMode(m, n) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; }
+  function isLight() { return mode === 'light'; }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function lightGroups() {
+    var by = {};
+    PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { by[f[0]] = f; }); });
+    function pick(keys) { return keys.map(function (k) { return by[k]; }); }
+    return [
+      { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']) },
+      { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated)']] },
+      { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated)']] }
+    ];
+  }
+  function groups() { return mode === 'light' ? lightGroups() : PROFILE_FIELD_GROUPS; }
+  function validateLight(profile, partial) {
+    profile = profile || {};
+    var out = [];
+    function bad(key, msg) { out.push({ key: key, label: LABELS[key] || key, msg: msg }); }
+    LIGHT_KEYS.forEach(function (k) {
+      if (partial && !(k in profile)) return;
+      var v = val(profile, k);
+      if (empty(v)) { bad(k, 'is required'); return; }
+      if (isNA(v)) { bad(k, 'cannot be NA'); return; }
+      if (MAXLEN[k] && !Array.isArray(v) && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
+      else if (k === 'seed_keywords' && v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'keyword') + ' (you gave ' + v.length + ')');
+      else if (k === 'target_pages') {
+        if (v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'page link') + ' (you gave ' + v.length + ')');
+        else if (v.some(function (u) { return !/^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i.test(u); })) bad(k, 'must be full page links starting with https://');
+      }
+    });
+    FORMAT_RULES.forEach(function (r) { r.keys.forEach(function (k) {
+      if (LIGHT_KEYS.indexOf(k) === -1 || (partial && !(k in profile))) return;
+      var v = val(profile, k);
+      if (Array.isArray(v) || v === '' || isNA(v)) return;
+      if (!r.test(v)) bad(k, r.msg);
+    }); });
+    return out;
+  }
+  function isMandatory(key) { return mode === 'light' ? LIGHT_KEYS.indexOf(key) !== -1 : MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
   function val(p, k) {
     var v = p[k];
@@ -204,6 +248,7 @@ var ProfileFields = (function () {
   ];
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).
   function validate(profile, partial) {
+    if (mode === 'light') return validateLight(profile, partial);
     profile = profile || {};
     var out = [];
     function bad(key, msg) { out.push({ key: key, label: LABELS[key] || key, msg: msg }); }
@@ -290,7 +335,7 @@ var ProfileFields = (function () {
     var na = isNA(value);
     var dis = na ? ' disabled' : '';
     // No NA tick on the fields the Openink network API requires (the sites refuse NA).
-    var box = NO_NA_BOX.indexOf(key) !== -1 ? '' : '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
+    var box = (NO_NA_BOX.indexOf(key) !== -1 || (mode === 'light' && LIGHT_KEYS.indexOf(key) !== -1)) ? '' : '<label class="na-box"><input type="checkbox" data-na-for="' + key + '"' + (na ? ' checked' : '') + ' style="width:auto;margin:0;"> <em style="font-style:normal">NA (not applicable)</em></label>';
     if (isArray || isLong) return '<textarea data-key="' + key + '" rows="' + (isArray ? 3 : 4) + '"' + dis + '>' + e(value) + '</textarea>' + box;
     var logo = PHOTO_KEYS.indexOf(key) !== -1 ? logoHtml(key, value) : '';
     return '<input data-key="' + key + '" value="' + e(value) + '"' + dis + ' />' + logo + box;
@@ -602,6 +647,10 @@ var ProfileFields = (function () {
     ARRAY_PROFILE_FIELDS: ARRAY_PROFILE_FIELDS,
     LONGTEXT_PROFILE_FIELDS: LONGTEXT_PROFILE_FIELDS,
     PROFILE_FIELD_GROUPS: PROFILE_FIELD_GROUPS,
+    groups: groups,
+    setMode: setMode,
+    isLight: isLight,
+    LIGHT_KEYS: LIGHT_KEYS,
     SETTINGS_FIELD_GROUPS: SETTINGS_FIELD_GROUPS,
     markSaved: markSaved,
     watchDirty: markDirty,

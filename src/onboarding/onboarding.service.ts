@@ -14,7 +14,8 @@ import { nowStampInTz } from '../projects/month-cycle';
 import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
-import { validateProfile } from '../customers/profile-required';
+import { LIGHT_KEYS, validateLightProfile, validateProfile } from '../customers/profile-required';
+import { planById } from '../portal/service-plans';
 
 // Decided 2026-10-06: the Engine now owns the whole onboarding form, not
 // just the data store behind it - WP no longer sends this email or hosts
@@ -64,6 +65,7 @@ export class OnboardingService {
       link,
       false,
       this.accountInfo(customer),
+      this.modeFor(customer) === 'light' ? this.slotsFor(customer) : 0,
     );
     if (sent) customer.onboardingEmailSentAt = new Date();
     await this.customers.save(customer);
@@ -99,6 +101,7 @@ export class OnboardingService {
       link,
       true,
       this.accountInfo(customer),
+      this.modeFor(customer) === 'light' ? this.slotsFor(customer) : 0,
     );
     if (!sent) {
       throw new ServiceUnavailableException(
@@ -108,6 +111,35 @@ export class OnboardingService {
     customer.onboardingEmailSentAt = new Date();
     return this.customers.save(customer);
   }
+
+  // 'light' = Verified Author details + website pages + seed keywords (Guest Post / 1000 Backlinks); 'full' = the whole Company Profile.
+  // A customer without a chosen service (older customers) keeps the full form.
+  modeFor(customer: Customer): 'full' | 'light' {
+    return planById(customer.servicePlan)?.onboardingMode === 'light' ? 'light' : 'full';
+  }
+
+  // Everything that must be true before onboarding counts as complete (light plans: only their own fields), then the same effects whether the
+  // customer pressed Submit or the admin completed it in the dashboard: customer active and, for panel sign-ups, the month cycle starts today.
+  private applyCompletion(customer: Customer): void {
+    const light = this.modeFor(customer) === 'light';
+    const problems = light ? validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer)) : validateProfile(customer.profile ?? {}, false);
+    if (problems.length) throw new BadRequestException(`Profile incomplete - ${problems.join('; ')}.`);
+    customer.onboardingCompletedAt = new Date();
+    if (customer.status === CustomerStatus.ONBOARDING) customer.status = CustomerStatus.ACTIVE;
+    if (customer.source === 'signup' && !customer.actDate) customer.actDate = nowStampInTz();
+  }
+
+  // Admin "Mark onboarding complete": the admin filled the same fields in the dashboard on the customer's behalf.
+  async completeByAdmin(id: string): Promise<Customer> {
+    const customer = await this.customers.findOne({ where: { id } });
+    if (!customer) throw new NotFoundException('Customer not found');
+    this.applyCompletion(customer);
+    const saved = await this.customers.save(customer);
+    if (!(saved.source === 'signup' && !saved.actDate)) await this.projects.ensureMonths(saved.id);
+    return saved;
+  }
+
+  slotsFor(customer: Customer): number { return planById(customer.servicePlan)?.slots ?? 6; }
 
   async findByToken(token: string): Promise<Customer> {
     const customer = await this.customers.findOne({
@@ -139,9 +171,12 @@ export class OnboardingService {
   // completion call can arrive as two separate requests in either order.
   async submitProfile(token: string, dto: SubmitOnboardingDto): Promise<Customer> {
     const customer = await this.findByToken(token);
+    const light = this.modeFor(customer) === 'light';
     if (dto.profile) {
-      const incoming = normalizeProfile(dto.profile);
-      const problems = validateProfile(incoming, true);
+      let incoming = normalizeProfile(dto.profile);
+      // The short form only ever stores its own fields.
+      if (light) incoming = Object.fromEntries(Object.entries(incoming).filter(([k]) => LIGHT_KEYS.includes(k))) as typeof incoming;
+      const problems = light ? validateLightProfile(incoming, true, this.slotsFor(customer)) : validateProfile(incoming, true);
       if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = { ...(customer.profile ?? {}), ...incoming };
       const brandName = incoming['brand_name'];
@@ -156,17 +191,7 @@ export class OnboardingService {
     if (dto.notificationEmail !== undefined) {
       customer.notificationEmail = dto.notificationEmail.trim() || null;
     }
-    if (dto.complete) {
-      // The whole Company Profile must meet the mandatory fields before it can be marked complete.
-      const problems = validateProfile(customer.profile ?? {}, false);
-      if (problems.length) throw new BadRequestException(`Profile incomplete - ${problems.join('; ')}.`);
-      customer.onboardingCompletedAt = new Date();
-      if (customer.status === CustomerStatus.ONBOARDING) {
-        customer.status = CustomerStatus.ACTIVE;
-      }
-      // Customers who signed up on the customer panel: registration is complete now, so the dashboard is active and the month cycle starts today.
-      if (customer.source === 'signup' && !customer.actDate) customer.actDate = nowStampInTz();
-    }
+    if (dto.complete) this.applyCompletion(customer);
     const saved = await this.customers.save(customer);
     // "M0 & M1 should be present, with no data" applies here too - a
     // customer who completes onboarding straight from the emailed link

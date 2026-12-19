@@ -21,7 +21,7 @@ export class PlanService {
     private readonly layers: LayersService,
   ) {}
 
-  catalog() { return SERVICE_PLANS.map(({ id, label, price, group, onboarding, blurb }) => ({ id, label, price, group, onboarding, blurb })); }
+  catalog() { return SERVICE_PLANS.map(({ id, label, price, group, onboarding, onboardingMode, slots, blurb }) => ({ id, label, price, group, onboarding, onboardingMode, slots, blurb })); }
 
   // First-login choice. One time: once chosen, only the Admin changes it.
   async choose(customerId: string, planId: string) {
@@ -33,7 +33,7 @@ export class PlanService {
     c.servicePlan = plan.id;
     c.backlinkPlan = plan.backlinkPlan;
     c.guestPostLayer = plan.guestPostLayer;
-    if (plan.onboarding) {
+    if (plan.onboardingMode) {
       if (!c.onboardingToken) c.onboardingToken = this.onboarding.generateToken();
       await this.customers.save(c);
       // Onboarding mail + form, best effort (the panel also shows the form link, so a mail problem never blocks the customer).

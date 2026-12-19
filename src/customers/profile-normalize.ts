@@ -7,6 +7,7 @@ export const ARRAY_PROFILE_FIELDS = [
   'target_customer_segments',
   'secondary_websites',
   'seed_keywords',
+  'target_pages',
   'locations',
   'products_services',
   'services_offered',

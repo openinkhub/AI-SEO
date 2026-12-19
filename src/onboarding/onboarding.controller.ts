@@ -28,6 +28,8 @@ export class OnboardingController {
   private view(customer: Customer) {
     return {
       companyName: customer.companyName,
+      mode: this.onboarding.modeFor(customer),
+      slots: this.onboarding.slotsFor(customer),
       profile: customer.profile ?? {},
       completedAt: customer.onboardingCompletedAt,
       accountEmail: customer.accountEmail ?? customer.contactEmail ?? '',
