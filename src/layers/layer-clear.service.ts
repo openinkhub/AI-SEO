@@ -40,7 +40,7 @@ export class LayerClearService {
         if (rows) tables.push({ table: m.tableName, rows });
       }
     }
-    const layers = ids.length ? await this.pl.count({ where: { customerId, projectId: In(ids), layerNo: MoreThanOrEqual(4), status: Not('pending') } }) : 0;
+    const layers = ids.length ? await this.pl.count({ where: { customerId, projectId: In(ids), layerNo: MoreThanOrEqual(4), status: Not(In(['pending', 'not_applicable'])) } }) : 0;
     return { fromMonth, months: ms.map((p) => p.monthCode), tables, layerRowsToReset: layers, totalRows: tables.reduce((s, t) => s + t.rows, 0) };
   }
 
