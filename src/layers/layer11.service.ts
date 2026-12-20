@@ -319,6 +319,58 @@ export class Layer11Service {
     await this.syncLayerStatus(project);
   }
 
+  // Admin: save a finished table (volumes from any research tool, e.g. Semrush) when the customer has no Mangools /
+  // Keywords Everywhere key. Seed rows are updated, competitor rows are added, then the month is re-ranked and marked complete.
+  async saveManual(customerId: string, month: string, rowsIn: Array<{ keyword: string; volume?: number | null; cpc?: number | null; competition?: string | number | null; competitorDomain?: string | null; source?: string }>) {
+    const project = await this.monthOf(customerId, month);
+    const customer = await this.customerOf(customerId);
+    if (!Array.isArray(rowsIn) || !rowsIn.length) throw new BadRequestException('rows are required.');
+    if (rowsIn.length > 200) throw new BadRequestException('At most 200 rows.');
+    await this.bootstrap(project, customer);
+    const existing = await this.kr.find({ where: { projectId: project.id } });
+    const byNorm = new Map(existing.map((r) => [r.keyNorm, r]));
+    const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v));
+    let n = 0;
+    for (const r of rowsIn) {
+      const keyword = String(r?.keyword || '').trim().slice(0, 500);
+      const norm = normKw(keyword);
+      if (!norm) continue;
+      const volume = num(r.volume);
+      const source = String(r.source || '').trim().slice(0, 60);
+      const comp = r.competition === null || r.competition === undefined || r.competition === '' ? null : String(r.competition).slice(0, 40);
+      const have = byNorm.get(norm);
+      if (have && have.isSeed) {
+        have.volume = volume;
+        have.cpc = num(r.cpc);
+        have.competition = comp;
+        have.demand = demandOf(volume);
+        have.weightage = round2(seedWeight(volume));
+        have.starRating = starOf(have.weightage);
+        have.validated = true;
+        have.source = source || SRC_MANGOOLS;
+        have.note = volume === null ? 'No search volume available for this keyword' : null;
+        await this.kr.save(have);
+      } else if (!have) {
+        const dom = r.competitorDomain ? String(r.competitorDomain).trim().slice(0, 255) : null;
+        if (volume === null) continue;
+        const w = round2(competitorWeight(volume));
+        const row = this.kr.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, rank: 0, keyword, keyNorm: norm, source: source || SRC_KE, isSeed: false, competitorDomain: dom, volume, cpc: num(r.cpc), competition: comp, demand: demandOf(volume), weightage: w, starRating: starOf(w), validated: true, note: null });
+        await this.kr.save(row);
+        byNorm.set(norm, row);
+      }
+      n++;
+    }
+    const { total, withVolume } = await this.rerank(project);
+    const st = await this.state(project);
+    st.status = total > 0 ? 'complete' : 'failed';
+    st.message = `${total} keyword(s), ${withVolume} with search volume. Saved by an admin.`;
+    st.warnings = [];
+    st.lastRunAt = new Date();
+    await this.sr.save(st);
+    await this.syncLayerStatus(project);
+    return this.view(customerId, month);
+  }
+
   // Admin "Run Layer 11 now": starts in the background; the page polls view().
   async startRun(customerId: string, month: string) {
     const project = await this.monthOf(customerId, month);

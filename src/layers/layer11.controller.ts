@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -22,6 +22,12 @@ export class Layer11Controller {
   @Post('run')
   run(@Param('customerId') customerId: string, @Body() body: { month: string }) {
     return this.service.startRun(customerId, body?.month);
+  }
+
+  // Admin only: save a finished table (see Layer11Service.saveManual).
+  @Put('manual')
+  manual(@Param('customerId') customerId: string, @Body() body: { month: string; rows: any[] }) {
+    return this.service.saveManual(customerId, body?.month, body?.rows);
   }
 }
 
