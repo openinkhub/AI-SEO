@@ -208,6 +208,8 @@ export class LayersService {
         subsection: d.subsection,
         visibility: d.visibility,
         dayLabel: d.dayLabel,
+        fromMonth: d.fromMonth,
+        toMonth: d.toMonth,
         scheduledDate: r.scheduledDate,
         applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
         // Layers 30-59 the Admin did not choose for this customer are not shown at all.
