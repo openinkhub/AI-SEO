@@ -15,8 +15,9 @@ export class LayerClearService {
     @InjectRepository(ProjectLayer) private readonly pl: Repository<ProjectLayer>,
   ) {}
 
-  private tables() {
-    return this.ds.entityMetadatas.filter((m) => m.target !== Project && m.target !== ProjectLayer && m.columns.some((c) => c.propertyName === 'projectId'));
+  // `keep` = table names to leave alone (e.g. audit_runs).
+  private tables(keep: string[] = []) {
+    return this.ds.entityMetadatas.filter((m) => m.target !== Project && m.target !== ProjectLayer && !keep.includes(m.tableName) && m.columns.some((c) => c.propertyName === 'projectId'));
   }
 
   private async months(customerId: string, fromMonth: number): Promise<Project[]> {
@@ -27,12 +28,12 @@ export class LayerClearService {
   }
 
   // Dry run: how many rows each table holds for those months.
-  async plan(customerId: string, fromMonth: number) {
+  async plan(customerId: string, fromMonth: number, keep: string[] = []) {
     const ms = await this.months(customerId, fromMonth);
     const ids = ms.map((p) => p.id);
     const tables: Array<{ table: string; rows: number }> = [];
     if (ids.length) {
-      for (const m of this.tables()) {
+      for (const m of this.tables(keep)) {
         const col = m.findColumnWithPropertyName('projectId')!.databaseName;
         const n = await this.ds.createQueryBuilder().select('COUNT(*)', 'n').from(m.target, 't').where(`t.${col} IN (:...ids)`, { ids }).getRawOne();
         const rows = Number(n?.n || 0);
@@ -43,14 +44,14 @@ export class LayerClearService {
     return { fromMonth, months: ms.map((p) => p.monthCode), tables, layerRowsToReset: layers, totalRows: tables.reduce((s, t) => s + t.rows, 0) };
   }
 
-  async clear(customerId: string, fromMonth: number, confirm: string) {
+  async clear(customerId: string, fromMonth: number, confirm: string, keep: string[] = []) {
     if (confirm !== 'DELETE') throw new BadRequestException('Send {"confirm":"DELETE"} to confirm the permanent deletion.');
     const ms = await this.months(customerId, fromMonth);
     const ids = ms.map((p) => p.id);
-    const before = await this.plan(customerId, fromMonth);
+    const before = await this.plan(customerId, fromMonth, keep);
     if (!ids.length) return { ...before, deleted: 0 };
     await this.ds.transaction(async (em) => {
-      for (const m of this.tables()) {
+      for (const m of this.tables(keep)) {
         const col = m.findColumnWithPropertyName('projectId')!.databaseName;
         await em.createQueryBuilder().delete().from(m.target).where(`${col} IN (:...ids)`, { ids }).execute();
       }
