@@ -160,7 +160,7 @@ export class Layer31Service {
     if (!row.title) problems.push('Title is required');
     if (!row.keyword) problems.push('Target keyword is required');
     if (!row.content || row.content.trim().length < 50) problems.push('Content (HTML) is required');
-    if (!row.imageUrl || !/^https?:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Add a public image address (http or https) in the sheet (03 Blog Master, Image URL) or with the Edit button.');
+    if (!row.imageUrl || !/^https?:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Put a picture inside the Word file (the first picture becomes the featured image) and upload the Word file again.');
     if (!force && m.score < PASS_SCORE) problems.push(`SEO score ${m.score} is below ${PASS_SCORE}. Fix the checks marked red, or publish anyway.`);
     if (problems.length) { row.status = 'error'; row.message = problems.join(' | ').slice(0, 600); await this.repo.save(row); throw new BadRequestException({ message: problems }); }
     row.attempts += 1;

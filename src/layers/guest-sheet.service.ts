@@ -5,7 +5,8 @@ import * as ExcelJS from 'exceljs';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { Customer } from '../customers/customer.entity';
-import { assemble, docxToHtml, plain } from './docx-article';
+import { assemble, docxToHtml, plain, DocxImage } from './docx-article';
+import { StorageService } from '../page-images/storage.service';
 import { Layer31Post } from './layer31.entities';
 import { validateLightProfile } from '../customers/profile-required';
 import { GUEST_LAYERS, Layer31Service } from './layer31.service';
@@ -60,7 +61,24 @@ export class GuestSheetService {
     private readonly layers: LayersService,
     @InjectRepository(Layer31Post) private readonly repo: Repository<Layer31Post>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+    private readonly storage: StorageService,
   ) {}
+
+  // The picture found in the Word file becomes the featured image: stored on the public image storage, its address is what the guest sites receive.
+  private async saveImage(customerId: string, no: number, img: DocxImage | null): Promise<{ url: string | null; warning: string | null }> {
+    if (!img) return { url: null, warning: null };
+    try {
+      const put = await this.storage.put(customerId, `guest-blog-${no}.${img.ext}`, img.buffer, img.contentType, 'guest-images');
+      const url = put.url.startsWith('/') ? `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}${put.url}` : put.url;
+      return { url: url.slice(0, 500), warning: null };
+    } catch (e: any) {
+      return { url: null, warning: `The picture in the Word file could not be stored: ${String(e?.response?.message || e?.message || e).slice(0, 200)}` };
+    }
+  }
+
+  private noImageWarning(note: string | null): string {
+    return note ? `${note} The guest sites reject an article without a featured image.` : 'No picture found in the Word file. Insert the featured image in the Word file (the first picture is used) and upload it again; the guest sites reject an article without one.';
+  }
 
   private templatePath(layer: number): string {
     const n = GUEST_LAYERS[layer]?.sites.length;
@@ -110,6 +128,21 @@ export class GuestSheetService {
       ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town']
         .forEach((k, i) => { bd.getCell(4 + i, 2).value = v(k); });
     }
+    // The featured image now comes from the picture inside each Word file: the old Image URL column is hidden and emptied (not deleted: other tabs refer to the columns after it).
+    const bm = wb.getWorksheet('03 Blog Master');
+    if (bm) { for (let r = 1; r <= 40; r++) { if (String(bm.getCell(r, 15).value || '').toLowerCase().includes('image url')) { bm.getCell(r, 15).value = '(not used)'; break; } } bm.getColumn(15).hidden = true; }
+    // The guest sites allow ONE link to the customer's page and ONE external editorial link: the extra planner columns are hidden and marked unused.
+    const lp = wb.getWorksheet('04 Link Plan');
+    if (lp) {
+      for (let r = 1; r <= 12; r++) {
+        if (String(lp.getCell(r, 1).value || '') !== 'Blog #') continue;
+        lp.getCell(r, 10).value = 'Outbound Link URL (the ONLY external link)';
+        for (const c of [12, 14, 15, 16]) lp.getCell(r, c).value = '(not used)';
+        lp.getCell(r, 13).value = 'Source Name / Publisher (plain text, not linked)';
+        break;
+      }
+      for (const c of [12, 14, 15, 16]) lp.getColumn(c).hidden = true;
+    }
     const meta = wb.addWorksheet('Meta'); meta.state = 'veryHidden';
     meta.getRow(1).values = ['AISEO-GP', layer, customerId, p.monthIndex];
     wb.calcProperties.fullCalcOnLoad = true;
@@ -133,8 +166,8 @@ export class GuestSheetService {
     if (!/\.docx$/i.test(file.originalname)) throw new BadRequestException('Choose a Word file (.docx).');
     if (!(file.buffer.length > 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b)) throw new BadRequestException(`"${file.originalname}" is not a valid Word (.docx) file.`);
     if (file.buffer.length > MAX_DOC) throw new BadRequestException(`"${file.originalname}" is larger than 8 MB.`);
-    let html = ''; let docTitle: string | null = null;
-    try { const r = await docxToHtml(file.buffer); html = r.html; docTitle = r.title; } catch { throw new BadRequestException(`"${file.originalname}" could not be read.`); }
+    let html = ''; let docTitle: string | null = null; let dimg: DocxImage | null = null; let dnote: string | null = null;
+    try { const r = await docxToHtml(file.buffer); html = r.html; docTitle = r.title; dimg = r.image; dnote = r.imageNote; } catch { throw new BadRequestException(`"${file.originalname}" could not be read.`); }
     if (plain(html).length < 100) throw new BadRequestException(`"${file.originalname}" has no article text.`);
     const prim = Number(sh.primary);
     const plan = {
@@ -148,6 +181,7 @@ export class GuestSheetService {
     const host = await this.gp.host(customerId);
     if (!row.title) row.title = (docTitle || '').slice(0, 300) || null;
     if (!row.keyword && prim >= 1 && prim <= kws.length) row.keyword = kws[prim - 1].slice(0, 120);
+    const im = await this.saveImage(customerId, no, dimg); if (im.url) row.imageUrl = im.url;
     row.content = a.html.slice(0, 400000);
     row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, uploadedAt: new Date().toISOString() };
     const m = this.gp.metricsOf(row, host);
@@ -156,7 +190,8 @@ export class GuestSheetService {
     await this.repo.save(row);
     await this.layers.markInProgress(customerId, p.monthIndex, layer);
     const res: SheetRowResult = { no, site: row.site, result: 'saved', score: m.score, words: m.words, problems: [], warnings: [...a.warnings] };
-    if (!row.imageUrl) res.warnings.push('Featured image is missing: add the Image URL (03 Blog Master sheet or the Edit button). The guest sites reject an article without one.');
+    if (im.warning) res.warnings.push(im.warning);
+    if (!row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
     if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
     return res;
   }
@@ -231,14 +266,14 @@ export class GuestSheetService {
       const prim = parseInt(mTxt(9), 10);
       if (!prim || prim < 1 || prim > kws.length) res.problems.push(`Primary # must be 1-${kws.length}.`);
       if (dlist.length > 1) res.problems.push(`More than one Word file starts with ${no}: ${dlist.map((d) => d.originalname).join(', ')}.`);
-      let html = ''; let docTitle: string | null = null;
+      let html = ''; let docTitle: string | null = null; let dimg: DocxImage | null = null; let dnote: string | null = null;
       if (stored) { html = String(row.sheet!.docHtml); docTitle = (row.sheet!.docTitle as string) || null; }
       if (dlist.length === 1) {
         const d = dlist[0];
         if (!isZip(d.buffer)) res.problems.push(`"${d.originalname}" is not a valid Word (.docx) file.`);
         else if (d.buffer.length > MAX_DOC) res.problems.push(`"${d.originalname}" is larger than 8 MB.`);
         else {
-          try { const r = await docxToHtml(d.buffer); html = r.html; docTitle = r.title; if (plain(html).length < 100) res.problems.push(`"${d.originalname}" has no article text.`); }
+          try { const r = await docxToHtml(d.buffer); html = r.html; docTitle = r.title; dimg = r.image; dnote = r.imageNote; if (plain(html).length < 100) res.problems.push(`"${d.originalname}" has no article text.`); }
           catch { res.problems.push(`"${d.originalname}" could not be read.`); }
         }
       }
@@ -261,7 +296,8 @@ export class GuestSheetService {
       if (res.problems.length) { res.result = 'blocked'; out.blocked++; continue; }
       row.title = title.slice(0, 300) || null; row.keyword = keyword.slice(0, 120) || null;
       row.seoTitle = mTxt(6).slice(0, 200) || null; row.metaDescription = mTxt(7).slice(0, 400) || null;
-      row.category = mTxt(14).slice(0, 120) || null; row.imageUrl = mTxt(15).slice(0, 500) || null;
+      row.category = mTxt(14).slice(0, 120) || null; const im = await this.saveImage(customerId, no, dimg); if (im.warning) res.warnings.push(im.warning);
+      row.imageUrl = im.url || row.imageUrl || mTxt(15).slice(0, 500) || null; // the picture in the Word file; the old Image URL column is only a fallback for sheets made before
       row.sheet = {
         topic: mTxt(4), slug: mTxt(8), primary: prim, secondary: mTxt(12), additional: mTxt(13), imageAlt: mTxt(16), wordTarget: parseInt(mTxt(17), 10) || null,
         aeo: mTxt(18).slice(0, 1000), excerpt: mTxt(19), anchorText: plan.anchorText, anchorType: lTxt(7), linkType: lTxt(8), placement: plan.placement,
@@ -270,7 +306,7 @@ export class GuestSheetService {
         docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, uploadedAt: new Date().toISOString(),
       };
       if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
-      if (haveDoc && !mTxt(15)) res.warnings.push('Featured image is missing: fill the Image URL in 03 Blog Master. The guest sites reject an article without one.');
+      if (haveDoc && !row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
       if (haveDoc) row.content = html.slice(0, 400000);
       const m = this.gp.metricsOf(row, host);
       row.metrics = m; row.seoScore = m.score;

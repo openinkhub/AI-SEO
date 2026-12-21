@@ -7,12 +7,33 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const attr = (s: string) => esc(s);
 const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
 
-export interface DocxResult { html: string; title: string | null; messages: string[] }
+export interface DocxImage { buffer: Buffer; contentType: string; ext: string; alt: string }
+export interface DocxResult { html: string; title: string | null; messages: string[]; image: DocxImage | null; imageNote: string | null }
 
-// Reads the Word file. Images are dropped (the featured image comes from the sheet), the first Heading 1 becomes the title, any other
+const IMG_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+// Reads the Word file. Images are not kept in the article text: the FIRST usable picture (png, jpg, gif, webp, up to 5 MB) is returned
+// separately as the featured image. The first Heading 1 becomes the title, any other
 // Heading 1 becomes Heading 2 (the post title is the only H1), and only http(s)/mailto links survive.
 export async function docxToHtml(buf: Buffer): Promise<DocxResult> {
-  const r = await (mammoth as any).convertToHtml({ buffer: buf }, { convertImage: (mammoth as any).images.imgElement(async () => ({ src: '' })) });
+  let image: DocxImage | null = null; let imageNote: string | null = null; let seen = 0;
+  const r = await (mammoth as any).convertToHtml({ buffer: buf }, {
+    convertImage: (mammoth as any).images.imgElement(async (img: any) => {
+      seen++;
+      if (!image) {
+        const ct = String(img.contentType || '').toLowerCase(); const ext = IMG_TYPES[ct];
+        if (!ext) imageNote = `A picture in the Word file is in an unsupported format (${ct || 'unknown'}). Use PNG or JPG.`;
+        else {
+          const b: Buffer = await img.read();
+          if (b.length > MAX_IMAGE_BYTES) imageNote = 'The picture in the Word file is larger than 5 MB. Use a smaller picture.';
+          else if (b.length < 1000) imageNote = 'The picture in the Word file is too small to be a featured image.';
+          else { image = { buffer: b, contentType: ct === 'image/jpg' ? 'image/jpeg' : ct, ext, alt: String(img.altText || '').slice(0, 200) }; imageNote = null; }
+        }
+      }
+      return { src: '' };
+    }),
+  });
   let html: string = r.value || '';
   html = html.replace(/<img\b[^>]*>/gi, '');
   html = html.replace(/<a\b[^>]*\bid="[^"]*"[^>]*>\s*<\/a>/gi, '');
@@ -26,7 +47,7 @@ export async function docxToHtml(buf: Buffer): Promise<DocxResult> {
     return `<h2>${inner}</h2>`;
   });
   html = html.replace(/<p>\s*<\/p>/gi, '').trim();
-  return { html, title, messages: (r.messages || []).filter((m: any) => m.type === 'error').map((m: any) => String(m.message)) };
+  return { html, title, image, imageNote: seen ? imageNote : null, messages: (r.messages || []).filter((m: any) => m.type === 'error').map((m: any) => String(m.message)) };
 }
 
 export const plain = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
@@ -123,7 +144,7 @@ export function assemble(body: string, plan: SheetPlan): Assembled {
     else if (!obOk) {
       if (!hasLinkTo(html, src)) extra.push(`<p>Source: <a href="${attr(src)}">${esc(srcName || hostOf(src))}</a></p>`);
     } else if (!hasLinkTo(html, src) && srcName && !plain(html).toLowerCase().includes(srcName.toLowerCase())) extra.push(`<p>Source: ${esc(srcName)}</p>`);
-  } else warnings.push('No preferred source link planned (Link Plan sheet).');
+  } else if (srcName && !plain(html).toLowerCase().includes(srcName.toLowerCase())) extra.push(`<p>Source: ${esc(srcName)}</p>`);
   html += extra.join('');
   // Link audit: the guest sites reject more than 1 target page link or more than 1 external link.
   const th = target ? hostOf(target).toLowerCase() : '';
