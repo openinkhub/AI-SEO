@@ -33,6 +33,13 @@ export class CustomersController {
     return this.service.findAll(search);
   }
 
+  // Guest Post customers who must update their registration details (new business fields, new pair counts), and "ask them all".
+  @Get('guest-post/update-needed')
+  guestUpdateNeeded() { return this.onboarding.guestUpdateList(); }
+
+  @Post('guest-post/request-update')
+  guestRequestUpdate() { return this.onboarding.requestGuestUpdates(); }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.service.findOne(id);

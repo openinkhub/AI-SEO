@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { CustomersService } from '../customers/customers.service';
 import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
+import { GUEST_SITE_LISTS } from '../layers/guest-sites';
 import { Credential, loadCredential } from './network-signer';
 import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
 import { ArticleInput, registeredAtProblem, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
@@ -52,6 +53,14 @@ export class NetworkService implements OnApplicationBootstrap {
     };
   }
 
+  // Guest Post 10/20/40/60 customers get their account, Verified Author and publishing key only on the predefined sites of their plan
+  // (Layers 31-34), never on the other network sites. Everyone else: null = no restriction.
+  guestSitesOf(cust: any): string[] | null {
+    if (!cust || cust.backlinkPlan !== 'guest_post') return null;
+    const list = GUEST_SITE_LISTS[Number(cust.guestPostLayer)];
+    return list ? list.filter((u) => NETWORK_SITES.some((n) => n.site === u)) : null;
+  }
+
   private credential(): Credential {
     let c: Credential | null;
     try { c = loadCredential(); } catch (e: any) { throw new BadRequestException(e.message); }
@@ -95,15 +104,18 @@ export class NetworkService implements OnApplicationBootstrap {
       profile: this.build('profile', cust, dataOpts).problems,
       keys: this.build('keys', cust, dataOpts).problems,
     };
-    const rows = await this.repo.find({ where: [{ customerId }, { customerId: GLOBAL }] });
+    const guest = this.guestSitesOf(cust);
+    const rows = (await this.repo.find({ where: [{ customerId }, { customerId: GLOBAL }] })).filter((r) => !guest || r.customerId === GLOBAL || guest.includes(r.site));
     const shape = (r: NetworkResult) => ({
       site: r.site, status: r.status, http: r.http, message: r.message, url: r.url, mode: r.mode, verified: r.verified,
       detail: r.detail, hasKey: !!r.keyEnc, updatedAt: r.updatedAt,
     });
     const group = (cid: string, kind: string) => rows.filter((r) => r.customerId === cid && r.kind === kind).map(shape);
     const job = (key: string) => this.jobs.get(key) ?? null;
+    const baseCfg = this.config();
+    const cfg = guest ? { ...baseCfg, sites: guest.length, liveSites: NETWORK_SITES.filter((n) => n.live && guest.includes(n.site)).length, guestLayer: Number(cust.guestPostLayer), guestSites: guest.length } : baseCfg;
     return {
-      config: this.config(),
+      config: cfg,
       loginEmail: (cust.accountEmail || cust.contactEmail || '').trim(),
       registeredAt: (cust as any).networkRegisteredAt || '',
       options: this.savedOptions(cust),
@@ -161,6 +173,11 @@ export class NetworkService implements OnApplicationBootstrap {
     const running = this.jobs.get(key);
     if (running && !running.finishedAt) throw new BadRequestException('A network call is already running. Wait for it to finish.');
     let sites = this.sitesFor(scope === 'missing' || scope === 'failed' ? 'all' : scope, custom);
+    const guest = cust ? this.guestSitesOf(cust) : null;
+    if (guest) {
+      sites = sites.filter((s) => guest.includes(s));
+      if (!sites.length) throw new BadRequestException(`This customer is on a Guest Post plan: calls go only to its ${guest.length} predefined sites. None of the listed sites is one of them.`);
+    }
     if (scope === 'failed') {
       const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
       const good = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } })).filter((r) => r.status !== 'error').map((r) => r.site));

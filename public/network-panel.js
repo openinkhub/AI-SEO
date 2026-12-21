@@ -121,9 +121,11 @@ var NetworkPanel = (function () {
     var st = S.state; if (!st) return;
     var c = st.config;
     var em = $('netEmail'); if (em) em.textContent = st.loginEmail || '— not set —';
+    // Guest Post customers: account, Verified Author and publishing key go only to the predefined sites of the plan.
+    var sc = $('netScope'); if (sc && sc.options[0]) sc.options[0].textContent = c.guestLayer ? 'All ' + c.sites + ' predefined Guest Post sites of this plan' : 'All network sites';
     var warn = '';
     if (c.signing === 'none') warn = '<div class="net-warn bad">The network signing key is not set on the server' + (c.problem ? ' (' + esc(c.problem) + ')' : '') + '. Add <b>OPENINK_NETWORK_PRIVATE_KEY</b> (the private key from openink-keygen.php) to the server settings and restart. Nothing can be sent until then.</div>';
-    else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + c.sites + ' network sites (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
+    else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + (c.guestLayer ? c.sites + ' predefined Guest Post sites of this plan (Layer ' + c.guestLayer + ') - the other network sites are not used for this customer' : c.sites + ' network sites') + ' (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
     warn += pingHtml(st);
     $('netConfig').innerHTML = warn;
     var pb = $('netPingBtn'); if (pb) pb.disabled = c.signing === 'none' || !!(st.pingJob && !st.pingJob.finishedAt);
@@ -401,7 +403,7 @@ var NetworkPanel = (function () {
     if (o.scope === 'custom') return 'the sites you listed';
     if (o.scope === 'missing') return 'the sites that have no result yet';
     if (o.scope === 'failed') return 'the sites that failed or have no result';
-    return 'all ' + c.sites + ' network sites';
+    return c.guestLayer ? 'all ' + c.sites + ' predefined Guest Post sites of this plan' : 'all ' + c.sites + ' network sites';
   }
 
   function run(kind) {

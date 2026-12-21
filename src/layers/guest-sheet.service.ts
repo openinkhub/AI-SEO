@@ -7,6 +7,7 @@ import { join } from 'path';
 import { Customer } from '../customers/customer.entity';
 import { assemble, docxToHtml, plain } from './docx-article';
 import { Layer31Post } from './layer31.entities';
+import { validateLightProfile } from '../customers/profile-required';
 import { GUEST_LAYERS, Layer31Service } from './layer31.service';
 import { LayersService } from './layers.service';
 import { SERVICE_PLANS } from '../portal/service-plans';
@@ -76,6 +77,9 @@ export class GuestSheetService {
     const slots = slotsOf(layer);
     const prof = (c.profile || {}) as Record<string, unknown>;
     const kws = list(prof.seed_keywords); const pages = list(prof.target_pages);
+    // The same rules as the registration form (author, business details, exact pair counts): an older customer must update first.
+    const problems = validateLightProfile(prof, false, slots, true);
+    if (problems.length) throw new BadRequestException(`The registration details are not complete (${problems.slice(0, 6).join('; ')}${problems.length > 6 ? '; …' : ''}). Ask the customer to update them (Layer 1, "Send again"), or fill them in Layer 1, then download the sheet.`);
     if (kws.length < slots || pages.length < slots) {
       throw new BadRequestException(`Onboarding is not complete: Guest Post ${GUEST_LAYERS[layer].sites.length} needs ${slots} seed keyword(s) and ${slots} website page(s) (found ${kws.length} keyword(s), ${pages.length} page(s)). Complete the registration details first.`);
     }
@@ -99,6 +103,12 @@ export class GuestSheetService {
       ks.getCell(5 + i, 2).value = kws[i];
       ps.getCell(4 + i, 2).value = pageName(pages[i]);
       ps.getCell(4 + i, 4).value = pages[i];
+    }
+    const bd = wb.getWorksheet('Business Details');
+    if (bd) {
+      const v = (k: string) => (Array.isArray(prof[k]) ? (prof[k] as unknown[]).map((x) => String(x).trim()).filter(Boolean).join('; ') : String(prof[k] ?? '').trim());
+      ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town']
+        .forEach((k, i) => { bd.getCell(4 + i, 2).value = v(k); });
     }
     const meta = wb.addWorksheet('Meta'); meta.state = 'veryHidden';
     meta.getRow(1).values = ['AISEO-GP', layer, customerId, p.monthIndex];

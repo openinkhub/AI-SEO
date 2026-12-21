@@ -9,6 +9,7 @@ import { planById } from './service-plans';
 import { onboardingUrlFor } from './plan.service';
 import { parseWpUsersSql } from './wp-users-sql';
 import { normalizeAccountPhone } from '../customers/account-phone';
+import { validateLightProfile } from '../customers/profile-required';
 
 // Account fields filled from the company profile when the account columns are empty (older customers keep these in the profile).
 const prof = (p: Record<string, unknown> | null | undefined, ...keys: string[]): string | null => {
@@ -113,6 +114,9 @@ export class CustomerAccountsService {
       address, loginEmail: acc?.email || cust.accountEmail, login: acc?.login || null, status: cust.status,
       actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
       onboardingCompleted: !!cust.onboardingCompletedAt,
+      // Short plans: new required details (business fields, pair counts) an already-registered customer still has to add.
+      updateNeeded: planById(cust.servicePlan)?.onboardingMode === 'light' && !!cust.onboardingCompletedAt
+        ? validateLightProfile(cust.profile ?? {}, false, planById(cust.servicePlan)?.slots ?? 6, planById(cust.servicePlan)?.backlinkPlan === 'guest_post') : [],
       // Short plans (Guest Post / 1000 Backlinks): the panel shows only the details they gave (author, pages, keywords) instead of the company profile.
       shortForm: planById(cust.servicePlan)?.onboardingMode === 'light' ? {
         slots: planById(cust.servicePlan)?.slots ?? 6,
@@ -128,7 +132,7 @@ export class CustomerAccountsService {
       needsPlan: cust.source === 'signup' && !cust.servicePlan,
       // Only a customer who signed up on the new site is held at the onboarding step. Older (WordPress) customers already have their profile and go straight to the panel.
       onboardingPending: cust.source === 'signup' && !!planById(cust.servicePlan)?.onboardingMode && !cust.onboardingCompletedAt,
-      onboardingUrl: cust.source === 'signup' && planById(cust.servicePlan)?.onboardingMode && !cust.onboardingCompletedAt ? onboardingUrlFor(cust) : null,
+      onboardingUrl: planById(cust.servicePlan)?.onboardingMode ? onboardingUrlFor(cust) : null,
     };
   }
 }

@@ -274,7 +274,7 @@ def build(N):
         c = st.cell(r, 1, s_); c.font = f_base; st.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5); r += 1
     r += 1
     st.cell(r, 1, 'How to use').font = f_bold; r += 1
-    steps = ['1. Dashboard: enter the customer, website URL and month.',
+    steps = ['1. Dashboard: enter the customer, website URL and month. Business Details shows the registration details (industry, sector, model, location).',
              f'2. 02 Website Pages: enter the {P} target URL{"s" if P > 1 else ""} (https://, on the customer website).',
              f'3. 01 Keywords: enter the {P} seed keyword{"s" if P > 1 else ""} (top table), then up to {N} secondary keywords (second table).',
              '4. 03 Blog Master: for each guest-post site fill title, SEO title, meta description, slug, secondary keyword, category, image, word target, direct answer and excerpt.',
@@ -338,10 +338,21 @@ def build(N):
     st.cell(r, 1, 'Engine SEO check at publishing (score 70+ needed): length, SEO title and meta length, keyword in title/meta/first 100 words/a subheading, density 0.5-2.5%, no H1 in the body, 2+ H2, image alt text, a link to the customer site, readability.').font = f_note
     st.sheet_view.showGridLines = False
 
-    order = ['Start Here', 'Dashboard', '01 Keywords', '02 Website Pages', '03 Blog Master', '04 Link Plan', '05 FAQ', '06 Schema Plan', '07 Tracker & Checks', '08 Keyword Coverage', 'Lists']
+    # ---------------- Business Details (filled by the Engine from the registration form) ----------------
+    bd = wb.create_sheet('Business Details')
+    title(bd, f'Guest Post {N} - Business details', 'Filled by the Engine from the customer registration form. Read only: do not type here.')
+    bd.column_dimensions['A'].width = 36; bd.column_dimensions['B'].width = 70
+    for i, k in enumerate(['Industry', 'Business domain', 'Sector', 'Primary business category', 'Secondary business categories', 'Business model',
+                           'Service area', 'Areas served', 'Country', 'State', 'Town / city']):
+        a = bd.cell(4 + i, 1, k); a.font = f_bold; a.border = box; a.fill = fill_band; a.alignment = wrap
+        cell(bd, 4 + i, 2, None, 'auto')
+    bd['A16'] = 'Write every article so it fits this business: its industry and sector, how it earns (business model) and where it serves customers.'; bd['A16'].font = f_note
+    bd.sheet_view.showGridLines = False
+
+    order = ['Start Here', 'Dashboard', 'Business Details', '01 Keywords', '02 Website Pages', '03 Blog Master', '04 Link Plan', '05 FAQ', '06 Schema Plan', '07 Tracker & Checks', '08 Keyword Coverage', 'Lists']
     wb._sheets = [wb[n] for n in order]
     for ws in wb.worksheets:
-        ws.sheet_properties.tabColor = NAVY if ws.title in ('Start Here', 'Dashboard') else (BRASS if ws.title[:2] in ('01', '03', '04') else '8FA3C2')
+        ws.sheet_properties.tabColor = NAVY if ws.title in ('Start Here', 'Dashboard', 'Business Details') else (BRASS if ws.title[:2] in ('01', '03', '04') else '8FA3C2')
     out = f'/home/claude/tpl/Guest-Post-{N}_Topical-Authority-Cluster-Template.xlsx'
     wb.save(out); return out
 

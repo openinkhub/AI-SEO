@@ -142,6 +142,32 @@ export class OnboardingService {
     return saved;
   }
 
+  // What a short-form customer still has to add (new required fields, new pair counts). Empty = up to date.
+  detailsMissing(customer: Customer): string[] {
+    if (this.modeFor(customer) !== 'light') return [];
+    return validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer));
+  }
+
+  // Guest Post customers whose registration details no longer meet the rules (admin list, and "ask them all to update").
+  async guestUpdateList(): Promise<{ id: string; companyName: string; email: string | null; plan: string | null; missing: string[] }[]> {
+    const all = await this.customers.find();
+    return all.filter((c) => this.guestFor(c)).map((c) => ({
+      id: c.id, companyName: c.companyName, email: c.notificationEmail || c.contactEmail || c.accountEmail || null,
+      plan: c.servicePlan, missing: this.detailsMissing(c),
+    })).filter((x) => x.missing.length);
+  }
+
+  // Sends the onboarding link again (the form opens pre-filled) to every Guest Post customer who still has to update.
+  async requestGuestUpdates(): Promise<{ sent: number; failed: { id: string; companyName: string; reason: string }[]; noEmail: string[] }> {
+    const list = await this.guestUpdateList();
+    let sent = 0; const failed: { id: string; companyName: string; reason: string }[] = []; const noEmail: string[] = [];
+    for (const x of list) {
+      if (!x.email) { noEmail.push(x.companyName); continue; }
+      try { await this.resendOnboardingEmail(x.id); sent++; } catch (e: any) { failed.push({ id: x.id, companyName: x.companyName, reason: String(e?.message || e).slice(0, 120) }); }
+    }
+    return { sent, failed, noEmail };
+  }
+
   slotsFor(customer: Customer): number { return planById(customer.servicePlan)?.slots ?? 6; }
   // Guest Post plans also ask for the business classification and location.
   guestFor(customer: Customer): boolean { return planById(customer.servicePlan)?.backlinkPlan === 'guest_post'; }

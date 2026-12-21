@@ -148,7 +148,7 @@
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
 <script src="profile-fields.js?v=20261222b"></script>
-<script src="network-panel.js?v=20261221h"></script>
+<script src="network-panel.js?v=20261222a"></script>
 <script src="network-settings.js?v=20261217a"></script>
 <script>
 (function(){
@@ -3107,7 +3107,8 @@
         ' · <button type="button" id="resendOnbBtn" style="padding:3px 10px;font-size:12px;">' + (cust.onboardingEmailSentAt ? 'Send again' : 'Send now') + '</button> <span id="resendMsg" class="muted" style="font-size:12px;"></span></dd>' +
       '<dt>Onboarding link</dt><dd>' + (link
         ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Open form</a> · <button type="button" id="copyLinkBtn" style="padding:3px 10px;font-size:12px;">Copy link</button> <span id="copyMsg" class="muted" style="font-size:12px;"></span>'
-        : '—') + '</dd></dl>';
+        : '—') + '</dd>' +
+      (/^guest_post_/.test(cust.servicePlan || '') ? '<dt>Registration update</dt><dd id="gpUpdRow"><span class="muted">checking…</span></dd>' : '') + '</dl>';
     h += '<div id="profileForm" style="margin-top:18px">';
     groups.forEach(function(group, gi){
       h += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) +
@@ -3155,6 +3156,24 @@
         m.textContent = err.message; m.style.color = 'var(--fail)'; completeBtn.disabled = false;
       });
     });
+    // Guest Post: customers registered before the new rules (business details, 2/4/8/12 pairs) must update; ask them one by one or all at once.
+    var gpRow = document.getElementById('gpUpdRow');
+    if (gpRow) api('/customers/guest-post/update-needed').then(function(list){
+      if (!document.getElementById('gpUpdRow')) return;
+      var mine = (list || []).filter(function(x){ return x.id === cust.id; })[0];
+      var all = (list || []).length;
+      gpRow.innerHTML = (mine ? '<span class="badge pending">Update needed</span> <span class="muted" style="font-size:12px">' + escapeHtml(mine.missing.slice(0, 5).join('; ') + (mine.missing.length > 5 ? '; …' : '')) + '</span>' : '<span class="badge ok">Up to date</span>') +
+        (all ? ' · <button type="button" id="gpAskAll" style="padding:3px 10px;font-size:12px;">Ask all ' + all + ' Guest Post customers to update</button> <span id="gpAskMsg" class="muted" style="font-size:12px;"></span>' : '');
+      var b = document.getElementById('gpAskAll');
+      if (b) b.addEventListener('click', function(){
+        if (!window.confirm('Email the onboarding link to the ' + all + ' Guest Post customers whose registration details are incomplete? Each form opens pre-filled.')) return;
+        var m = document.getElementById('gpAskMsg'); b.disabled = true; m.textContent = 'Sending…';
+        api('/customers/guest-post/request-update', { method: 'POST', body: {} }).then(function(r){
+          m.textContent = 'Sent ' + r.sent + (r.failed.length ? ', ' + r.failed.length + ' failed (' + r.failed.map(function(f){ return f.companyName; }).join(', ') + ')' : '') + (r.noEmail.length ? ', no email: ' + r.noEmail.join(', ') : '') + '.';
+          m.style.color = r.failed.length ? 'var(--bad)' : 'var(--ok)';
+        }).catch(function(e){ b.disabled = false; m.textContent = e.message; m.style.color = 'var(--bad)'; });
+      });
+    }).catch(function(){ if (gpRow) gpRow.textContent = '—'; });
     var copyBtn = document.getElementById('copyLinkBtn');
     var resendBtn = document.getElementById('resendOnbBtn');
     if (resendBtn) resendBtn.addEventListener('click', function(){
