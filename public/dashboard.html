@@ -998,35 +998,105 @@
   }
 
   // ---- Layer 30 · Business Profile Link: M0 = first publish, later months update only if needed; the 150 links come from the network API ----
+  var l30 = { timer: null, data: null, msg: '', cid: null };
   function mountLayer30(cust) {
     var cm = currentMonth(), box = document.getElementById('l30Box');
     if (!box || !cm) return;
     var cid = cust.id;
-    box.innerHTML = '<section class="card"><p class="muted">Loading Layer 30…</p></section>';
+    if (l30.timer) { clearTimeout(l30.timer); l30.timer = null; }
+    if (l30.cid !== cid) { l30.cid = cid; l30.data = null; l30.msg = ''; }
+    if (!l30.data) box.innerHTML = '<section class="card"><p class="muted">Loading Layer 30…</p></section>';
     api('/customers/' + cid + '/layer30?month=' + encodeURIComponent(cm.monthCode)).then(function(d){
-      if (cid !== state.cid) return;
-      drawLayer30(box, d);
+      if (cid !== state.cid || !document.getElementById('l30Box')) return;
+      l30.data = d; drawLayer30(box, d);
+      var j = d.checkJob;
+      if (j && !j.finishedAt) l30.timer = setTimeout(function(){ mountLayer30(curCustomer()); }, 3000);
     }).catch(function(err){
+      if (l30.data && l30.timer === null) { l30.timer = setTimeout(function(){ mountLayer30(curCustomer()); }, 4000); return; }
       box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 30: ' + escapeHtml(err.message) + '</p></section>';
     });
   }
+  function l30Chip(c) {
+    if (!c || !c.total) return '<span class="muted">not checked</span>';
+    var pct = c.passed / c.total, cls = pct >= 0.85 ? 'ok' : pct >= 0.6 ? 'pending' : 'fail';
+    return '<span class="badge ' + cls + '">' + c.passed + ' / ' + c.total + '</span>';
+  }
+  function l30GroupCells(c, groups) {
+    if (!c || !c.items || !c.items.length) return '';
+    return groups.map(function(g){
+      var its = c.items.filter(function(i){ return i.group === g.key && i.ok !== null; });
+      if (!its.length) return '<span class="muted">' + g.label.charAt(0) + ' –</span>';
+      var p = its.filter(function(i){ return i.ok; }).length, cls = p === its.length ? 'ok' : p === 0 ? 'fail' : 'pending';
+      return '<span class="badge ' + cls + '" title="' + g.label + '">' + g.label.charAt(0) + ' ' + p + '/' + its.length + '</span>';
+    }).join(' ');
+  }
+  function l30Details(x, groups) {
+    var c = x.check; if (!c || !c.items || !c.items.length) return '';
+    var h = '<details><summary class="muted" style="cursor:pointer">checklist</summary><div style="min-width:320px">';
+    groups.forEach(function(g){
+      var its = c.items.filter(function(i){ return i.group === g.key; });
+      if (g.key === 'indexing') its = its.concat([{ label: 'Google has indexed this page (search)', ok: c.google === null || c.google === undefined ? null : c.google, detail: c.google === null || c.google === undefined ? 'not asked yet' : '' }]);
+      if (!its.length) return;
+      h += '<p style="margin:6px 0 2px"><b>' + g.label + '</b></p>';
+      its.forEach(function(i){
+        h += '<div style="font-size:12px;margin-left:8px">' + (i.ok === true ? '<span style="color:#1f7a3d">✔</span>' : i.ok === false ? '<span style="color:#b3261e">✘</span>' : '<span class="muted">–</span>') + ' ' + escapeHtml(i.label) + (i.detail ? ' <span class="muted">· ' + escapeHtml(i.detail) + '</span>' : '') + '</div>';
+      });
+    });
+    if (c.message) h += '<p class="muted" style="font-size:12px">' + escapeHtml(c.message) + '</p>';
+    return h + '</div></details>';
+  }
+  function l30Csv(d) {
+    var rows = [['No', 'Site', 'Profile link', 'Group', 'Check', 'Result', 'Detail']];
+    d.items.forEach(function(x){
+      if (!x.check) return;
+      x.check.items.forEach(function(i){ rows.push([x.no, x.name, x.url || '', i.group, i.label, i.ok === true ? 'pass' : i.ok === false ? 'fail' : 'n/a', i.detail || '']); });
+      if (x.check.google !== null && x.check.google !== undefined) rows.push([x.no, x.name, x.url || '', 'indexing', 'Google has indexed this page (search)', x.check.google ? 'pass' : 'fail', '']);
+    });
+    var csv = rows.map(function(r){ return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'layer30-checklist-' + d.month + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
   function drawLayer30(box, d) {
+    var cust = curCustomer(), groups = d.groups || [], job = d.checkJob, running = job && !job.finishedAt, sm = d.summary || { checked: 0, items: [], google: {} };
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 30 · Day 1</span>Business Profile Link</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.linked + ' / ' + d.total + ' links</span></div>' +
-      '<p class="lead">The link of the customer’s Business Profile on each Openink network site. M0 is the first publish; later months keep the same links and update them only if fresh content is needed. The links are fetched automatically from the network API answers — nothing is typed here.</p>' +
+      '<p class="lead">The link of the customer’s Business Profile on each Openink network site. M0 is the first publish; later months keep the same links and update them only if fresh content is needed. The links are fetched automatically from the network API, then every live page is checked for Dofollow, Indexing, SEO, AEO and GEO.</p>' +
       '<p class="muted" style="margin:4px 0 8px">' + escapeHtml(d.month) + ' · ' + escapeHtml(d.note) + (d.firstPublishedAt ? ' · first published ' + escapeHtml(fmtDate(d.firstPublishedAt)) : '') + '</p>' +
       '<p style="margin:0 0 10px"><button type="button" id="l30Refresh">Refresh links</button> ' +
-      '<a href="#profile/account" class="muted">Publish / update the Business Profile (Network card, Profile › Account)</a></p>';
-    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th><th>Status</th><th>Updated</th></tr></thead><tbody>';
+      '<button type="button" id="l30Check"' + (running || !d.linked ? ' disabled' : '') + '>' + (running ? (job.kind === 'google' ? 'Asking Google… ' : 'Checking… ') + job.done + ' / ' + job.total : 'Run checklist (all ' + d.linked + ' links)') + '</button> ' +
+      '<button type="button" id="l30Google"' + (running || !d.linked ? ' disabled' : '') + ' title="One SerpApi search per link, only for links without a Google answer yet">Confirm in Google</button> ' +
+      (sm.checked ? '<button type="button" id="l30Csv">Download report (CSV)</button> ' : '') +
+      '<a href="#profile/account" class="muted">Publish / update the Business Profile (Network card, Profile › Account)</a> <span class="muted" id="l30Msg">' + escapeHtml(l30.msg || '') + '</span></p>';
+    if (job && job.error) h += '<p class="net-warn bad" style="margin:0 0 8px">' + escapeHtml(job.error) + '</p>';
+    if (sm.checked) {
+      h += '<h3 style="margin:10px 0 4px">Checklist report · ' + sm.checked + ' of ' + d.linked + ' links checked' + (sm.google.asked ? ' · Google index: ' + sm.google.indexed + ' indexed, ' + sm.google.notIndexed + ' not found' : '') + '</h3>' +
+        '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Group</th><th>Check</th><th>Pass</th><th>Fail</th><th>n/a</th></tr></thead><tbody>';
+      sm.items.forEach(function(i){
+        var g = groups.filter(function(x){ return x.key === i.group; })[0];
+        h += '<tr><td>' + escapeHtml(g ? g.label : i.group) + '</td><td>' + escapeHtml(i.label) + '</td><td><span class="badge ok">' + i.pass + '</span></td><td>' + (i.fail ? '<span class="badge fail">' + i.fail + '</span>' : '<span class="muted">0</span>') + '</td><td class="muted">' + i.na + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto;margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th><th>Status</th><th>Checks</th><th>D · I · S · A · G</th><th>Google</th><th>Updated</th></tr></thead><tbody>';
     d.items.forEach(function(x){
-      var cls = x.url ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
+      var cls = x.url ? 'ok' : (x.status === 'error' ? 'fail' : 'pending'), c = x.check;
+      var g = !c || c.google === null || c.google === undefined ? '<span class="muted">—</span>' : c.google ? '<span class="badge ok">indexed</span>' : '<span class="badge fail">not found</span>';
       h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site) + '</span></td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
+        '<td>' + l30Chip(c) + '</td><td>' + l30GroupCells(c, groups) + l30Details(x, groups) + '</td><td>' + g + '</td>' +
         '<td class="muted">' + (x.updatedAt ? escapeHtml(fmtDate(x.updatedAt)) : '') + '</td></tr>';
     });
     box.innerHTML = h + '</tbody></table></div></section>';
-    document.getElementById('l30Refresh').addEventListener('click', function(){ mountLayer30(curCustomer()); });
+    document.getElementById('l30Refresh').addEventListener('click', function(){ l30.msg = ''; mountLayer30(curCustomer()); });
+    var run = function(path, body, ask){
+      if (ask && !window.confirm(ask)) return;
+      l30.msg = 'Starting…'; drawLayer30(box, d);
+      api('/customers/' + curCustomer().id + path, { method: 'POST', body: body || {} }).then(function(r){ l30.msg = 'Started for ' + r.links + ' links. This page keeps updating.'; mountLayer30(curCustomer()); })
+        .catch(function(e){ l30.msg = e.message; drawLayer30(box, d); });
+    };
+    document.getElementById('l30Check').addEventListener('click', function(){ run('/layer30/check', {}, null); });
+    document.getElementById('l30Google').addEventListener('click', function(){ run('/layer30/google', {}, 'Ask Google about the links that have no answer yet? This uses one SerpApi search per link.'); });
+    var csvb = document.getElementById('l30Csv'); if (csvb) csvb.addEventListener('click', function(){ l30Csv(d); });
   }
 
   // ---- Layer 31 · Guest Post 10: ten predefined blog sites, one post each, published through the network API as the Verified Author ----

@@ -7,6 +7,7 @@ import { NETWORK_SITES } from '../network/sites';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { LayersService } from './layers.service';
+import { GROUPS, Layer30CheckService } from './layer30-check.service';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
@@ -21,7 +22,14 @@ export class Layer30Service {
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly layers: LayersService,
+    private readonly checks: Layer30CheckService,
   ) {}
+
+  private async need30(customerId: string) {
+    if (!(await this.layers.layerSelected(customerId, 30))) throw new BadRequestException('Layer 30 is not part of this customer’s plan.');
+  }
+  async startChecks(customerId: string) { await this.need30(customerId); return this.checks.start(customerId); }
+  async startGoogle(customerId: string, limit?: number) { await this.need30(customerId); return this.checks.startGoogle(customerId, limit); }
 
   private async monthOf(customerId: string, month?: string): Promise<Project> {
     if (month) {
@@ -42,6 +50,7 @@ export class Layer30Service {
     const project = await this.monthOf(customerId, month);
     const rows = await this.results.find({ where: { customerId, kind: 'profile' } });
     const by = new Map(rows.map((r) => [r.site, r]));
+    const reps = await this.checks.reports(customerId);
     const items = NETWORK_SITES.map((s, i) => {
       const r = by.get(s.site);
       const linked = !!(r && r.url && ['created', 'exists', 'ok'].includes(r.status));
@@ -53,6 +62,7 @@ export class Layer30Service {
         status: r ? r.status : 'not sent',
         message: r && r.status === 'error' ? r.message : '',
         updatedAt: r ? r.updatedAt : null,
+        check: ((rep) => rep ? { checkedAt: rep.updatedAt, httpStatus: rep.httpStatus, passed: rep.passed, total: rep.total, message: rep.message, google: rep.googleIndexed, googleCheckedAt: rep.googleCheckedAt, items: rep.report ? JSON.parse(rep.report) : [] } : null)(reps.get(s.site)),
       };
     });
     const total = items.length;
@@ -80,7 +90,23 @@ export class Layer30Service {
       firstPublishedAt,
       updatedThisMonth: touched,
       items,
+      groups: GROUPS,
+      summary: this.summary(items),
+      checkJob: this.checks.job(customerId),
     };
+  }
+
+  // Per checklist item: how many of the checked links pass / fail / were not checked.
+  private summary(items: Array<{ check: any }>) {
+    const checked = items.filter((x) => x.check && x.check.items.length);
+    const map = new Map<string, { group: string; id: string; label: string; pass: number; fail: number; na: number }>();
+    for (const x of checked) for (const i of x.check.items) {
+      const m = map.get(i.group + '/' + i.id) || { group: i.group, id: i.id, label: i.label, pass: 0, fail: 0, na: 0 };
+      if (i.ok === true) m.pass++; else if (i.ok === false) m.fail++; else m.na++;
+      map.set(i.group + '/' + i.id, m);
+    }
+    const google = { indexed: items.filter((x) => x.check && x.check.google === true).length, notIndexed: items.filter((x) => x.check && x.check.google === false).length, asked: items.filter((x) => x.check && x.check.google !== null && x.check.google !== undefined).length };
+    return { checked: checked.length, items: Array.from(map.values()), google };
   }
 
   // Customer panel (x-api-key): complete=false (no html) until every site has returned its link.
