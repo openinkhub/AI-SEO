@@ -147,7 +147,7 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261222a"></script>
+<script src="profile-fields.js?v=20261222b"></script>
 <script src="network-panel.js?v=20261221h"></script>
 <script src="network-settings.js?v=20261217a"></script>
 <script>
@@ -3094,10 +3094,10 @@
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
     var lightSlots = PLAN_LIGHT[cust.servicePlan] || 0;
-    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots);
+    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_/.test(cust.servicePlan || ''));
     var groups = ProfileFields.groups();
     var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
-      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ' (duplicates allowed). The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
+      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_/.test(cust.servicePlan || '') ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ' (duplicates allowed). The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
       '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved. When every mandatory field is filled you can also press <b>Mark onboarding complete</b> here, on the customer\'s behalf.</p>');
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt

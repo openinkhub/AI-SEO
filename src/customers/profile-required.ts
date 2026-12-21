@@ -128,18 +128,26 @@ export const LIGHT_KEYS = [
   'brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
   'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords',
 ];
+// Guest Post plans also need the business classification and location (the Openink network refuses NA for these): same checks as the full form.
+export const GUEST_EXTRA_KEYS = [
+  'industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model',
+  'service_area', 'areas_served', 'country', 'state', 'town',
+];
+export const lightKeysFor = (guest: boolean): string[] => (guest ? [...LIGHT_KEYS, ...GUEST_EXTRA_KEYS] : LIGHT_KEYS);
 const PAGE_URL_RE = /^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i;
-export function validateLightProfile(profile: Profile, partial: boolean, slots = 6): string[] {
+export function validateLightProfile(profile: Profile, partial: boolean, slots = 6, guest = false): string[] {
   const out: string[] = [];
   const bad = (k: string, msg: string) => out.push(`${LABEL(k)} ${msg}`);
   const n = (c: number, w: string) => `${c} ${w}${c === 1 ? '' : 's'}`;
-  for (const k of LIGHT_KEYS) {
+  const keys = lightKeysFor(guest);
+  for (const k of keys) {
     if (partial && !(k in profile)) continue;
     const v = val(profile, k);
     if (isEmpty(v)) { bad(k, 'is required'); continue; }
     if (isNA(v)) { bad(k, 'cannot be NA'); continue; }
     const t = Array.isArray(v) ? '' : v;
     if (MAXLEN[k] && t.length > MAXLEN[k]) bad(k, `is too long (max ${MAXLEN[k]} characters)`);
+    else if (k === 'secondary_business_categories' && Array.isArray(v) && v.length > 5) bad(k, 'allows up to 5 categories');
     else if (k === 'seed_keywords' && Array.isArray(v) && v.length !== slots) bad(k, `needs exactly ${n(slots, 'keyword')} (you gave ${v.length})`);
     else if (k === 'target_pages' && Array.isArray(v)) {
       if (v.length !== slots) bad(k, `needs exactly ${n(slots, 'page link')} (you gave ${v.length})`);
@@ -147,7 +155,7 @@ export function validateLightProfile(profile: Profile, partial: boolean, slots =
     }
   }
   for (const r of FORMAT_RULES) for (const k of r.keys) {
-    if (!LIGHT_KEYS.includes(k) || (partial && !(k in profile))) continue;
+    if (!keys.includes(k) || (partial && !(k in profile))) continue;
     const v = val(profile, k);
     if (Array.isArray(v) || v === '' || isNA(v)) continue;
     if (!r.test(v)) bad(k, r.msg);

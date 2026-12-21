@@ -190,8 +190,11 @@ var ProfileFields = (function () {
   // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
     'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords'];
-  var mode = 'full', slots = 6;
-  function setMode(m, n) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; }
+  // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
+  var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
+  var mode = 'full', slots = 6, guest = false;
+  function setMode(m, n, g) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; }
+  function lightKeys() { return guest ? LIGHT_KEYS.concat(GUEST_EXTRA_KEYS) : LIGHT_KEYS; }
   function isLight() { return mode === 'light'; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
   function lightGroups() {
@@ -200,21 +203,23 @@ var ProfileFields = (function () {
     function pick(keys) { return keys.map(function (k) { return by[k]; }); }
     return [
       { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']) },
+      ].concat(guest ? [{ title: 'Business details (needed for your Guest Post author and business pages)', fields: pick(GUEST_EXTRA_KEYS) }] : []).concat([
       { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
       { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
-    ];
+    ]);
   }
   function groups() { return mode === 'light' ? lightGroups() : PROFILE_FIELD_GROUPS; }
   function validateLight(profile, partial) {
     profile = profile || {};
     var out = [];
     function bad(key, msg) { out.push({ key: key, label: LABELS[key] || key, msg: msg }); }
-    LIGHT_KEYS.forEach(function (k) {
+    lightKeys().forEach(function (k) {
       if (partial && !(k in profile)) return;
       var v = val(profile, k);
       if (empty(v)) { bad(k, 'is required'); return; }
       if (isNA(v)) { bad(k, 'cannot be NA'); return; }
       if (MAXLEN[k] && !Array.isArray(v) && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
+      else if (k === 'secondary_business_categories' && v.length > 5) bad(k, 'allows up to 5 categories');
       else if (k === 'seed_keywords' && v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'keyword') + ' (you gave ' + v.length + ')');
       else if (k === 'target_pages') {
         if (v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'page link') + ' (you gave ' + v.length + ')');
@@ -222,14 +227,14 @@ var ProfileFields = (function () {
       }
     });
     FORMAT_RULES.forEach(function (r) { r.keys.forEach(function (k) {
-      if (LIGHT_KEYS.indexOf(k) === -1 || (partial && !(k in profile))) return;
+      if (lightKeys().indexOf(k) === -1 || (partial && !(k in profile))) return;
       var v = val(profile, k);
       if (Array.isArray(v) || v === '' || isNA(v)) return;
       if (!r.test(v)) bad(k, r.msg);
     }); });
     return out;
   }
-  function isMandatory(key) { return mode === 'light' ? LIGHT_KEYS.indexOf(key) !== -1 : MANDATORY_KEYS.indexOf(key) !== -1; }
+  function isMandatory(key) { return mode === 'light' ? lightKeys().indexOf(key) !== -1 : MANDATORY_KEYS.indexOf(key) !== -1; }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
   function val(p, k) {
     var v = p[k];

@@ -58,7 +58,7 @@
   <div class="card" id="root"><p class="center-state">Loading…</p></div>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261222a"></script>
+<script src="profile-fields.js?v=20261222b"></script>
 <script>
 (function(){
   var token = new URLSearchParams(window.location.search).get('token');
@@ -123,7 +123,7 @@
   // to be separate from any individual section's save.
   function renderForm(data) {
     var profile = data.profile || {};
-    ProfileFields.setMode(data.mode, data.slots);
+    ProfileFields.setMode(data.mode, data.slots, data.guest);
     var light = ProfileFields.isLight();
     var groups = ProfileFields.groups();
     var html = '<h1>Welcome' + (data.companyName ? ', ' + escapeHtml(data.companyName) : '') + '!</h1>';
