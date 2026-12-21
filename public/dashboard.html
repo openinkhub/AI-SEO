@@ -1104,17 +1104,42 @@
 
   // ---- Guest Post sheet (Layers 31-34): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
   var gpSheetState = {};
+  // Word file of one blog: Upload button in its table row (the Excel sheet above the table must be uploaded first).
+  function gpRowCell(x) {
+    var pub = x.status === 'published', ok = x.sheetReady && !pub;
+    return '<button type="button" class="gp-up" data-no="' + x.no + '"' + (ok ? '' : ' disabled') + ' title="' + (pub ? 'Already published' : (x.sheetReady ? 'Upload the Word file (.docx) for this blog' : 'Upload the sheet (Excel) above first')) + '">' + (x.docFile ? 'Replace' : 'Upload') + '</button>' +
+      '<input type="file" class="gp-file" data-no="' + x.no + '" accept=".docx" style="display:none">' + (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '');
+  }
+  function gpWireRows(box, layer, base, month, reload) {
+    var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
+    Array.prototype.forEach.call(box.querySelectorAll('.gp-up'), function(b){
+      var no = b.getAttribute('data-no');
+      var inp = box.querySelector('.gp-file[data-no="' + no + '"]');
+      b.addEventListener('click', function(){ inp.value = ''; inp.click(); });
+      inp.addEventListener('change', function(){
+        var f = inp.files && inp.files[0]; if (!f) return;
+        var m = document.getElementById('gpMsg' + layer);
+        st.msg = 'Blog ' + no + ': uploading ' + f.name + '…'; if (m) m.textContent = st.msg;
+        b.disabled = true;
+        var fd = new FormData(); fd.append('files', f, f.name);
+        api(base + '/posts/' + no + '/doc?month=' + encodeURIComponent(month), { method: 'POST', body: fd }).then(function(r){
+          st.msg = 'Blog ' + no + ': saved ✓ SEO score ' + r.score + ' · ' + r.words + ' words' + (r.warnings && r.warnings.length ? ' · ' + r.warnings.join(' ') : '');
+          reload();
+        }).catch(function(e){ b.disabled = false; st.msg = e.message; if (m) m.textContent = st.msg; });
+      });
+    });
+  }
   function gpSheetMount(layer, base, month, reload) {
     var el = document.getElementById('gpSheet' + layer); if (!el) return;
     var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
     var q = '?month=' + encodeURIComponent(month);
     var paint = function(){
       var h = '<div style="border:1px solid var(--line,#d8dee9);border-radius:8px;padding:10px 12px;margin:0 0 12px">' +
-        '<b>Plan sheet and articles</b> <span class="muted">· 1. Download the sheet (the customer’s seed keywords and website pages are already in it) · 2. Write the articles in Word · 3. Upload the finished sheet and the Word files together</span>' +
+        '<b>Plan sheet and articles</b> <span class="muted">· 1. Download the sheet (the customer’s seed keywords and website pages are already in it) · 2. Fill it and upload the Excel sheet here · 3. Write each article in Word and upload it with the Upload button in that blog’s row below</span>' +
         '<p style="margin:8px 0"><button type="button" id="gpDl' + layer + '"' + (st.busy ? ' disabled' : '') + '>Download sheet (Excel)</button> ' +
-        '<input type="file" id="gpFiles' + layer + '" multiple accept=".xlsx,.docx" style="max-width:260px"> ' +
-        '<button type="button" id="gpUp' + layer + '"' + (st.busy ? ' disabled' : '') + '>Upload sheet + Word files</button> <span class="muted" id="gpMsg' + layer + '">' + escapeHtml(st.msg) + '</span></p>' +
-        '<p class="muted" style="margin:0">Name each Word file with the blog number first, e.g. <code>05-best-bike-mumbai.docx</code>. Uploading saves each article as a draft with its SEO score; then press “Publish all ready posts”. A published post is never changed by an upload.</p>';
+        '<input type="file" id="gpFiles' + layer + '" accept=".xlsx" style="max-width:260px"> ' +
+        '<button type="button" id="gpUp' + layer + '"' + (st.busy ? ' disabled' : '') + '>Upload sheet (Excel)</button> <span class="muted" id="gpMsg' + layer + '">' + escapeHtml(st.msg) + '</span></p>' +
+        '<p class="muted" style="margin:0">Only the Excel sheet is uploaded here; it saves every blog’s plan details. Then upload each Word file (any file name) with the Upload button in that blog’s row. Each upload saves the article as a draft with its SEO score; then press “Publish all ready posts”. A published post is never changed by an upload.</p>';
       var r = st.result;
       if (r) {
         h += '<p style="margin:10px 0 4px"><b>' + r.saved + '</b> saved with article · <b>' + r.partial + '</b> saved without Word file · <b>' + r.blocked + '</b> blocked · <b>' + r.skipped + '</b> already published</p>';
@@ -1140,9 +1165,9 @@
       });
       document.getElementById('gpUp' + layer).addEventListener('click', function(){
         var fl = document.getElementById('gpFiles' + layer).files;
-        if (!fl || !fl.length) { st.msg = 'Choose the sheet (.xlsx) and the Word files (.docx) first.'; paint(); return; }
+        if (!fl || !fl.length) { st.msg = 'Choose the sheet (.xlsx) first.'; paint(); return; }
         var fd = new FormData(); Array.prototype.forEach.call(fl, function(f){ fd.append('files', f, f.name); });
-        st.busy = true; st.msg = 'Uploading and checking ' + fl.length + ' file(s)…'; paint();
+        st.busy = true; st.msg = 'Uploading and checking the sheet…'; paint();
         api(base + '/import' + q, { method: 'POST', body: fd }).then(function(r){
           st.busy = false; st.result = r; st.msg = 'Done ✓'; reload();
         }).catch(function(e){ st.busy = false; st.msg = e.message; paint(); });
@@ -1174,11 +1199,11 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1189,6 +1214,7 @@
     h += '</tbody></table></div><div id="l31Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(31, l31Base(), l31.month, loadLayer31);
+    gpWireRows(box, 31, l31Base(), l31.month, loadLayer31);
     document.getElementById('l31All').addEventListener('click', function(){
       document.getElementById('l31Msg').textContent = 'Starting…';
       api(l31Base() + '/publish-all?month=' + encodeURIComponent(l31.month), { method: 'POST', body: {} }).then(function(){ loadLayer31(); })
@@ -1277,11 +1303,11 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1292,6 +1318,7 @@
     h += '</tbody></table></div><div id="l32Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(32, l32Base(), l32.month, loadLayer32);
+    gpWireRows(box, 32, l32Base(), l32.month, loadLayer32);
     document.getElementById('l32All').addEventListener('click', function(){
       document.getElementById('l32Msg').textContent = 'Starting…';
       api(l32Base() + '/publish-all?month=' + encodeURIComponent(l32.month), { method: 'POST', body: {} }).then(function(){ loadLayer32(); })
@@ -1380,11 +1407,11 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1395,6 +1422,7 @@
     h += '</tbody></table></div><div id="l33Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(33, l33Base(), l33.month, loadLayer33);
+    gpWireRows(box, 33, l33Base(), l33.month, loadLayer33);
     document.getElementById('l33All').addEventListener('click', function(){
       document.getElementById('l33Msg').textContent = 'Starting…';
       api(l33Base() + '/publish-all?month=' + encodeURIComponent(l33.month), { method: 'POST', body: {} }).then(function(){ loadLayer33(); })
@@ -1483,11 +1511,11 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1498,6 +1526,7 @@
     h += '</tbody></table></div><div id="l34Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(34, l34Base(), l34.month, loadLayer34);
+    gpWireRows(box, 34, l34Base(), l34.month, loadLayer34);
     document.getElementById('l34All').addEventListener('click', function(){
       document.getElementById('l34Msg').textContent = 'Starting…';
       api(l34Base() + '/publish-all?month=' + encodeURIComponent(l34.month), { method: 'POST', body: {} }).then(function(){ loadLayer34(); })

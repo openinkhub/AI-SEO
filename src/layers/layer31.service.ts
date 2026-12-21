@@ -90,6 +90,7 @@ export class Layer31Service {
       no, site: r.site, name: siteName(r.site), ref: r.ref, title: r.title, seoTitle: r.seoTitle, metaDescription: r.metaDescription,
       keyword: r.keyword, category: r.category, imageUrl: r.imageUrl, status: r.status, url: r.url, publishedAt: r.publishedAt,
       message: r.message, attempts: r.attempts, seoScore: r.seoScore, metrics: r.metrics, live: r.live, hasContent: !!(r.content && r.content.trim()),
+      sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
       ...(withBody ? { content: r.content || '' } : {}),
     };
   }

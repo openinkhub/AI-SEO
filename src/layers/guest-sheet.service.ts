@@ -118,6 +118,48 @@ export class GuestSheetService {
     return { buffer, filename: `Guest-Post-${GUEST_LAYERS[layer].sites.length}_${slug}_M${p.monthIndex}.xlsx` };
   }
 
+  // One Word file for one blog (the Upload button in its table row): uses the plan details already saved from the sheet.
+  async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }): Promise<SheetRowResult> {
+    await this.gp.mustBeSelected(layer, customerId);
+    const p = await this.gp.monthOf(customerId, month);
+    const sites = GUEST_LAYERS[layer].sites;
+    if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Blog number must be 1-${sites.length}.`);
+    const { kws, pages } = await this.onboarding(layer, customerId);
+    const existing = await this.gp.ensure(layer, p);
+    const row = existing.find((r) => r.site === sites[no - 1])!;
+    if (row.status === 'published') throw new BadRequestException(`Blog ${no} is already published; it is not changed.`);
+    const sh = row.sheet as Record<string, any> | null;
+    if (!sh) throw new BadRequestException(`Blog ${no} has no plan details yet. Upload the sheet (Excel) above first, then upload the Word file here.`);
+    if (!/\.docx$/i.test(file.originalname)) throw new BadRequestException('Choose a Word file (.docx).');
+    if (!(file.buffer.length > 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b)) throw new BadRequestException(`"${file.originalname}" is not a valid Word (.docx) file.`);
+    if (file.buffer.length > MAX_DOC) throw new BadRequestException(`"${file.originalname}" is larger than 8 MB.`);
+    let html = ''; let docTitle: string | null = null;
+    try { const r = await docxToHtml(file.buffer); html = r.html; docTitle = r.title; } catch { throw new BadRequestException(`"${file.originalname}" could not be read.`); }
+    if (plain(html).length < 100) throw new BadRequestException(`"${file.originalname}" has no article text.`);
+    const prim = Number(sh.primary);
+    const plan = {
+      anchorText: String(sh.anchorText || ''), targetUrl: String(sh.targetUrl || (prim >= 1 && prim <= pages.length ? pages[prim - 1] : '')), nofollow: /no\s*follow/i.test(String(sh.linkType || '')),
+      placement: String(sh.placement || ''), page2Url: String(sh.page2Url || ''), anchor2: String(sh.anchor2 || ''),
+      outboundUrl: String(sh.outboundUrl || ''), outboundAnchor: String(sh.outboundAnchor || ''), sourceUrl: String(sh.sourceUrl || ''), sourceName: String(sh.sourceName || ''),
+      faq: Array.isArray(sh.faq) ? (sh.faq as { q: string; a: string }[]) : [],
+    };
+    const a = assemble(html, plan);
+    if (a.problems.length) throw new BadRequestException(`Blog ${no}: ${a.problems.join(' ')}`);
+    const host = await this.gp.host(customerId);
+    if (!row.title) row.title = (docTitle || '').slice(0, 300) || null;
+    if (!row.keyword && prim >= 1 && prim <= kws.length) row.keyword = kws[prim - 1].slice(0, 120);
+    row.content = a.html.slice(0, 400000);
+    row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, uploadedAt: new Date().toISOString() };
+    const m = this.gp.metricsOf(row, host);
+    row.metrics = m; row.seoScore = m.score;
+    row.message = null; if (row.status === 'error') row.status = 'draft';
+    await this.repo.save(row);
+    await this.layers.markInProgress(customerId, p.monthIndex, layer);
+    const res: SheetRowResult = { no, site: row.site, result: 'saved', score: m.score, words: m.words, problems: [], warnings: [...a.warnings] };
+    if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
+    return res;
+  }
+
   async importFiles(layer: number, customerId: string, month: string | undefined, files: { originalname: string; buffer: Buffer }[]): Promise<SheetImportResult> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
@@ -125,7 +167,7 @@ export class GuestSheetService {
     const sheets = files.filter((f) => /\.xlsx$/i.test(f.originalname));
     const docs = files.filter((f) => /\.docx$/i.test(f.originalname));
     const other = files.filter((f) => !/\.(xlsx|docx)$/i.test(f.originalname));
-    if (sheets.length !== 1) throw new BadRequestException(sheets.length ? 'Upload one sheet (.xlsx) at a time.' : 'The sheet (.xlsx) is missing. Upload it together with the Word files.');
+    if (sheets.length !== 1) throw new BadRequestException(sheets.length ? 'Upload one sheet (.xlsx) at a time.' : 'The sheet (.xlsx) is missing. Choose the Excel sheet; the Word files are uploaded one by one in the blog rows.');
     const notes: string[] = [];
     if (other.length) notes.push(`Ignored (not .xlsx or .docx): ${other.map((f) => f.originalname).join(', ')}`);
     const isZip = (b: Buffer) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
@@ -180,7 +222,8 @@ export class GuestSheetService {
       }
       const dlist = docByNo.get(no) || [];
       const title0 = mTxt(5);
-      if (!title0 && !dlist.length) continue; // nothing prepared for this blog yet
+      const stored = !dlist.length && typeof row.sheet?.docHtml === 'string' && !!row.sheet.docHtml; // Word file uploaded earlier from the row button: re-used when the sheet is uploaded again
+      if (!title0 && !dlist.length && !stored) continue; // nothing prepared for this blog yet
       const res: SheetRowResult = { no, site, result: 'saved', problems: [], warnings: [] };
       out.rows.push(res);
       if (row.status === 'published') { res.result = 'skipped'; res.warnings.push('Already published, left unchanged.'); out.skipped++; continue; }
@@ -188,6 +231,7 @@ export class GuestSheetService {
       if (!prim || prim < 1 || prim > kws.length) res.problems.push(`Primary # must be 1-${kws.length}.`);
       if (dlist.length > 1) res.problems.push(`More than one Word file starts with ${no}: ${dlist.map((d) => d.originalname).join(', ')}.`);
       let html = ''; let docTitle: string | null = null;
+      if (stored) { html = String(row.sheet!.docHtml); docTitle = (row.sheet!.docTitle as string) || null; }
       if (dlist.length === 1) {
         const d = dlist[0];
         if (!isZip(d.buffer)) res.problems.push(`"${d.originalname}" is not a valid Word (.docx) file.`);
@@ -207,10 +251,12 @@ export class GuestSheetService {
       };
       const p2 = parseInt(lTxt(14), 10);
       if (p2 >= 1 && p2 <= pages.length) plan.page2Url = pages[p2 - 1];
-      if (dlist.length === 1 && !res.problems.length) {
+      const haveDoc = dlist.length === 1 || stored;
+      const rawHtml = html;
+      if (haveDoc && !res.problems.length) {
         const a = assemble(html, plan);
         res.problems.push(...a.problems); res.warnings.push(...a.warnings); html = a.html;
-      } else if (!dlist.length) res.warnings.push(`No Word file found (name it ${String(no).padStart(2, '0')}-<slug>.docx). Sheet details saved.`);
+      } else if (!haveDoc) res.warnings.push('No Word file yet: upload it with the button in this blog\'s row. Sheet details saved.');
       if (res.problems.length) { res.result = 'blocked'; out.blocked++; continue; }
       row.title = title.slice(0, 300) || null; row.keyword = keyword.slice(0, 120) || null;
       row.seoTitle = mTxt(6).slice(0, 200) || null; row.metaDescription = mTxt(7).slice(0, 400) || null;
@@ -219,13 +265,14 @@ export class GuestSheetService {
         topic: mTxt(4), slug: mTxt(8), primary: prim, secondary: mTxt(12), additional: mTxt(13), imageAlt: mTxt(16), wordTarget: parseInt(mTxt(17), 10) || null,
         aeo: mTxt(18).slice(0, 1000), excerpt: mTxt(19), anchorText: plan.anchorText, anchorType: lTxt(7), linkType: lTxt(8), placement: plan.placement,
         targetUrl, outboundUrl: plan.outboundUrl, outboundAnchor: plan.outboundAnchor, sourceUrl: plan.sourceUrl, sourceName: plan.sourceName,
-        page2Url: plan.page2Url, anchor2: plan.anchor2, faq: plan.faq, docFile: dlist[0]?.originalname || null, uploadedAt: new Date().toISOString(),
+        page2Url: plan.page2Url, anchor2: plan.anchor2, faq: plan.faq, docFile: dlist[0]?.originalname || (row.sheet?.docFile as string) || null,
+        docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, uploadedAt: new Date().toISOString(),
       };
       if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
-      if (dlist.length === 1) row.content = html.slice(0, 400000);
+      if (haveDoc) row.content = html.slice(0, 400000);
       const m = this.gp.metricsOf(row, host);
       row.metrics = m; row.seoScore = m.score;
-      if (dlist.length === 1) {
+      if (haveDoc) {
         res.score = m.score; res.words = m.words; res.result = 'saved';
         if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
         out.saved++;

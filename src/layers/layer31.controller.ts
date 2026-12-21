@@ -24,6 +24,11 @@ export class Layer31Controller {
     if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
     return this.sheet.importFiles(31, id, month, files);
   }
+  // One Word file for one blog (the Upload button in the blog's row); the sheet must be uploaded first.
+  @Post('posts/:no/doc') @UseInterceptors(UPLOAD) uploadDoc(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the Word file (.docx).');
+    return this.sheet.importDoc(31, id, month, no, files[0]);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(31, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
@@ -57,6 +62,11 @@ export class Layer32Controller {
   @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
     if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
     return this.sheet.importFiles(32, id, month, files);
+  }
+  // One Word file for one blog (the Upload button in the blog's row); the sheet must be uploaded first.
+  @Post('posts/:no/doc') @UseInterceptors(UPLOAD) uploadDoc(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the Word file (.docx).');
+    return this.sheet.importDoc(32, id, month, no, files[0]);
   }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(32, id, month); }
@@ -92,6 +102,11 @@ export class Layer33Controller {
     if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
     return this.sheet.importFiles(33, id, month, files);
   }
+  // One Word file for one blog (the Upload button in the blog's row); the sheet must be uploaded first.
+  @Post('posts/:no/doc') @UseInterceptors(UPLOAD) uploadDoc(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the Word file (.docx).');
+    return this.sheet.importDoc(33, id, month, no, files[0]);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(33, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
@@ -125,6 +140,11 @@ export class Layer34Controller {
   @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
     if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
     return this.sheet.importFiles(34, id, month, files);
+  }
+  // One Word file for one blog (the Upload button in the blog's row); the sheet must be uploaded first.
+  @Post('posts/:no/doc') @UseInterceptors(UPLOAD) uploadDoc(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the Word file (.docx).');
+    return this.sheet.importDoc(34, id, month, no, files[0]);
   }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(34, id, month); }
