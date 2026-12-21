@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
@@ -12,7 +12,7 @@ const clean = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u00
 // Public sign-up from the customer panel site: email, password and website only. The account works at once (log in, then choose
 // the service); onboarding and the month cycle start later (see PlanService and OnboardingService).
 @Injectable()
-export class SignupService {
+export class SignupService implements OnApplicationBootstrap {
   private readonly log = new Logger('Signup');
   private readonly hits = new Map<string, number[]>();
 
@@ -20,6 +20,26 @@ export class SignupService {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     @InjectRepository(CustomerAccount) private readonly accounts: Repository<CustomerAccount>,
   ) {}
+
+  // User ids are plain numbers (there is no WordPress any more): the next one after the highest number in use, starting at 1001.
+  private async nextUserId(): Promise<string> {
+    const r = await this.customers.createQueryBuilder('c').select("MAX(CAST(c.wpUserId AS UNSIGNED))", 'm').where("c.wpUserId REGEXP '^[0-9]{1,15}$'").getRawOne();
+    return String(Math.max(Number(r?.m) || 0, 1000) + 1);
+  }
+
+  // One-time: sign-ups made before this rule have an oh-<hex> id. Give them a number (customer and login account together).
+  async onApplicationBootstrap() {
+    try {
+      const old = await this.customers.createQueryBuilder('c').where("c.wpUserId LIKE 'oh-%'").orderBy('c.createdAt', 'ASC').getMany();
+      for (const c of old) {
+        const was = c.wpUserId!;
+        c.wpUserId = await this.nextUserId();
+        await this.customers.save(c);
+        await this.accounts.update({ customerId: c.id }, { wpUserId: c.wpUserId });
+        this.log.log(`User id ${was} -> ${c.wpUserId} (${c.companyName})`);
+      }
+    } catch (e: any) { this.log.warn(`User id conversion skipped: ${e?.message}`); }
+  }
 
   // Requests arrive through the panel server, so one shared cap protects the Engine (the panel server limits each visitor itself).
   private throttle(key: string, max = 60) {
@@ -59,9 +79,11 @@ export class SignupService {
       signupIp: ip || null, signupUserAgent: clean(body?.clientUa, 200) || null, signupAt: new Date(),
       status: CustomerStatus.ONBOARDING, loginBlocked: false,
     } as Partial<Customer>));
-    // Layer results and invoices are looked up by this id (WordPress-synced customers use their WP user id): give a sign-up customer a stable id of its own.
-    saved.wpUserId = 'oh-' + saved.id.replace(/-/g, '').slice(0, 20);
-    await this.customers.save(saved);
+    // Layer results and invoices are looked up by this id (WordPress-synced customers use their WP user id): give a sign-up customer a stable numeric id of its own.
+    for (let attempt = 0; ; attempt++) {
+      saved.wpUserId = await this.nextUserId();
+      try { await this.customers.save(saved); break; } catch (e: any) { if (attempt >= 5 || !/ER_DUP_ENTRY|UNIQUE/i.test(String(e?.code || e?.message))) throw e; }
+    }
     await this.accounts.save(this.accounts.create({
       customerId: saved.id, wpUserId: saved.wpUserId, login: email.slice(0, 60), email: email.slice(0, 100), passwordHash: await hashPassword(password), hashKind: 'bcrypt', lastLoginAt: null,
     }));
