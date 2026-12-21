@@ -78,7 +78,10 @@ var NetworkPanel = (function () {
         if (!S.timer) S.timer = setInterval(function () { load(false); }, 3000);
         return;
       }
-      var b = $('netSteps'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + esc(err.message) + '</p>';
+      // First load while the Engine is restarting: say so and keep trying (it comes up within a minute or two).
+      var b = $('netSteps'); if (b) b.innerHTML = '<p class="muted">The Engine is not answering yet (' + esc(err.message) + '). Trying again every few seconds…</p>';
+      if (S.retry) clearTimeout(S.retry);
+      S.retry = setTimeout(function () { S.retry = null; if (cid === S.cid && $('netSteps') && !S.state) load(first); }, 3000);
     });
   }
 
