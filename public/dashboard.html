@@ -180,7 +180,7 @@
         throw new Error('Unauthorized');
       }
       var ct = res.headers.get('content-type') || '';
-      if (ct.indexOf('text/html') !== -1) return res.text().then(function(t){ return { __html: t, ok: res.ok }; });
+      if (ct.indexOf('text/html') !== -1) return res.text().then(function(t){ return { __html: t, ok: res.ok, status: res.status }; });
       return res.text().then(function(txt){
         var data = null;
         try { data = txt ? JSON.parse(txt) : null; } catch(e) {}
@@ -1105,28 +1105,46 @@
   // ---- Guest Post sheet (Layers 31-34): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
   var gpSheetState = {};
   // Word file of one blog: Upload button in its table row (the Excel sheet above the table must be uploaded first).
-  function gpRowCell(x) {
+  function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady && !pub;
+    var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
     return '<button type="button" class="gp-up" data-no="' + x.no + '"' + (ok ? '' : ' disabled') + ' title="' + (pub ? 'Already published' : (x.sheetReady ? 'Upload the Word file (.docx) for this blog' : 'Upload the sheet (Excel) above first')) + '">' + (x.docFile ? 'Replace' : 'Upload') + '</button>' +
-      '<input type="file" class="gp-file" data-no="' + x.no + '" accept=".docx" style="display:none">' + (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '');
+      (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
+      (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
+      (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
   }
   function gpWireRows(box, layer, base, month, reload) {
-    var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
-    Array.prototype.forEach.call(box.querySelectorAll('.gp-up'), function(b){
-      var no = b.getAttribute('data-no');
-      var inp = box.querySelector('.gp-file[data-no="' + no + '"]');
-      b.addEventListener('click', function(){ inp.value = ''; inp.click(); });
+    box._gp = { layer: layer, base: base, month: month, reload: reload };
+    if (box._gpWired) return; box._gpWired = true; // one listener per box; it reads the current layer, customer and month when a button is pressed
+    box.addEventListener('click', function(ev){
+      var c = box._gp; var layer = c.layer, base = c.base, month = c.month, reload = c.reload;
+      var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
+      st.log = st.log || {};
+      var say = function(t){ st.msg = t; var m = document.getElementById('gpMsg' + layer); if (m) m.textContent = t; };
+      var htmlText = function(h){ return String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); };
+      // The file chooser is created when the button is pressed, so a table redraw (after the previous upload) can never lose the chosen file.
+      var b = ev.target && ev.target.closest ? ev.target.closest('.gp-up') : null; if (!b || b.disabled) return;
+      var no = b.getAttribute('data-no'); var key = base + '#' + no;
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx'; inp.style.display = 'none'; document.body.appendChild(inp);
       inp.addEventListener('change', function(){
-        var f = inp.files && inp.files[0]; if (!f) return;
-        var m = document.getElementById('gpMsg' + layer);
-        st.msg = 'Blog ' + no + ': uploading ' + f.name + '…'; if (m) m.textContent = st.msg;
-        b.disabled = true;
+        var f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+        say('Blog ' + no + ': uploading ' + f.name + '…');
+        delete st.log[key]; b.disabled = true;
         var fd = new FormData(); fd.append('files', f, f.name);
         api(base + '/posts/' + no + '/doc?month=' + encodeURIComponent(month), { method: 'POST', body: fd }).then(function(r){
-          st.msg = 'Blog ' + no + ': saved ✓ SEO score ' + r.score + ' · ' + r.words + ' words' + (r.warnings && r.warnings.length ? ' · ' + r.warnings.join(' ') : '');
+          if (!r || r.__html !== undefined || r.result !== 'saved') {
+            var why = r && r.__html !== undefined ? 'The server answered with a web page instead of data (HTTP ' + (r.status || '?') + '): ' + (htmlText(r.__html) || 'no text') : 'Unexpected answer from the server.';
+            throw new Error(why);
+          }
+          st.log[key] = { ok: true, text: f.name + ' · SEO ' + r.score + ' · ' + r.words + ' words' + (r.warnings && r.warnings.length ? ' · ' + r.warnings.join(' ') : '') };
+          say('Blog ' + no + ': saved ✓ SEO score ' + r.score + ' · ' + r.words + ' words' + (r.warnings && r.warnings.length ? ' · ' + r.warnings.join(' ') : ''));
           reload();
-        }).catch(function(e){ b.disabled = false; st.msg = e.message; if (m) m.textContent = st.msg; });
+        }).catch(function(e){
+          var t = (e && e.message) ? e.message : 'Upload failed (no reason given by the server). Check the connection and try again.';
+          st.log[key] = { ok: false, text: t }; b.disabled = false; say('Blog ' + no + ' FAILED: ' + t); reload();
+        });
       });
+      inp.click();
     });
   }
   function gpSheetMount(layer, base, month, reload) {
@@ -1203,7 +1221,7 @@
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + gpRowCell(x, 31) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1307,7 +1325,7 @@
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + gpRowCell(x, 32) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1411,7 +1429,7 @@
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + gpRowCell(x, 33) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
@@ -1515,7 +1533,7 @@
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
-        '<td>' + gpRowCell(x) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + gpRowCell(x, 34) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
