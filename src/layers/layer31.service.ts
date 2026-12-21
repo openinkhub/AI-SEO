@@ -174,7 +174,20 @@ export class Layer31Service {
       if (r.ok) {
         row.status = 'published'; row.url = r.url || row.url; row.publishedAt = row.publishedAt || new Date(); row.message = r.message?.slice(0, 600) || null;
         if (row.url) row.live = await checkLivePage(row.url, row.title!, host);
-      } else { row.status = 'error'; row.message = (r.message || `HTTP ${r.http}`).slice(0, 600); }
+      } else {
+        row.status = 'error';
+        // Evidence for a rejection: what the site said besides the message, and what was really sent (links, paragraphs, words).
+        let extra = '';
+        try {
+          const b: Record<string, unknown> = { ...(r.body || {}) }; delete b.message; delete b.status;
+          const safe = JSON.stringify(b, (k, v) => (/key|token|secret|signature|password|email/i.test(k) ? undefined : v));
+          if (safe && safe !== '{}') extra += ` [site: ${safe.slice(0, 260)}]`;
+        } catch { /* ignore */ }
+        const html = row.content || '';
+        const hrefs = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((m) => m[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60));
+        extra += ` [sent: ${hrefs.length} link(s) ${hrefs.join(', ')}; ${(html.match(/<p>/gi) || []).length} paragraphs; ${m.words} words]`;
+        row.message = ((r.message || `HTTP ${r.http}`).slice(0, 300) + extra).slice(0, 600);
+      }
     } catch (e: any) {
       row.status = 'error';
       const msg = e?.response?.message;

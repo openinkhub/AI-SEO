@@ -423,7 +423,7 @@ export class NetworkService implements OnApplicationBootstrap {
     await this.docRepo.save(doc);
     const b = r.body ?? {};
     return {
-      ok: r.ok, http: r.http, status: r.status, message: r.message,
+      ok: r.ok, http: r.http, status: r.status, message: r.message, body: r.ok ? null : (r.body ?? null),
       url: r.ok && typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 500) : null,
       postId: b.post_id != null ? String(b.post_id) : null,
       postStatus: typeof b.post_status === 'string' ? b.post_status : null,
