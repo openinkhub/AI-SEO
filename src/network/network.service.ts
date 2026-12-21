@@ -14,7 +14,8 @@ import { NetworkResult } from './network-result.entity';
 import { authorFields, authorOverrides, authorValueProblems } from './author-details';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
-export type Scope = 'all' | 'live' | 'custom';
+// 'missing' = only the sites that have no saved result yet for this step (continues a run that stopped part-way).
+export type Scope = 'all' | 'live' | 'custom' | 'missing';
 interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
@@ -156,7 +157,13 @@ export class NetworkService {
     const key = kind === 'ping' ? GLOBAL : customerId;
     const running = this.jobs.get(key);
     if (running && !running.finishedAt) throw new BadRequestException('A network call is already running. Wait for it to finish.');
-    let sites = this.sitesFor(scope, custom);
+    let sites = this.sitesFor(scope === 'missing' ? 'all' : scope, custom);
+    if (scope === 'missing') {
+      const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
+      const have = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } })).map((r) => r.site));
+      sites = sites.filter((s) => !have.has(s));
+      if (!sites.length) throw new BadRequestException('Every network site already has a result for this step.');
+    }
     let built: Built = { payload: {}, problems: [] };
     if (cust) {
       built = this.build(kind, cust, opts);

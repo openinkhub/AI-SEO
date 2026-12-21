@@ -83,7 +83,7 @@ var NetworkPanel = (function () {
   function drawOpts() {
     $('netOpts').innerHTML = '<div class="net-opts">' +
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
-      '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
+      '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="missing">Only sites without a result yet (continue a run that stopped)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
       '<div class="muted" style="font-size:11px;align-self:end">Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.</div></div>';
     $('netScope').addEventListener('change', function () { $('netSites').style.display = $('netScope').value === 'custom' ? '' : 'none'; });
@@ -121,6 +121,7 @@ var NetworkPanel = (function () {
       if (rows.length) h += '<span class="muted" style="font-size:12px">' + (cn.ok ? '<span class="badge ok">' + cn.ok + ' ok</span> ' : '') + (cn.err ? '<span class="badge fail">' + cn.err + ' failed</span> ' : '') + 'last run ' + esc(when(cn.last)) + ' · <a href="#" data-net-toggle="' + s.kind + '">' + (S.open[s.kind] ? 'hide sites' : 'show sites') + '</a></span>';
       else h += '<span class="muted" style="font-size:12px">Not run yet</span>';
       h += '</div>';
+      if (rows.length && s.kind !== 'keys' && rows.length < c.sites && !running) h += '<div class="net-warn bad" style="margin-top:6px">' + (c.sites - rows.length) + ' of ' + c.sites + ' sites have no result for this step (the run stopped before reaching them). Set Sites to “Only sites without a result yet” and run it again.</div>';
       if (running) h += '<div class="muted" style="font-size:12px;margin-top:6px">Running… ' + job.done + ' of ' + job.total + ' sites answered</div><div class="net-bar"><i style="width:' + Math.round(job.done / Math.max(1, job.total) * 100) + '%"></i></div>';
       if (S.msg[s.kind]) h += '<div class="net-fix">' + S.msg[s.kind] + '</div>';
       if (problems.length) h += '<div class="net-fix"><b>Fix before sending (' + (s.kind === 'account' || s.kind === 'author' ? 'Verified Author card above, or the Company Profile' : 'Company Profile') + '):</b><ul>' + problems.slice(0, 20).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + (problems.length > 20 ? '<li>…and ' + (problems.length - 20) + ' more</li>' : '') + '</ul></div>';
@@ -375,6 +376,7 @@ var NetworkPanel = (function () {
     var c = S.state.config;
     if (o.scope === 'live') return c.liveSites + ' live sites';
     if (o.scope === 'custom') return 'the sites you listed';
+    if (o.scope === 'missing') return 'the sites that have no result yet';
     return 'all ' + c.sites + ' network sites';
   }
 
