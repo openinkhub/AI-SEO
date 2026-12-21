@@ -36,7 +36,7 @@ var NetworkPanel = (function () {
 
   function render(box, cust, api) {
     stop();
-    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, api: api, cust: cust, box: box };
+    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, api: api, cust: cust, box: box };
     box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
       '<p class="lead">Admin only. The Engine signs each call with the network private key (kept in the server settings, never on this page) and sends it to the Openink network sites. Details come from this customer\'s Company Profile; nothing is sent while a call still has problems listed.</p>' +
@@ -169,11 +169,11 @@ var NetworkPanel = (function () {
       ck('netComms', o.commsConsent, 'The person agreed to email &amp; WhatsApp messages (logged as a consent record)') +
       ck('netBiz', o.businessReviewApproved, 'I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)') +
       ck('netNotify', o.sendNotification, 'Email the person their login details from each site');
-    h += '</div><div class="net-row"><button type="button" class="primary" id="netAuSave">Save author details &amp; settings</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
+    h += '</div><div class="net-row"><button type="button" class="primary' + (S.authorSaved ? ' saved' : '') + '" id="netAuSave">' + (S.authorSaved ? 'Saved \u2713' : 'Save author details &amp; settings') + '</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
     box.innerHTML = h;
     S.authorDirty = false;
     var form = $('netAuForm');
-    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
+    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; S.authorSaved = false; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
     $('netAuSave').addEventListener('click', saveAuthor);
     Array.prototype.forEach.call(form.querySelectorAll('[data-au-file]'), function (inp) { inp.addEventListener('change', function () { uploadAuthorPhoto(inp); }); });
   }
@@ -187,7 +187,7 @@ var NetworkPanel = (function () {
     var fd = new FormData(); fd.append('file', f);
     S.api('/customers/' + cid + '/logo', { method: 'POST', body: fd }).then(function (r) {
       if (cid !== S.cid) return;
-      var el = $('netAu_' + key); if (el) { el.value = r.url; S.authorDirty = true; }
+      var el = $('netAu_' + key); if (el) { el.value = r.url; S.authorDirty = true; S.authorSaved = false; }
       msg.textContent = 'Uploaded - save the author details to keep it.';
     }).catch(function (err) { msg.textContent = 'Upload failed: ' + err.message; }).then(function () { inp.value = ''; });
   }
@@ -201,7 +201,7 @@ var NetworkPanel = (function () {
     });
     btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
     S.api('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values, options: opts().options })) } })
-      .then(function () { if (cid !== S.cid) return; S.authorDirty = false; return load(false).then(function () { drawAuthor(true); var b = $('netAuSave'); if (b) { b.textContent = 'Saved \u2713'; b.classList.add('saved'); } }); })
+      .then(function () { if (cid !== S.cid) return; S.authorDirty = false; S.authorSaved = true; return load(false).then(function () { drawAuthor(true); var b = $('netAuSave'); if (b) { b.textContent = 'Saved \u2713'; b.classList.add('saved'); } }); })
       .catch(function (err) { var m = err.message; msg.style.color = 'var(--fail)'; msg.innerHTML = Array.isArray(m) ? m.map(esc).join('; ') : esc(m); btn.disabled = false; });
   }
 
