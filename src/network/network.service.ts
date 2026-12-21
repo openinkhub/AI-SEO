@@ -179,6 +179,10 @@ export class NetworkService {
     row.http = r.http;
     let message = String(r.message || '');
     if (typeof b.api_key === 'string' && b.api_key) message = message.split(b.api_key).join('[key]');
+    // A Business Profile call for an email with no login account on that site is answered with the account's personal-detail errors.
+    if (kind === 'profile' && r.http === 422 && /full_name: required/i.test(message)) {
+      message = 'No login account for this email on this site yet. Run step 1 (Create login account) and step 2 (Verified Author) first, then run this step again.';
+    }
     row.message = message.slice(0, 600);
     row.url = this.pickUrl(b);
     row.mode = typeof b.mode === 'string' ? b.mode.slice(0, 12) : null;
