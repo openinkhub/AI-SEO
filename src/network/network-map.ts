@@ -330,6 +330,7 @@ export interface ArticleInput {
   ref?: string; title?: string; content?: string; status?: string; subtitle?: string; category?: string; tags?: string | string[];
   featured_image_url?: string; seo_title?: string; meta_description?: string; target_keyword_1?: string; target_keyword_2?: string;
   answer_summary?: string; external_url?: string; published_at?: string; // back-dated article (plugin 4.18.15+)
+  target_url?: string; featured_image_alt?: string; check_only?: boolean; // plugin 4.18.21+: exact Target Website Page address, image alt text, screen without saving
 }
 export const REF_RE = /^[A-Za-z0-9._:-]{1,100}$/;
 const HTTPS_RE = /^https:\/\/[^\s]+$/i;
@@ -363,6 +364,11 @@ export function buildArticle(a: ArticleInput, email: string, registeredAt?: stri
   for (const [src, dst, max] of opt) { const v = t((a as any)[src], max); if (v) fields[dst] = v; }
   if (tags.length) fields.tags = tags;
   if (img) fields.featured_image_url = img;
+  const tu = t(a.target_url, 500);
+  if (tu && !/^https?:\/\/[^\s]+$/i.test(tu)) problems.push('Target URL must be an http(s) link');
+  else if (tu) fields.target_url = tu;
+  const alt = t(a.featured_image_alt, 150);
+  if (alt) fields.featured_image_alt = alt;
   if (ext) fields.external_url = ext;
   return { fields, problems };
 }

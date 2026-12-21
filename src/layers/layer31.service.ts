@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { NetworkService } from '../network/network.service';
+import type { ArticleInput } from '../network/network-map';
 import { NETWORK_SITES } from '../network/sites';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
@@ -13,6 +14,25 @@ import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 } from './g
 
 export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 };
 export const PASS_SCORE = 70;
+const MIN_PLUGIN = '4.18.21'; // first plugin version with target_url, featured_image_alt, check_only and the detailed screening answer
+const olderThan = (a: string, b: string): boolean => { const x = a.split('.').map((n) => parseInt(n, 10) || 0), y = b.split('.').map((n) => parseInt(n, 10) || 0); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+
+// The guest site's screening answer (plugin 4.18.21+) as one readable line: failed rules, score and counts.
+export function fmtScreening(sc: any): string {
+  if (!sc || typeof sc !== 'object') return '';
+  const out: string[] = [];
+  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))) : v ? [String(v)] : []);
+  const reasons = list(sc.reasons); if (reasons.length) out.push(reasons.join(' '));
+  const blocking = list(sc.blocking); if (blocking.length) out.push(`Blocking: ${blocking.join(', ')}.`);
+  if (sc.score !== undefined) out.push(`Score ${sc.score}${sc.pass_score !== undefined ? ' (pass ' + sc.pass_score + ')' : ''}.`);
+  const c = sc.counts || sc.stats || sc;
+  const keys: [string, string][] = [['words', 'words'], ['paragraphs', 'paragraphs'], ['sentences', 'sentences'], ['avg_sentence_length', 'avg sentence'], ['avg_sentence_words', 'avg sentence'], ['title_chars', 'title chars'], ['target_links', 'target links'], ['external_links', 'external links'], ['inline_images', 'inline images']];
+  const seen = new Set<string>(); const cs: string[] = [];
+  for (const [k, l] of keys) if (c && c[k] !== undefined && c[k] !== null && !seen.has(l)) { seen.add(l); cs.push(`${l} ${c[k]}`); }
+  if (cs.length) out.push(cs.join(', ') + '.');
+  if (Array.isArray(sc.links) && sc.links.length) out.push('Links: ' + sc.links.map((l: any) => `${l.type || '?'} ${String(l.url || l.href || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)}`).join('; ') + '.');
+  return out.join(' ');
+}
 // Layer 31 = Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 40, 34 = Guest Post 60: same engine, different predefined site list and ref prefix.
 export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
   31: { sites: GUEST_SITES, prefix: 'gp10' },
@@ -90,7 +110,7 @@ export class Layer31Service {
       no, site: r.site, name: siteName(r.site), ref: r.ref, title: r.title, seoTitle: r.seoTitle, metaDescription: r.metaDescription,
       keyword: r.keyword, category: r.category, imageUrl: r.imageUrl, status: r.status, url: r.url, publishedAt: r.publishedAt,
       message: r.message, attempts: r.attempts, seoScore: r.seoScore, metrics: r.metrics, live: r.live, hasContent: !!(r.content && r.content.trim()),
-      sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
+      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
       ...(withBody ? { content: r.content || '' } : {}),
     };
   }
@@ -152,41 +172,92 @@ export class Layer31Service {
     return this.publishRow(layer, row, p, no, force);
   }
 
-  private async publishRow(layer: number, row: Layer31Post, p: Project, no: number, force: boolean) {
-    const host = await this.host(row.customerId);
-    const m = this.metricsOf(row, host);
-    row.metrics = m; row.seoScore = m.score;
+  private articleInput(row: Layer31Post, checkOnly = false): ArticleInput {
+    const sh = (row.sheet || {}) as Record<string, any>;
+    return {
+      ref: row.ref, title: row.title!, content: row.content!, status: 'publish', category: row.category || undefined,
+      seo_title: row.seoTitle || undefined, meta_description: row.metaDescription || undefined, target_keyword_1: row.keyword!,
+      featured_image_url: row.imageUrl || undefined, featured_image_alt: String(sh.docImageAlt || sh.imageAlt || '').slice(0, 150) || undefined,
+      target_url: sh.targetUrl || undefined, // the exact Target Website Page address, so the site knows which link it is
+      target_keyword_2: sh.secondary || undefined, answer_summary: sh.aeo || undefined, ...(checkOnly ? { check_only: true } : {}),
+    };
+  }
+
+  private basicProblems(row: Layer31Post): string[] {
     const problems: string[] = [];
     if (!row.title) problems.push('Title is required');
     if (!row.keyword) problems.push('Target keyword is required');
     if (!row.content || row.content.trim().length < 50) problems.push('Content (HTML) is required');
-    if (!row.imageUrl || !/^https?:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Put a picture inside the Word file (the first picture becomes the featured image) and upload the Word file again.');
+    if (!row.imageUrl || !/^https:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Put a picture inside the Word file (the first picture becomes the featured image) and upload the Word file again.');
+    return problems;
+  }
+
+  // "Check with the guest site": the site screens the article (rules, score, counts) and keeps nothing. Needs plugin 4.18.21 on the site.
+  async check(layer: number, customerId: string, month: string | undefined, no: number) {
+    await this.mustBeSelected(layer, customerId);
+    const p = await this.monthOf(customerId, month);
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    const problems = this.basicProblems(row);
+    if (problems.length) throw new BadRequestException({ message: problems });
+    let pass = false; let text = ''; let version: string | null = null;
+    try {
+      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row, true), row.site);
+      version = r.pluginVersion || (await this.network.siteVersion(row.site));
+      pass = r.ok && r.status === 'checked';
+      const sc = fmtScreening(r.screening);
+      text = (pass ? 'Passed the guest site check. ' : 'Would be rejected: ') + (sc || r.message || `HTTP ${r.http}`);
+      if (r.ok && r.status !== 'checked') text = `The site did not run the check (it answered "${r.status}"). Its plugin is probably older than ${MIN_PLUGIN}.`;
+    } catch (e: any) {
+      const msg = e?.response?.message; text = String(Array.isArray(msg) ? msg.join('; ') : msg || e.message || 'Failed');
+    }
+    const warning = version && olderThan(version, MIN_PLUGIN) ? `This site runs plugin ${version}; the check and the new fields need ${MIN_PLUGIN}.` : null;
+    const last = { at: new Date().toISOString(), pass, text: text.slice(0, 700), version, warning };
+    if (row.sheet) { row.sheet = { ...(row.sheet as Record<string, unknown>), lastCheck: last }; await this.repo.save(row); }
+    return { no, ...last };
+  }
+
+  async checkAll(layer: number, customerId: string, month?: string) {
+    await this.mustBeSelected(layer, customerId);
+    const p = await this.monthOf(customerId, month);
+    const rows = (await this.ensure(layer, p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword && r.imageUrl);
+    const out: any[] = [];
+    for (const r of rows) {
+      const no = cfg(layer).sites.indexOf(r.site) + 1;
+      try { out.push(await this.check(layer, customerId, month, no)); } catch (e: any) { out.push({ no, pass: false, text: String(e?.response?.message?.join?.('; ') || e.message || 'Failed') }); }
+    }
+    return { checked: out.length, passed: out.filter((x) => x.pass).length, results: out };
+  }
+
+  private async publishRow(layer: number, row: Layer31Post, p: Project, no: number, force: boolean) {
+    const host = await this.host(row.customerId);
+    const m = this.metricsOf(row, host);
+    row.metrics = m; row.seoScore = m.score;
+    const problems = this.basicProblems(row);
     if (!force && m.score < PASS_SCORE) problems.push(`SEO score ${m.score} is below ${PASS_SCORE}. Fix the checks marked red, or publish anyway.`);
     if (problems.length) { row.status = 'error'; row.message = problems.join(' | ').slice(0, 600); await this.repo.save(row); throw new BadRequestException({ message: problems }); }
     row.attempts += 1;
     try {
-      const r = await this.network.publishArticleToSite(row.customerId, {
-        ref: row.ref, title: row.title!, content: row.content!, status: 'publish', category: row.category || undefined,
-        seo_title: row.seoTitle || undefined, meta_description: row.metaDescription || undefined, target_keyword_1: row.keyword!,
-        featured_image_url: row.imageUrl || undefined,
-        target_keyword_2: (row.sheet as any)?.secondary || undefined, answer_summary: (row.sheet as any)?.aeo || undefined,
-      }, row.site);
+      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row), row.site);
       if (r.ok) {
         row.status = 'published'; row.url = r.url || row.url; row.publishedAt = row.publishedAt || new Date(); row.message = r.message?.slice(0, 600) || null;
         if (row.url) row.live = await checkLivePage(row.url, row.title!, host);
       } else {
         row.status = 'error';
-        // Evidence for a rejection: what the site said besides the message, and what was really sent (links, paragraphs, words).
+        const sc = fmtScreening(r.screening);
         let extra = '';
-        try {
-          const b: Record<string, unknown> = { ...(r.body || {}) }; delete b.message; delete b.status;
-          const safe = JSON.stringify(b, (k, v) => (/key|token|secret|signature|password|email/i.test(k) ? undefined : v));
-          if (safe && safe !== '{}') extra += ` [site: ${safe.slice(0, 260)}]`;
-        } catch { /* ignore */ }
-        const html = row.content || '';
-        const hrefs = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((m) => m[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60));
-        extra += ` [sent: ${hrefs.length} link(s) ${hrefs.join(', ')}; ${(html.match(/<p>/gi) || []).length} paragraphs; ${m.words} words]`;
-        row.message = ((r.message || `HTTP ${r.http}`).slice(0, 300) + extra).slice(0, 600);
+        if (!sc) {
+          // An older site (before 4.18.21) gives no detail: keep what it said and what was sent.
+          try {
+            const b: Record<string, unknown> = { ...(r.body || {}) }; delete b.message; delete b.status;
+            const safe = JSON.stringify(b, (k, v) => (/key|token|secret|signature|password|email/i.test(k) ? undefined : v));
+            if (safe && safe !== '{}') extra += ` [site: ${safe.slice(0, 200)}]`;
+          } catch { /* ignore */ }
+          const html = row.content || '';
+          const hrefs = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((mm) => mm[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60));
+          extra += ` [sent: ${hrefs.length} link(s) ${hrefs.join(', ')}; ${(html.match(/<p>/gi) || []).length} paragraphs; ${m.words} words]`;
+        }
+        row.message = ((r.message || `HTTP ${r.http}`).slice(0, 200) + (sc ? ' ' + sc : extra)).slice(0, 600);
       }
     } catch (e: any) {
       row.status = 'error';

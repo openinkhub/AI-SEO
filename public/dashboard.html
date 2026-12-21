@@ -1109,7 +1109,9 @@
     var pub = x.status === 'published', ok = x.sheetReady && !pub;
     var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
     return '<button type="button" class="gp-up" data-no="' + x.no + '"' + (ok ? '' : ' disabled') + ' title="' + (pub ? 'Already published' : (x.sheetReady ? 'Upload the Word file (.docx) for this blog' : 'Upload the sheet (Excel) above first')) + '">' + (x.docFile ? 'Replace' : 'Upload') + '</button>' +
+      ' <button type="button" class="gp-chk" data-no="' + x.no + '"' + (x.hasContent && !pub ? '' : ' disabled') + ' title="The guest site screens the article and keeps nothing (nothing is published)">Check</button>' +
       (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
+      (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
   }
@@ -1122,6 +1124,16 @@
       st.log = st.log || {};
       var say = function(t){ st.msg = t; var m = document.getElementById('gpMsg' + layer); if (m) m.textContent = t; };
       var htmlText = function(h){ return String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); };
+      var cb = ev.target && ev.target.closest ? ev.target.closest('.gp-chk') : null;
+      if (cb) {
+        if (cb.disabled) return;
+        var n2 = cb.getAttribute('data-no'); var k2 = base + '#' + n2; st.chk = st.chk || {}; cb.disabled = true; say('Blog ' + n2 + ': checking with the guest site…');
+        api(base + '/posts/' + n2 + '/check?month=' + encodeURIComponent(month), { method: 'POST', body: {} }).then(function(r){
+          if (!r || r.__html !== undefined || r.pass === undefined) throw new Error('The server answered with a web page instead of data (HTTP ' + ((r && r.status) || '?') + '): ' + (htmlText(r && r.__html) || 'no text'));
+          st.chk[k2] = { pass: !!r.pass, text: r.text, warning: r.warning }; say('Blog ' + n2 + ': ' + (r.pass ? 'passed the guest site check ✓' : 'would be rejected ✗')); reload();
+        }).catch(function(e){ st.chk[k2] = { pass: false, text: (e && e.message) || 'Check failed (no reason given).' }; say('Blog ' + n2 + ' check FAILED'); reload(); });
+        return;
+      }
       // The file chooser is created when the button is pressed, so a table redraw (after the previous upload) can never lose the chosen file.
       var b = ev.target && ev.target.closest ? ev.target.closest('.gp-up') : null; if (!b || b.disabled) return;
       var no = b.getAttribute('data-no'); var key = base + '#' + no;

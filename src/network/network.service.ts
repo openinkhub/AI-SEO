@@ -415,19 +415,30 @@ export class NetworkService implements OnApplicationBootstrap {
     if (target.length !== 1) throw new BadRequestException('Unknown network site.');
     const cred = this.credential();
     const ref = String(fields.ref);
-    const r = await callSite(target[0], 'POST', NETWORK_PATHS.articles, JSON.stringify({ ...fields, email, action: 'publish' }), cred, 90000);
+    const checkOnly = input.check_only === true;
+    const r = await callSite(target[0], 'POST', NETWORK_PATHS.articles, JSON.stringify({ ...fields, email, action: 'publish', ...(checkOnly ? { check_only: true } : {}) }), cred, 90000);
+    const b = r.body ?? {};
+    const screening = (b as any)?.data?.screening ?? (b as any)?.screening ?? null; // plugin 4.18.21+: rules, score and counts, also on a rejection
+    const pluginVersion = typeof (b as any).plugin_version === 'string' ? (b as any).plugin_version : null;
+    if (checkOnly) return { ok: r.ok, http: r.http, status: typeof (b as any).status === 'string' ? String((b as any).status) : r.status, message: r.message, body: r.body ?? null, screening, pluginVersion, url: null, postId: null, postStatus: null };
     try { await this.saveArticle(customerId, ref, 'publish', r); } catch (e: any) { this.log.warn(`save article ${r.site}: ${e.message}`); }
     let doc = await this.docRepo.findOne({ where: { customerId, ref } });
     if (!doc) doc = this.docRepo.create({ customerId, ref });
     doc.title = String(fields.title).slice(0, 300); doc.payload = JSON.stringify(fields); doc.sites = target[0];
     await this.docRepo.save(doc);
-    const b = r.body ?? {};
     return {
-      ok: r.ok, http: r.http, status: r.status, message: r.message, body: r.ok ? null : (r.body ?? null),
+      ok: r.ok, http: r.http, status: r.status, message: r.message, body: r.ok ? null : (r.body ?? null), screening, pluginVersion,
       url: r.ok && typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 500) : null,
       postId: b.post_id != null ? String(b.post_id) : null,
       postStatus: typeof b.post_status === 'string' ? b.post_status : null,
     };
+  }
+
+  // Plugin version a site reported at the last "Check all sites" (null when never checked).
+  async siteVersion(site: string): Promise<string | null> {
+    const row = await this.repo.findOne({ where: { customerId: '_global', kind: 'ping', site: site.replace(/\/+$/, '') } }) || await this.repo.findOne({ where: { customerId: '_global', kind: 'ping', site } });
+    if (!row?.detail) return null;
+    try { const d = JSON.parse(row.detail); return String(d.version || d.plugin_version || '') || null; } catch { return null; }
   }
 
   // Send the same ref again to the sites that failed (or never answered): the ref prevents duplicates.

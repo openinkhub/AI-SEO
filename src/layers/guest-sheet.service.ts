@@ -183,7 +183,7 @@ export class GuestSheetService {
     if (!row.keyword && prim >= 1 && prim <= kws.length) row.keyword = kws[prim - 1].slice(0, 120);
     const im = await this.saveImage(customerId, no, dimg); if (im.url) row.imageUrl = im.url;
     row.content = a.html.slice(0, 400000);
-    row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, uploadedAt: new Date().toISOString() };
+    row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, docImageAlt: dimg?.alt || (sh.docImageAlt as string) || null, uploadedAt: new Date().toISOString() };
     const m = this.gp.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
     row.message = null; if (row.status === 'error') row.status = 'draft';
@@ -303,7 +303,7 @@ export class GuestSheetService {
         aeo: mTxt(18).slice(0, 1000), excerpt: mTxt(19), anchorText: plan.anchorText, anchorType: lTxt(7), linkType: lTxt(8), placement: plan.placement,
         targetUrl, outboundUrl: plan.outboundUrl, outboundAnchor: plan.outboundAnchor, sourceUrl: plan.sourceUrl, sourceName: plan.sourceName,
         page2Url: plan.page2Url, anchor2: plan.anchor2, faq: plan.faq, docFile: dlist[0]?.originalname || (row.sheet?.docFile as string) || null,
-        docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, uploadedAt: new Date().toISOString(),
+        docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, docImageAlt: dimg?.alt || (row.sheet?.docImageAlt as string) || null, uploadedAt: new Date().toISOString(),
       };
       if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
       if (haveDoc && !row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
