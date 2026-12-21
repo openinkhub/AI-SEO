@@ -54,11 +54,12 @@ export class NetworkController {
   @Put('customers/:customerId/author')
   saveAuthor(@Param('customerId') customerId: string, @Body() body: { data?: string }) {
     let values: Record<string, unknown> | undefined;
+    let options: Record<string, unknown> | undefined;
     if (body && typeof body.data === 'string') {
-      try { values = JSON.parse(Buffer.from(body.data, 'base64').toString('utf8')).values; } catch { throw new BadRequestException('The details could not be read.'); }
+      try { const j = JSON.parse(Buffer.from(body.data, 'base64').toString('utf8')); values = j.values; options = j.options; } catch { throw new BadRequestException('The details could not be read.'); }
     }
     if (!values || typeof values !== 'object' || Array.isArray(values)) throw new BadRequestException('Nothing to save.');
-    return this.service.saveAuthor(customerId, values);
+    return this.service.saveAuthor(customerId, values, options && typeof options === 'object' && !Array.isArray(options) ? options : undefined);
   }
 
   @Post('customers/:customerId/run')

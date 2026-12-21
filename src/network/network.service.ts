@@ -6,7 +6,7 @@ import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
 import { Credential, loadCredential } from './network-signer';
 import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
-import { ArticleInput, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
+import { ArticleInput, registeredAtProblem, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkSettings } from './network-settings.entity';
 import { SETTING_FIELDS } from './network-settings-fields';
@@ -102,6 +102,7 @@ export class NetworkService {
       config: this.config(),
       loginEmail: (cust.accountEmail || cust.contactEmail || '').trim(),
       registeredAt: (cust as any).networkRegisteredAt || '',
+      options: this.savedOptions(cust),
       author: authorFields(cust.profile ?? {}),
       problems,
       results: { account: group(customerId, 'account'), author: group(customerId, 'author'), profile: group(customerId, 'profile'), keys: group(customerId, 'keys') },
@@ -113,14 +114,39 @@ export class NetworkService {
 
   // Verified Author details (admin only). A value equal to what the onboarding form gives is not stored (it keeps following the
   // form); an emptied value goes back to the form's value. The result is the fresh list for the panel.
-  async saveAuthor(customerId: string, values: Record<string, unknown>) {
+  // The account settings saved with the author details (type, consent ticks, Verified Business, notification, registration date).
+  private savedOptions(cust: any) {
+    let o: any = {};
+    try { o = cust.networkOptions ? JSON.parse(cust.networkOptions) : {}; } catch { o = {}; }
+    return {
+      accountType: o.accountType === 'organization' ? 'organization' : 'publisher',
+      checkedOffline: o.checkedOffline === true, commsConsent: o.commsConsent === true,
+      businessReviewApproved: o.businessReviewApproved === true, sendNotification: o.sendNotification === true,
+      registeredAt: cust.networkRegisteredAt || '',
+    };
+  }
+
+  async saveAuthor(customerId: string, values: Record<string, unknown>, options?: Record<string, unknown>) {
     const cust = await this.customers.findOne(customerId);
     const problems = authorValueProblems(values);
+    let reg = '';
+    if (options && typeof options === 'object') {
+      reg = String(options.registeredAt ?? '').trim().slice(0, 10);
+      if (reg) { const bad = registeredAtProblem(reg); if (bad) problems.push(bad); }
+    }
     if (problems.length) throw new BadRequestException({ message: problems });
     const profile = authorOverrides(cust.profile ?? {}, values);
     if (Object.keys(profile).length) await this.customers.update(customerId, { profile } as any);
+    if (options && typeof options === 'object') {
+      await this.customers.setNetworkOptions(customerId, JSON.stringify({
+        accountType: options.accountType === 'organization' ? 'organization' : 'publisher',
+        checkedOffline: options.checkedOffline === true, commsConsent: options.commsConsent === true,
+        businessReviewApproved: options.businessReviewApproved === true, sendNotification: options.sendNotification === true,
+      }));
+      await this.customers.setNetworkRegisteredAt(customerId, reg || null);
+    }
     const fresh = await this.customers.findOne(customerId);
-    return { author: authorFields(fresh.profile ?? {}) };
+    return { author: authorFields(fresh.profile ?? {}), options: this.savedOptions(fresh) };
   }
 
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.

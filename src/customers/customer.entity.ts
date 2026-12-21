@@ -138,6 +138,10 @@ export class Customer {
   @Column({ type: 'varchar', length: 10, nullable: true })
   networkRegisteredAt: string | null;
 
+  // Saved Openink network settings for this customer (JSON): accountType, checkedOffline, commsConsent, businessReviewApproved, sendNotification.
+  @Column({ type: 'text', nullable: true })
+  networkOptions: string | null;
+
   // Decided 2026-10-06: "wp plugin will be only customer view portal" /
   // "onboarding form will be sent from engine" — new WP signups no longer
   // get WP's own onboarding form/email; the Engine owns onboarding end to

@@ -58,6 +58,12 @@ export class CustomersService {
     await this.repo.save(customer);
   }
 
+  async setNetworkOptions(id: string, json: string | null): Promise<void> {
+    const customer = await this.findOne(id);
+    customer.networkOptions = json;
+    await this.repo.save(customer);
+  }
+
   // Admin rule: temporarily block (or restore) the customer's WordPress login. A reason is required when blocking.
   async setLoginBlock(id: string, blocked: boolean, reason?: string): Promise<Customer> {
     const customer = await this.findOne(id);

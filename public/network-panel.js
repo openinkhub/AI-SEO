@@ -83,14 +83,9 @@ var NetworkPanel = (function () {
   function drawOpts() {
     $('netOpts').innerHTML = '<div class="net-opts">' +
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
-      '<div><label>Account type <select id="netType"><option value="publisher">Publisher (person)</option><option value="organization">Organization (person + business)</option></select></label></div>' +
-      '<div><label>Registration date (back-dated account, optional) <input type="date" id="netRegAt" max="' + yesterday() + '" min="2000-01-01"></label><div class="muted" style="font-size:11px">Sent as "Member since" with the account call (step 1). Empty = today. Saved for this customer.</div></div>' +
       '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
-      '<label><input type="checkbox" id="netChecked"> I checked this person myself and they accepted the Terms &amp; Privacy (logged as a consent record)</label>' +
-      '<label><input type="checkbox" id="netComms"> The person agreed to email &amp; WhatsApp messages (logged as a consent record)</label>' +
-      '<label><input type="checkbox" id="netBiz"> I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)</label>' +
-      '<label><input type="checkbox" id="netNotify"> Email the person their login details from each site</label></div>';
+      '<div class="muted" style="font-size:11px;align-self:end">Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.</div></div>';
     $('netScope').addEventListener('change', function () { $('netSites').style.display = $('netScope').value === 'custom' ? '' : 'none'; });
   }
 
@@ -104,7 +99,6 @@ var NetworkPanel = (function () {
     var st = S.state; if (!st) return;
     var c = st.config;
     var em = $('netEmail'); if (em) em.textContent = st.loginEmail || '— not set —';
-    var rg = $('netRegAt'); if (rg && !rg.getAttribute('data-init')) { rg.value = st.registeredAt || ''; rg.setAttribute('data-init', '1'); }
     var warn = '';
     if (c.signing === 'none') warn = '<div class="net-warn bad">The network signing key is not set on the server' + (c.problem ? ' (' + esc(c.problem) + ')' : '') + '. Add <b>OPENINK_NETWORK_PRIVATE_KEY</b> (the private key from openink-keygen.php) to the server settings and restart. Nothing can be sent until then.</div>';
     else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + c.sites + ' network sites (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
@@ -166,11 +160,20 @@ var NetworkPanel = (function () {
       var wide = f.kind === 'long' || f.kind === 'list';
       h += '<div' + (wide ? ' style="grid-column:1/-1"' : '') + '><label style="display:block;font-weight:600">' + esc(f.label) + (f.required ? ' <b class="req" style="color:#dc2626">*</b>' : '') + '</label>' + authorInput(f) + '<div style="margin-top:3px">' + sourceBadge(f) + '</div></div>';
     });
-    h += '</div><div class="net-row"><button type="button" class="primary" id="netAuSave">Save author details</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
+    var o = st.options || {};
+    function ck(id, on, label) { return '<label><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
+    h += '<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px"><b>Account settings</b> <span class="muted" style="font-size:12px">saved together with the author details and used for every network call</span></div>' +
+      '<div><label style="display:block;font-weight:600">Account type</label><select id="netType"><option value="publisher"' + (o.accountType !== 'organization' ? ' selected' : '') + '>Publisher (person)</option><option value="organization"' + (o.accountType === 'organization' ? ' selected' : '') + '>Organization (person + business)</option></select></div>' +
+      '<div><label style="display:block;font-weight:600">Registration date (back-dated account, optional)</label><input type="date" id="netRegAt" value="' + esc(o.registeredAt || '') + '" max="' + yesterday() + '" min="2000-01-01"><div class="muted" style="font-size:11px">Sent as "Member since" with the account call (step 1). Empty = today.</div></div>' +
+      ck('netChecked', o.checkedOffline, 'I checked this person myself and they accepted the Terms &amp; Privacy (logged as a consent record)') +
+      ck('netComms', o.commsConsent, 'The person agreed to email &amp; WhatsApp messages (logged as a consent record)') +
+      ck('netBiz', o.businessReviewApproved, 'I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)') +
+      ck('netNotify', o.sendNotification, 'Email the person their login details from each site');
+    h += '</div><div class="net-row"><button type="button" class="primary" id="netAuSave">Save author details &amp; settings</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
     box.innerHTML = h;
     S.authorDirty = false;
     var form = $('netAuForm');
-    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
+    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
     $('netAuSave').addEventListener('click', saveAuthor);
     Array.prototype.forEach.call(form.querySelectorAll('[data-au-file]'), function (inp) { inp.addEventListener('change', function () { uploadAuthorPhoto(inp); }); });
   }
@@ -197,7 +200,7 @@ var NetworkPanel = (function () {
       values[k] = k === 'author_expertise' ? v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) : v.trim();
     });
     btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
-    S.api('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values })) } })
+    S.api('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values, options: opts().options })) } })
       .then(function () { if (cid !== S.cid) return; S.authorDirty = false; return load(false).then(function () { drawAuthor(true); var b = $('netAuSave'); if (b) { b.textContent = 'Saved \u2713'; b.classList.add('saved'); } }); })
       .catch(function (err) { var m = err.message; msg.style.color = 'var(--fail)'; msg.innerHTML = Array.isArray(m) ? m.map(esc).join('; ') : esc(m); btn.disabled = false; });
   }
