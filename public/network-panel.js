@@ -32,6 +32,14 @@ var NetworkPanel = (function () {
     document.head.appendChild(st);
   })();
 
+  // The dashboard's api() hands an HTML error page (e.g. the hosting's 503 while the Engine restarts) back as data: treat it as a failed call.
+  function call(path, o) {
+    return S.api(path, o).then(function (r) {
+      if (r && typeof r === 'object' && r.__html !== undefined) throw new Error(r.ok ? 'The Engine answered with a web page instead of data' : 'The Engine is restarting (it answered with an error page)');
+      return r;
+    });
+  }
+
   function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
 
   function render(box, cust, api) {
@@ -47,9 +55,10 @@ var NetworkPanel = (function () {
 
   function load(first) {
     var cid = S.cid;
-    return S.api('/network/customers/' + cid).then(function (st) {
+    return call('/network/customers/' + cid).then(function (st) {
       if (cid !== S.cid) return;
       if (!$('netSteps')) { stop(); return; } // the page was left
+      if (!st || !st.config) throw new Error('The Engine gave no data');
       S.state = st;
       if (S.offline) { S.offline = false; var cn0 = $('netConn'); if (cn0) cn0.innerHTML = ''; }
       if (first) { drawOpts(); drawArtForm(); }
@@ -196,7 +205,7 @@ var NetworkPanel = (function () {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { msg.textContent = 'Choose a PNG, JPG or WebP image.'; inp.value = ''; return; }
     msg.textContent = 'Uploading…';
     var fd = new FormData(); fd.append('file', f);
-    S.api('/customers/' + cid + '/logo', { method: 'POST', body: fd }).then(function (r) {
+    call('/customers/' + cid + '/logo', { method: 'POST', body: fd }).then(function (r) {
       if (cid !== S.cid) return;
       var el = $('netAu_' + key); if (el) { el.value = r.url; S.authorDirty = true; S.authorSaved = false; }
       msg.textContent = 'Uploaded - save the author details to keep it.';
@@ -211,7 +220,7 @@ var NetworkPanel = (function () {
       values[k] = k === 'author_expertise' ? v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) : v.trim();
     });
     btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
-    S.api('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values, options: opts().options })) } })
+    call('/network/customers/' + cid + '/author', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ values: values, options: opts().options })) } })
       .then(function () { if (cid !== S.cid) return; S.authorDirty = false; S.authorSaved = true; return load(false).then(function () { drawAuthor(true); var b = $('netAuSave'); if (b) { b.textContent = 'Saved \u2713'; b.classList.add('saved'); } }); })
       .catch(function (err) { var m = err.message; msg.style.color = 'var(--fail)'; msg.innerHTML = Array.isArray(m) ? m.map(esc).join('; ') : esc(m); btn.disabled = false; });
   }
@@ -261,7 +270,7 @@ var NetworkPanel = (function () {
     if (scope === 'custom' && !sites.trim()) { $('netAMsg').innerHTML = '<div class="net-fix">List the sites the customer chose, or pick "All live sites".</div>'; return; }
     if (scope === 'live' && !window.confirm('Send this article to ALL live sites?')) return;
     $('netAMsg').innerHTML = '<span class="muted">Sending…</span>';
-    S.api('/network/customers/' + cid + '/articles', { method: 'POST', body: { data: utf8b64(JSON.stringify({ article: a, scope: scope, sites: sites })) } })
+    call('/network/customers/' + cid + '/articles', { method: 'POST', body: { data: utf8b64(JSON.stringify({ article: a, scope: scope, sites: sites })) } })
       .then(function (r) {
         if (cid !== S.cid) return;
         $('netAMsg').innerHTML = '<div class="net-warn good">Sent to ' + r.sites + ' site(s). Ref: <b>' + esc(r.ref) + '</b>. Results appear below.</div>';
@@ -272,7 +281,7 @@ var NetworkPanel = (function () {
 
   function loadArts() {
     var cid = S.cid;
-    return S.api('/network/customers/' + cid + '/articles').then(function (list) { if (cid !== S.cid) return; S.arts = list || []; drawArtList(); }).catch(function () { /* list is optional */ });
+    return call('/network/customers/' + cid + '/articles').then(function (list) { if (cid !== S.cid) return; S.arts = list || []; drawArtList(); }).catch(function () { /* list is optional */ });
   }
 
   function artCounts(sites) {
@@ -327,7 +336,7 @@ var NetworkPanel = (function () {
         var act = x.getAttribute('data-art-act'), ref = x.getAttribute('data-ref'), cid = S.cid;
         if (act === 'delete' && !window.confirm('Delete this article (move to trash) on every site where it was sent?')) return;
         if (act === 'unpublish' && !window.confirm('Take this article back to draft on every site where it was sent?')) return;
-        S.api('/network/customers/' + cid + '/articles/' + encodeURIComponent(ref) + '/' + act, { method: 'POST', body: {} })
+        call('/network/customers/' + cid + '/articles/' + encodeURIComponent(ref) + '/' + act, { method: 'POST', body: {} })
           .then(function () { if (cid === S.cid) { stop(); return load(false); } })
           .catch(function (err) { var m = $('netAMsg'); if (m) m.innerHTML = '<div class="net-fix">' + esc(err.message) + '</div>'; });
       });
@@ -401,7 +410,7 @@ var NetworkPanel = (function () {
       S.auto = { kind: kind, slot: slot, options: o.options, since: o.scope === 'all' ? new Date(Date.now() - 30000).toISOString() : '', last: -1, stalls: 0, starting: false };
     } else { S.auto = null; }
     draw();
-    S.api('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: kind, scope: o.scope, sites: o.sites, options: o.options } })
+    call('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: kind, scope: o.scope, sites: o.sites, options: o.options } })
       .then(function () { S.busy[slot] = false; if (cid === S.cid) { stop(); return load(false); } })
       .catch(function (err) { S.busy[slot] = false; S.msg[slot] = esc(err.message); if (cid === S.cid) draw(); });
   }
@@ -419,14 +428,14 @@ var NetworkPanel = (function () {
     a.last = answered;
     if (a.stalls >= 3) { S.auto = null; S.msg[a.slot] = 'Stopped: ' + (total - answered) + ' sites still have no answer. Press the button again to continue.'; draw(); return; }
     a.starting = true;
-    S.api('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: a.kind, scope: 'missing', sites: '', options: a.options, since: a.since || undefined } })
+    call('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: a.kind, scope: 'missing', sites: '', options: a.options, since: a.since || undefined } })
       .then(function () { a.starting = false; if (cid === S.cid) { stop(); return load(false); } })
       .catch(function (err) { a.starting = false; a.stalls++; if (cid === S.cid && a.stalls >= 3) { S.auto = null; S.msg[a.slot] = esc(err.message); draw(); } });
   }
 
   function ping() {
     var o = opts(), cid = S.cid;
-    S.api('/network/ping', { method: 'POST', body: { scope: o.scope, sites: o.sites } })
+    call('/network/ping', { method: 'POST', body: { scope: o.scope, sites: o.sites } })
       .then(function () { if (cid === S.cid) { stop(); return load(false); } })
       .catch(function (err) { var b = $('netConfig'); if (b) b.insertAdjacentHTML('beforeend', '<div class="net-warn bad">' + esc(err.message) + '</div>'); });
   }
@@ -434,7 +443,7 @@ var NetworkPanel = (function () {
   function downloadKeys() {
     var cid = S.cid;
     if (!window.confirm('Download the publishing keys of this customer? Keep the file private: each key can post articles on its site.')) return;
-    S.api('/network/customers/' + cid + '/keys').then(function (keys) {
+    call('/network/customers/' + cid + '/keys').then(function (keys) {
       var blob = new Blob([JSON.stringify(keys, null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'openink-network-keys-' + cid.slice(0, 8) + '.json';
@@ -446,7 +455,7 @@ var NetworkPanel = (function () {
   function sendTest() {
     var site = $('netTestSite').value, m = $('netTestMsg'), cid = S.cid;
     m.textContent = 'Sending…';
-    S.api('/network/customers/' + cid + '/publish-test', { method: 'POST', body: { site: site, title: 'Openink Engine test draft' } })
+    call('/network/customers/' + cid + '/publish-test', { method: 'POST', body: { site: site, title: 'Openink Engine test draft' } })
       .then(function (r) { if (m) m.textContent = (r.ok ? 'Saved as a draft (' + r.http + '). ' : 'Failed (' + r.http + '): ') + (r.message || '') + (r.url ? ' ' + r.url : ''); })
       .catch(function (err) { if (m) m.textContent = 'Failed: ' + err.message; });
   }
