@@ -126,12 +126,12 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
 // Mirrors LIGHT_KEYS / validateLight() in public/profile-fields.js.
 export const LIGHT_KEYS = [
   'brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
-  'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords',
+  'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords',
 ];
 // Guest Post plans also need the business classification and location (the Openink network refuses NA for these): same checks as the full form.
 export const GUEST_EXTRA_KEYS = [
   'industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model',
-  'service_area', 'areas_served', 'country', 'state', 'town', 'content_responsibility',
+  'service_area', 'areas_served', 'country', 'state', 'town',
 ];
 export const lightKeysFor = (guest: boolean): string[] => (guest ? [...LIGHT_KEYS, ...GUEST_EXTRA_KEYS] : LIGHT_KEYS);
 const PAGE_URL_RE = /^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i;

@@ -189,9 +189,9 @@ var ProfileFields = (function () {
   // Short form (Guest Post / 1000 Backlinks): Verified Author details + website pages + seed keywords, `slots` of each (duplicates allowed).
   // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
-    'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords'];
+    'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
   // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
-  var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town', 'content_responsibility'];
+  var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
   var mode = 'full', slots = 6, guest = false;
   function setMode(m, n, g) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; }
   function lightKeys() { return guest ? LIGHT_KEYS.concat(GUEST_EXTRA_KEYS) : LIGHT_KEYS; }
@@ -202,7 +202,7 @@ var ProfileFields = (function () {
     PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { by[f[0]] = f; }); });
     function pick(keys) { return keys.map(function (k) { return by[k]; }); }
     return [
-      { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']) },
+      { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility']) },
       ].concat(guest ? [{ title: 'Business details (needed for your Guest Post author and business pages)', fields: pick(GUEST_EXTRA_KEYS) }] : []).concat([
       { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
       { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }

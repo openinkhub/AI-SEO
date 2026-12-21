@@ -148,10 +148,10 @@ export class OnboardingService {
     return validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer));
   }
 
-  // Guest Post customers whose registration details no longer meet the rules (admin list, and "ask them all to update").
+  // Short-plan (Guest Post / Backlinks 1000) customers whose registration details no longer meet the rules (admin list, and "ask them all to update").
   async guestUpdateList(): Promise<{ id: string; companyName: string; email: string | null; plan: string | null; missing: string[] }[]> {
     const all = await this.customers.find();
-    return all.filter((c) => this.guestFor(c)).map((c) => ({
+    return all.filter((c) => this.modeFor(c) === 'light').map((c) => ({
       id: c.id, companyName: c.companyName, email: c.notificationEmail || c.contactEmail || c.accountEmail || null,
       plan: c.servicePlan, missing: this.detailsMissing(c),
     })).filter((x) => x.missing.length);
