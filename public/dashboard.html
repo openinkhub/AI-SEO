@@ -2969,7 +2969,7 @@
   var accKeepOpen = null;
   var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
   // Guest Post / 1000 Backlinks plans use the short onboarding form (pages + keywords per plan; mirrors service-plans.ts). Others use the full profile.
-  var PLAN_LIGHT = { guest_post_10: 1, guest_post_20: 2, guest_post_40: 4, guest_post_60: 6, backlinks_1000: 6 };
+  var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 8, guest_post_60: 12, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
   function planText(cust) { return cust.servicePlan ? (PLAN_NAMES[cust.servicePlan] || cust.servicePlan) : 'not chosen yet'; }
   function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
