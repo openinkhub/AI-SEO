@@ -395,7 +395,15 @@ var ProfileFields = (function () {
     } else {
       el.disabled = false;
       if (fromClick || isNA(el.value)) el.value = '';
-      if (tax) { tax.style.display = ''; tax.value = ''; el.style.display = 'none'; }
+      if (tax) {
+        // Keep the chosen taxonomy value (only a cleared field goes back to "Select").
+        tax.style.display = '';
+        var cur = el.value, has = false;
+        Array.prototype.forEach.call(tax.options, function (o) { if (o.value === cur) has = true; });
+        if (!cur) { tax.value = ''; el.style.display = 'none'; }
+        else if (has) { tax.value = cur; el.style.display = 'none'; }
+        else { tax.value = '__new__'; el.style.display = ''; }
+      }
     }
     if (fromClick) el.dispatchEvent(new Event('input', { bubbles: true }));
   }

@@ -3,6 +3,11 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import { rememberError } from './diag';
+
+// A stray error in a background network call must not take the whole Engine down (the hosting then answers 503 until it restarts).
+process.on('unhandledRejection', (e) => rememberError('unhandledRejection', e));
+process.on('uncaughtException', (e) => rememberError('uncaughtException', e));
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);

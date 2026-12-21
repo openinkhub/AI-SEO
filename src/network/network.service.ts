@@ -151,7 +151,7 @@ export class NetworkService {
   }
 
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.
-  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[]) {
+  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string) {
     const cred = this.credential();
     const cust = kind === 'ping' ? null : await this.customers.findOne(customerId);
     const key = kind === 'ping' ? GLOBAL : customerId;
@@ -160,7 +160,10 @@ export class NetworkService {
     let sites = this.sitesFor(scope === 'missing' ? 'all' : scope, custom);
     if (scope === 'missing') {
       const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
-      const have = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } })).map((r) => r.site));
+      // 'since' (an automatic continuation of one run): a site counts as done only when it answered after that moment.
+      const sinceMs = since ? Date.parse(since) : 0;
+      const have = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } }))
+        .filter((r) => !sinceMs || (r.updatedAt && new Date(r.updatedAt).getTime() >= sinceMs)).map((r) => r.site));
       sites = sites.filter((s) => !have.has(s));
       if (!sites.length) throw new BadRequestException('Every network site already has a result for this step.');
     }
@@ -210,6 +213,7 @@ export class NetworkService {
     const b = r.body ?? {};
     row.status = r.status;
     row.http = r.http;
+    row.updatedAt = new Date(); // an unchanged answer still counts as "answered now"
     let message = String(r.message || '');
     if (typeof b.api_key === 'string' && b.api_key) message = message.split(b.api_key).join('[key]');
     // A Business Profile call for an email with no login account on that site is answered with the account's personal-detail errors.

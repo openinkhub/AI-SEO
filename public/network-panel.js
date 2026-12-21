@@ -36,11 +36,11 @@ var NetworkPanel = (function () {
 
   function render(box, cust, api) {
     stop();
-    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, api: api, cust: cust, box: box };
+    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, auto: null, api: api, cust: cust, box: box };
     box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
       '<p class="lead">Admin only. The Engine signs each call with the network private key (kept in the server settings, never on this page) and sends it to the Openink network sites. Details come from this customer\'s Company Profile; nothing is sent while a call still has problems listed.</p>' +
-      '<div id="netConfig"></div><div id="netAuthor"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
+      '<div id="netConn"></div><div id="netConfig"></div><div id="netAuthor"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
     $('netPingBtn').addEventListener('click', ping);
     load(true);
   }
@@ -51,14 +51,24 @@ var NetworkPanel = (function () {
       if (cid !== S.cid) return;
       if (!$('netSteps')) { stop(); return; } // the page was left
       S.state = st;
+      if (S.offline) { S.offline = false; var cn0 = $('netConn'); if (cn0) cn0.innerHTML = ''; }
       if (first) { drawOpts(); drawArtForm(); }
       drawAuthor(first);
       draw();
       loadArts();
       var running = (st.job && !st.job.finishedAt) || (st.pingJob && !st.pingJob.finishedAt);
-      if (running && !S.timer) S.timer = setInterval(function () { load(false); }, 2000);
-      if (!running) stop();
+      autoContinue();
+      if ((running || S.auto) && !S.timer) S.timer = setInterval(function () { load(false); }, 2000);
+      if (!running && !S.auto) stop();
     }).catch(function (err) {
+      if (cid !== S.cid || !$('netSteps')) return;
+      if (S.state) {
+        // The Engine did not answer (it may be restarting): keep everything on screen and try again.
+        S.offline = true;
+        var cn = $('netConn'); if (cn) cn.innerHTML = '<div class="net-warn bad">The Engine is not answering right now (' + esc(err.message) + '). Nothing is lost: trying again every few seconds…</div>';
+        if (!S.timer) S.timer = setInterval(function () { load(false); }, 3000);
+        return;
+      }
       var b = $('netSteps'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + esc(err.message) + '</p>';
     });
   }
@@ -386,10 +396,32 @@ var NetworkPanel = (function () {
     if (o.scope !== 'custom' && !window.confirm('Send "' + label + '" for ' + (S.state.loginEmail || 'this customer') + ' to ' + scopeText(o) + '?')) return;
     var slot = kind === 'profile-remove' ? 'profile' : kind;
     S.busy[slot] = true; S.msg[slot] = '';
+    // A run over all sites keeps going by itself if the Engine restarts or stops part-way: it re-sends only the sites that have not answered since it began.
+    if ((o.scope === 'all' || o.scope === 'missing') && (kind === 'account' || kind === 'author' || kind === 'profile' || kind === 'keys')) {
+      S.auto = { kind: kind, slot: slot, options: o.options, since: o.scope === 'all' ? new Date(Date.now() - 30000).toISOString() : '', last: -1, stalls: 0, starting: false };
+    } else { S.auto = null; }
     draw();
     S.api('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: kind, scope: o.scope, sites: o.sites, options: o.options } })
       .then(function () { S.busy[slot] = false; if (cid === S.cid) { stop(); return load(false); } })
       .catch(function (err) { S.busy[slot] = false; S.msg[slot] = esc(err.message); if (cid === S.cid) draw(); });
+  }
+
+  // Continues an interrupted run: when no job is running and some sites have not answered yet, sends the step to just those.
+  function autoContinue() {
+    var a = S.auto, st = S.state, cid = S.cid;
+    if (!a || !st || a.starting) return;
+    if ((st.job && !st.job.finishedAt) || S.busy[a.slot]) return;
+    var rows = st.results[a.slot] || [];
+    var answered = a.since ? rows.filter(function (r) { return r.updatedAt && r.updatedAt >= a.since; }).length : rows.length;
+    var total = st.config.sites;
+    if (a.kind === 'keys' || answered >= total) { S.auto = null; return; }
+    if (answered <= a.last) a.stalls++; else a.stalls = 0;
+    a.last = answered;
+    if (a.stalls >= 3) { S.auto = null; S.msg[a.slot] = 'Stopped: ' + (total - answered) + ' sites still have no answer. Press the button again to continue.'; draw(); return; }
+    a.starting = true;
+    S.api('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: a.kind, scope: 'missing', sites: '', options: a.options, since: a.since || undefined } })
+      .then(function () { a.starting = false; if (cid === S.cid) { stop(); return load(false); } })
+      .catch(function (err) { a.starting = false; a.stalls++; if (cid === S.cid && a.stalls >= 3) { S.auto = null; S.msg[a.slot] = esc(err.message); draw(); } });
   }
 
   function ping() {

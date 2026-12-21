@@ -8,6 +8,7 @@ interface RunBody {
   scope?: Scope;
   // One newline-separated text (or a list): the hosting edge refuses request bodies with more than 10 values.
   sites?: string | string[];
+  since?: string;
   options?: NetworkOptions;
 }
 
@@ -75,7 +76,7 @@ export class NetworkController {
       sendNotification: o.sendNotification === true,
       registeredAt: typeof o.registeredAt === 'string' ? o.registeredAt.trim().slice(0, 10) : '',
     };
-    return this.service.start(customerId, body.kind, options, scope, siteList(body.sites));
+    return this.service.start(customerId, body.kind, options, scope, siteList(body.sites), typeof body.since === 'string' && body.since.length < 40 ? body.since : undefined);
   }
 
 

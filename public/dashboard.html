@@ -147,7 +147,7 @@
   <main id="page"><p class="muted">Loading…</p></main>
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
-<script src="profile-fields.js?v=20261220a"></script>
+<script src="profile-fields.js?v=20261221a"></script>
 <script src="network-panel.js?v=20261221c"></script>
 <script src="network-settings.js?v=20261217a"></script>
 <script>
@@ -3005,6 +3005,12 @@
     ProfileFields.setLogoUploader(function(file){ var fd = new FormData(); fd.append('file', file); return api('/customers/' + cust.id + '/logo', { method: 'POST', body: fd }); });
     if (ProfileFields.wireTaxonomy) ProfileFields.wireTaxonomy(document.getElementById('profileForm'));
     groups.forEach(function(g, gi){ updateGroupCount(gi); });
+    // What is shown was just read from the server, so a section that holds data starts as Saved (a change turns it back to Save).
+    groups.forEach(function(g, gi){
+      var ge = document.querySelector('.profile-group[data-group-index="' + gi + '"]');
+      var cn = document.getElementById('cnt_' + gi);
+      if (ge && cn && !/^0 of /.test(cn.textContent)) ProfileFields.markSaved(ge.querySelector('.group-save-btn'));
+    });
     ProfileFields.watchSaved(document.getElementById('profileForm'));
     Array.prototype.forEach.call(document.querySelectorAll('#profileForm .group-save-btn'), function(btn){
       btn.addEventListener('click', function(){ saveProfileGroup(parseInt(btn.getAttribute('data-group-index'), 10)); });
