@@ -16,7 +16,8 @@ import { authorFields, authorOverrides, authorValueProblems } from './author-det
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
 // 'missing' = only the sites that have no saved result yet for this step (continues a run that stopped part-way).
-export type Scope = 'all' | 'live' | 'custom' | 'missing';
+// 'failed' = only the sites with no result or whose last result is an error (retry what did not work).
+export type Scope = 'all' | 'live' | 'custom' | 'missing' | 'failed';
 interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
@@ -159,8 +160,13 @@ export class NetworkService implements OnApplicationBootstrap {
     const key = kind === 'ping' ? GLOBAL : customerId;
     const running = this.jobs.get(key);
     if (running && !running.finishedAt) throw new BadRequestException('A network call is already running. Wait for it to finish.');
-    let sites = this.sitesFor(scope === 'missing' ? 'all' : scope, custom);
-    if (scope === 'missing') {
+    let sites = this.sitesFor(scope === 'missing' || scope === 'failed' ? 'all' : scope, custom);
+    if (scope === 'failed') {
+      const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
+      const good = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } })).filter((r) => r.status !== 'error').map((r) => r.site));
+      sites = sites.filter((s) => !good.has(s));
+      if (!sites.length) throw new BadRequestException('No site is left to retry: every site has a result without an error.');
+    } else if (scope === 'missing') {
       const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
       // 'since' (an automatic continuation of one run): a site counts as done only when it answered after that moment.
       const sinceMs = since ? Date.parse(since) : 0;

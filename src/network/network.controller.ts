@@ -66,7 +66,7 @@ export class NetworkController {
   @Post('customers/:customerId/run')
   run(@Param('customerId') customerId: string, @Body() body: RunBody) {
     if (!body || !KINDS.includes(body.kind)) throw new BadRequestException('Unknown call.');
-    const scope: Scope = body.scope === 'live' || body.scope === 'custom' || body.scope === 'missing' ? body.scope : 'all';
+    const scope: Scope = body.scope === 'live' || body.scope === 'custom' || body.scope === 'missing' || body.scope === 'failed' ? body.scope : 'all';
     const o = body.options ?? {};
     const options: NetworkOptions = {
       accountType: o.accountType === 'organization' ? 'organization' : 'publisher',

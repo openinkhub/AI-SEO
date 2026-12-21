@@ -105,7 +105,7 @@ var NetworkPanel = (function () {
   function drawOpts() {
     $('netOpts').innerHTML = '<div class="net-opts">' +
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
-      '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="missing">Only sites without a result yet (continue a run that stopped)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
+      '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="failed">Only sites that failed or have no result (retry)</option><option value="missing">Only sites without any result (continue a run that stopped)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
       '<div class="muted" style="font-size:11px;align-self:end">Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.</div></div>';
     $('netScope').addEventListener('change', function () { $('netSites').style.display = $('netScope').value === 'custom' ? '' : 'none'; });
@@ -143,8 +143,8 @@ var NetworkPanel = (function () {
       if (rows.length) h += '<span class="muted" style="font-size:12px">' + (cn.ok ? '<span class="badge ok">' + cn.ok + ' ok</span> ' : '') + (cn.err ? '<span class="badge fail">' + cn.err + ' failed</span> ' : '') + 'last run ' + esc(when(cn.last)) + ' · <a href="#" data-net-toggle="' + s.kind + '">' + (S.open[s.kind] ? 'hide sites' : 'show sites') + '</a></span>';
       else h += '<span class="muted" style="font-size:12px">Not run yet</span>';
       h += '</div>';
-      if (S.watch && S.watch.slot === s.kind && !running) h += '<div class="net-warn good" style="margin-top:6px">' + (c.sites - (S.watch.answered || 0)) + ' of ' + c.sites + ' sites still to answer. The Engine continues this run by itself (also after a restart); this page keeps updating.</div>';
-      else if (rows.length && s.kind !== 'keys' && rows.length < c.sites && !running) h += '<div class="net-warn bad" style="margin-top:6px">' + (c.sites - rows.length) + ' of ' + c.sites + ' sites have no result for this step. Set Sites to “Only sites without a result yet” and run it again.</div>';
+      if (S.watch && S.watch.slot === s.kind && !running) h += '<div class="net-warn good" style="margin-top:6px">' + Math.max(0, S.watch.target - (S.watch.answered || 0)) + ' of ' + S.watch.target + ' sites still to answer. ' + (S.watch.auto ? 'The Engine continues this run by itself (also after a restart); ' : 'If the Engine restarts, run it again with Sites set to “Only sites that failed or have no result”; ') + 'this page keeps updating.</div>';
+      else if (rows.length && s.kind !== 'keys' && rows.length < c.sites && !running) h += '<div class="net-warn bad" style="margin-top:6px">' + (c.sites - rows.length) + ' of ' + c.sites + ' sites have no result for this step. Set Sites to “Only sites that failed or have no result” and run it again.</div>';
       if (running) h += '<div class="muted" style="font-size:12px;margin-top:6px">Running… ' + job.done + ' of ' + job.total + ' sites answered</div><div class="net-bar"><i style="width:' + Math.round(job.done / Math.max(1, job.total) * 100) + '%"></i></div>';
       if (S.msg[s.kind]) h += '<div class="net-fix">' + S.msg[s.kind] + '</div>';
       if (problems.length) h += '<div class="net-fix"><b>Fix before sending (' + (s.kind === 'account' || s.kind === 'author' ? 'Verified Author card above, or the Company Profile' : 'Company Profile') + '):</b><ul>' + problems.slice(0, 20).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + (problems.length > 20 ? '<li>…and ' + (problems.length - 20) + ' more</li>' : '') + '</ul></div>';
@@ -400,6 +400,7 @@ var NetworkPanel = (function () {
     if (o.scope === 'live') return c.liveSites + ' live sites';
     if (o.scope === 'custom') return 'the sites you listed';
     if (o.scope === 'missing') return 'the sites that have no result yet';
+    if (o.scope === 'failed') return 'the sites that failed or have no result';
     return 'all ' + c.sites + ' network sites';
   }
 
@@ -409,14 +410,18 @@ var NetworkPanel = (function () {
     if (o.scope !== 'custom' && !window.confirm('Send "' + label + '" for ' + (S.state.loginEmail || 'this customer') + ' to ' + scopeText(o) + '?')) return;
     var slot = kind === 'profile-remove' ? 'profile' : kind;
     S.busy[slot] = true; S.msg[slot] = '';
-    // A run over all sites is finished by the Engine itself even if the hosting restarts it part-way; the page keeps watching its progress.
-    if ((o.scope === 'all' || o.scope === 'missing') && (kind === 'account' || kind === 'author' || kind === 'profile')) {
-      S.watch = { slot: slot, since: o.scope === 'all' ? new Date(Date.now() - 30000).toISOString() : '', until: Date.now() + 3 * 3600 * 1000 };
-    } else { S.watch = null; }
+    S.watch = null;
     draw();
     call('/network/customers/' + cid + '/run', { method: 'POST', body: { kind: kind, scope: o.scope, sites: o.sites, options: o.options } })
-      .then(function () { S.busy[slot] = false; if (cid === S.cid) { stop(); return load(false); } })
-      .catch(function (err) { S.busy[slot] = false; S.msg[slot] = esc(err.message); if (cid === S.cid) draw(); });
+      .then(function (res) {
+        S.busy[slot] = false;
+        // A run over many sites is finished by the Engine itself even if the hosting restarts it part-way; the page keeps watching its progress.
+        if (o.scope !== 'custom' && (kind === 'account' || kind === 'author' || kind === 'profile') && res && res.sites > 1) {
+          S.watch = { slot: slot, since: new Date(Date.now() - 30000).toISOString(), target: res.sites, auto: o.scope === 'all' || o.scope === 'missing', until: Date.now() + 3 * 3600 * 1000 };
+        }
+        if (cid === S.cid) { stop(); return load(false); }
+      })
+      .catch(function (err) { S.busy[slot] = false; S.watch = null; S.msg[slot] = esc(err.message); if (cid === S.cid) draw(); });
   }
 
   // While a run over all sites is in progress the page keeps refreshing, and stops watching once every site has answered.
@@ -424,9 +429,9 @@ var NetworkPanel = (function () {
     var w = S.watch, st = S.state;
     if (!w || !st) return;
     var rows = st.results[w.slot] || [];
-    var answered = w.since ? rows.filter(function (r) { return r.updatedAt && r.updatedAt >= w.since; }).length : rows.length;
+    var answered = rows.filter(function (r) { return r.updatedAt && r.updatedAt >= w.since; }).length;
     w.answered = answered;
-    if (answered >= st.config.sites || Date.now() > w.until) S.watch = null;
+    if (answered >= w.target || Date.now() > w.until) S.watch = null;
   }
 
   function ping() {
