@@ -36,7 +36,7 @@ export const isNA = (v: unknown): boolean => {
 const SOCIAL_KEYS = ['linkedin', 'facebook', 'instagram', 'twitter', 'threads', 'pinterest', 'tumblr', 'youtube'];
 const UNREGISTERED_TYPES = ['Sole Proprietorship', 'Individual / Freelancer', 'Other'];
 const MAXLEN: Record<string, number> = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((i) => [`founder_qa_${i}`, 700])) };
-const LABEL = (k: string) => k.replace(/_/g, ' ');
+const LABEL = (k: string) => (k === 'content_responsibility' ? 'accuracy of business information' : k.replace(/_/g, ' '));
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Profile = Record<string, unknown>;
@@ -131,7 +131,7 @@ export const LIGHT_KEYS = [
 // Guest Post plans also need the business classification and location (the Openink network refuses NA for these): same checks as the full form.
 export const GUEST_EXTRA_KEYS = [
   'industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model',
-  'service_area', 'areas_served', 'country', 'state', 'town',
+  'service_area', 'areas_served', 'country', 'state', 'town', 'content_responsibility',
 ];
 export const lightKeysFor = (guest: boolean): string[] => (guest ? [...LIGHT_KEYS, ...GUEST_EXTRA_KEYS] : LIGHT_KEYS);
 const PAGE_URL_RE = /^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i;
@@ -147,6 +147,7 @@ export function validateLightProfile(profile: Profile, partial: boolean, slots =
     if (isNA(v)) { bad(k, 'cannot be NA'); continue; }
     const t = Array.isArray(v) ? '' : v;
     if (MAXLEN[k] && t.length > MAXLEN[k]) bad(k, `is too long (max ${MAXLEN[k]} characters)`);
+    else if (k === 'content_responsibility' && t !== 'yes') out.push('accuracy of business information must be confirmed (yes)');
     else if (k === 'secondary_business_categories' && Array.isArray(v) && v.length > 5) bad(k, 'allows up to 5 categories');
     else if (k === 'seed_keywords' && Array.isArray(v) && v.length !== slots) bad(k, `needs exactly ${n(slots, 'keyword')} (you gave ${v.length})`);
     else if (k === 'target_pages' && Array.isArray(v)) {

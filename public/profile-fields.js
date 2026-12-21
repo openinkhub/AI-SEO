@@ -191,7 +191,7 @@ var ProfileFields = (function () {
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
     'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'target_pages', 'seed_keywords'];
   // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
-  var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
+  var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town', 'content_responsibility'];
   var mode = 'full', slots = 6, guest = false;
   function setMode(m, n, g) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; }
   function lightKeys() { return guest ? LIGHT_KEYS.concat(GUEST_EXTRA_KEYS) : LIGHT_KEYS; }
@@ -219,6 +219,7 @@ var ProfileFields = (function () {
       if (empty(v)) { bad(k, 'is required'); return; }
       if (isNA(v)) { bad(k, 'cannot be NA'); return; }
       if (MAXLEN[k] && !Array.isArray(v) && v.length > MAXLEN[k]) bad(k, 'is too long (max ' + MAXLEN[k] + ' characters)');
+      else if (k === 'content_responsibility' && v !== 'yes') bad(k, 'must be confirmed (yes)');
       else if (k === 'secondary_business_categories' && v.length > 5) bad(k, 'allows up to 5 categories');
       else if (k === 'seed_keywords' && v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'keyword') + ' (you gave ' + v.length + ')');
       else if (k === 'target_pages') {
