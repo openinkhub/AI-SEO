@@ -156,6 +156,7 @@ export class GuestSheetService {
     await this.repo.save(row);
     await this.layers.markInProgress(customerId, p.monthIndex, layer);
     const res: SheetRowResult = { no, site: row.site, result: 'saved', score: m.score, words: m.words, problems: [], warnings: [...a.warnings] };
+    if (!row.imageUrl) res.warnings.push('Featured image is missing: add the Image URL (03 Blog Master sheet or the Edit button). The guest sites reject an article without one.');
     if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
     return res;
   }
@@ -269,6 +270,7 @@ export class GuestSheetService {
         docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, uploadedAt: new Date().toISOString(),
       };
       if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
+      if (haveDoc && !mTxt(15)) res.warnings.push('Featured image is missing: fill the Image URL in 03 Blog Master. The guest sites reject an article without one.');
       if (haveDoc) row.content = html.slice(0, 400000);
       const m = this.gp.metricsOf(row, host);
       row.metrics = m; row.seoScore = m.score;

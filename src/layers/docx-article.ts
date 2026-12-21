@@ -102,27 +102,36 @@ export function assemble(body: string, plan: SheetPlan): Assembled {
       if (/first 100/i.test(plan.placement || '') && r.wordsBefore > 100) warnings.push(`Placement is “First 100 words” but the anchor text appears after word ${r.wordsBefore}.`);
     }
   }
-  const t2 = (plan.page2Url || '').trim(); const a2 = (plan.anchor2 || '').trim();
-  if (t2 && a2 && !hasLinkTo(html, t2)) {
-    const r = linkFirst(html, a2, t2, false);
-    if (r) html = r.html; else warnings.push(`2nd anchor text "${a2}" was not found, so the second page is not linked.`);
-  }
+  // The guest sites accept at most 1 link to the customer's target page and 1 external editorial link, so a second target page is never linked.
+  if ((plan.page2Url || '').trim() && (plan.anchor2 || '').trim()) warnings.push('A second target page is not linked: the guest sites allow only 1 target page link per article.');
   const extra: string[] = [];
   const ob = (plan.outboundUrl || '').trim();
+  const src = (plan.sourceUrl || '').trim();
+  const srcName = (plan.sourceName || '').trim();
+  const obOk = !!ob && /^https?:\/\/\S+$/i.test(ob);
   if (ob) {
-    if (!/^https?:\/\/\S+$/i.test(ob)) warnings.push('Outbound Link URL is not a valid http(s) address, so it was left out.');
+    if (!obOk) warnings.push('Outbound Link URL is not a valid http(s) address, so it was left out.');
     else if (!hasLinkTo(html, ob)) {
       const oa = (plan.outboundAnchor || '').trim();
       const r = oa ? linkFirst(html, oa, ob, false) : null;
       if (r) html = r.html; else extra.push(`<p>Further reading: <a href="${attr(ob)}">${esc(oa || hostOf(ob))}</a></p>`);
     }
   } else warnings.push('No outbound link planned (Link Plan sheet).');
-  const src = (plan.sourceUrl || '').trim();
+  // The source is the single external link when there is no outbound link; otherwise it is named in plain text (a second external link would be rejected).
   if (src) {
     if (!/^https?:\/\/\S+$/i.test(src)) warnings.push('Preferred Source Link is not a valid http(s) address, so it was left out.');
-    else if (!hasLinkTo(html, src) && !hasLinkTo(extra.join(''), src)) extra.push(`<p>Source: <a href="${attr(src)}">${esc((plan.sourceName || '').trim() || hostOf(src))}</a></p>`);
+    else if (!obOk) {
+      if (!hasLinkTo(html, src)) extra.push(`<p>Source: <a href="${attr(src)}">${esc(srcName || hostOf(src))}</a></p>`);
+    } else if (!hasLinkTo(html, src) && srcName && !plain(html).toLowerCase().includes(srcName.toLowerCase())) extra.push(`<p>Source: ${esc(srcName)}</p>`);
   } else warnings.push('No preferred source link planned (Link Plan sheet).');
   html += extra.join('');
+  // Link audit: the guest sites reject more than 1 target page link or more than 1 external link.
+  const th = target ? hostOf(target).toLowerCase() : '';
+  const hrefs = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const toTarget = hrefs.filter((u) => /^https?:/i.test(u) && th && hostOf(u).toLowerCase() === th).length;
+  const toOthers = hrefs.filter((u) => /^https?:/i.test(u) && !(th && hostOf(u).toLowerCase() === th)).length;
+  if (toTarget > 1) problems.push(`The article links to the customer's website ${toTarget} times. The guest sites allow only 1 target page link: keep one and remove the others in Word.`);
+  if (toOthers > 1) problems.push(`The article has ${toOthers} external links. The guest sites allow only 1 external editorial link: keep one and remove the others in Word.`);
   const faq = (plan.faq || []).filter((f) => f.q && f.a);
   if (faq.length < 5) warnings.push(`FAQ has ${faq.length} of 5 answered questions.`);
   if (faq.length && !/<h[2-3][^>]*>[^<]*(faq|frequently asked)/i.test(html)) {
