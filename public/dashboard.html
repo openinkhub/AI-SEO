@@ -3056,7 +3056,9 @@
       var btn = document.getElementById('accSaveBtn');
       var v = function(id){ return document.getElementById(id).value.trim(); };
       var body = { wpUserId: v('accWpId'), userName: v('accUserName'), accountEmail: v('accEmail'), contactPhone: v('accPhone'), actDate: v('accRegDate') };
-      if (body.wpUserId && !/^\d+$/.test(body.wpUserId)) { msg.textContent = 'WP User ID must be a number.'; msg.style.color = 'var(--fail)'; return; }
+      // Unchanged id (e.g. the oh-… id of a portal signup) is not sent again.
+      if (body.wpUserId === (cust.wpUserId || '')) delete body.wpUserId;
+      if (body.wpUserId && !/^(\d+|oh-[a-f0-9]+)$/.test(body.wpUserId)) { msg.textContent = 'WP User ID must be a number.'; msg.style.color = 'var(--fail)'; return; }
       if (body.accountEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.accountEmail)) { msg.textContent = 'Enter a valid email address.'; msg.style.color = 'var(--fail)'; return; }
       if (body.contactPhone && !/^\+?[0-9][0-9\s\-()]{6,20}$/.test(body.contactPhone)) { msg.textContent = 'Enter the phone number with its country code, e.g. +91 98765 43210.'; msg.style.color = 'var(--fail)'; return; }
       btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';

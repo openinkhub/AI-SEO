@@ -58,7 +58,8 @@ export class UpdateCustomerDto {
   // automatically). Empty string = clear.
   @IsOptional()
   @IsString()
-  @Matches(/^\d*$/, { message: 'WP User ID must be a number.' })
+  // A WP user number, or the oh-<hex> id the portal gives customers who signed up in the Engine (no WordPress user).
+  @Matches(/^(\d*|oh-[a-f0-9]{1,40})$/, { message: 'WP User ID must be a number.' })
   wpUserId?: string;
 
   @IsOptional()
