@@ -10,7 +10,7 @@ import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
 import { ArticleInput, registeredAtProblem, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkSettings } from './network-settings.entity';
-import { SETTING_FIELDS } from './network-settings-fields';
+import { ENGINE_NOTICE_URL, SETTING_FIELDS } from './network-settings-fields';
 import { NetworkResult } from './network-result.entity';
 import { NetworkJob } from './network-job.entity';
 import { authorFields, authorOverrides, authorValueProblems } from './author-details';
@@ -552,6 +552,7 @@ export class NetworkService implements OnApplicationBootstrap {
       if (missing.length) throw new BadRequestException({ message: missing.map((m) => `${m} is required before pushing`) });
       const settings: Record<string, string> = {};
       for (const f of SETTING_FIELDS) if (f.site && vals[f.name]) settings[f.site] = vals[f.name];
+      if (!settings.engine_notify_url) settings.engine_notify_url = ENGINE_NOTICE_URL; // the sites send "report ready" notices to the Engine
       body.settings = settings;
       if (clearOverrides) body.clear_site_overrides = true;
     }

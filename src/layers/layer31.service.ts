@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { NetworkService } from '../network/network.service';
+import { NetworkReportsService } from '../network/network-reports.service';
 import type { ArticleInput } from '../network/network-map';
 import { NETWORK_SITES } from '../network/sites';
 import { Project } from '../projects/project.entity';
@@ -56,6 +57,7 @@ export class Layer31Service {
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly network: NetworkService,
+    private readonly netReports: NetworkReportsService,
     private readonly layers: LayersService,
   ) {}
 
@@ -119,7 +121,12 @@ export class Layer31Service {
   async view(layer: number, customerId: string, month?: string) {
     const p = await this.monthOf(customerId, month);
     const rows = await this.ensure(layer, p);
-    const posts = rows.map((r) => this.shape(r, cfg(layer).sites.indexOf(r.site) + 1, false));
+    const posts: any[] = rows.map((r) => this.shape(r, cfg(layer).sites.indexOf(r.site) + 1, false));
+    // The site's own SEO audit of the published article (plugin 4.18.21+), collected by the Engine.
+    try {
+      const reps = await this.netReports.forRefs(rows.filter((r) => r.status === 'published').map((r) => r.ref));
+      for (const p of posts) p.report = reps.get(`${p.ref}|${p.site}`) || null;
+    } catch { /* the list works without it */ }
     const published = rows.filter((r) => r.status === 'published').length;
     const scored = rows.filter((r) => !!(r.content && r.content.trim()));
     return {

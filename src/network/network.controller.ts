@@ -1,5 +1,6 @@
-import { BadRequestException, Body, Controller, Get, Header, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { NetworkReportsService } from './network-reports.service';
 import { NetworkKind, NetworkService, Scope } from './network.service';
 import { ArticleInput, NetworkOptions } from './network-map';
 
@@ -20,7 +21,7 @@ const KINDS: NetworkKind[] = ['account', 'author', 'profile', 'profile-remove', 
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/network')
 export class NetworkController {
-  constructor(private readonly service: NetworkService) {}
+  constructor(private readonly service: NetworkService, private readonly reports: NetworkReportsService) {}
 
   @Get('config')
   config() { return this.service.config(); }
@@ -47,6 +48,35 @@ export class NetworkController {
     const scope: Scope = body?.scope === 'live' || body?.scope === 'custom' ? body.scope : 'all';
     return this.service.settingsPush(scope, siteList(body?.sites), body?.clearOverrides === true, body?.statusOnly === true);
   }
+
+  // ---- SEO audit reports collected from the sites (plugin 4.18.21+; admin only) ----
+  @Get('reports/overview')
+  @Header('Cache-Control', 'no-store')
+  reportsOverview() { return this.reports.overview(); }
+
+  @Get('reports')
+  @Header('Cache-Control', 'no-store')
+  reportRows(@Query('kind') kind?: string, @Query('q') q?: string, @Query('maxScore') maxScore?: string, @Query('limit') limit?: string) {
+    return this.reports.rows({ kind: kind ? String(kind).slice(0, 30) : undefined, q: q ? String(q).slice(0, 100) : undefined, maxScore: maxScore !== undefined && maxScore !== '' ? Number(maxScore) : undefined, limit: limit ? Number(limit) : undefined });
+  }
+
+  @Get('reports/csv')
+  async reportCsv(@Res() res: any, @Query('kind') kind?: string, @Query('q') q?: string) {
+    const csv = this.reports.csv(await this.reports.rows({ kind: kind ? String(kind).slice(0, 30) : undefined, q: q ? String(q).slice(0, 100) : undefined, limit: 2000 }));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="openink-seo-reports.csv"'); res.send(csv);
+  }
+
+  @Get('reports/item')
+  @Header('Cache-Control', 'no-store')
+  reportItem(@Query('site') site: string, @Query('type') type: string, @Query('id') id: string) {
+    return this.reports.item(String(site || ''), String(type || ''), Math.floor(Number(id)));
+  }
+
+  @Post('reports/sync')
+  reportSync(@Body() body: { sites?: string | string[]; sweep?: boolean }) { return this.reports.start(siteList(body?.sites), body?.sweep !== false); }
+
+  @Post('reports/recheck')
+  reportRecheck(@Body() body: { site?: string; type?: string; id?: number | string; by?: string; value?: string }) { return this.reports.recheck(body || {}); }
 
   @Get('customers/:customerId')
   state(@Param('customerId') customerId: string) { return this.service.state(customerId); }

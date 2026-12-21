@@ -150,6 +150,7 @@
 <script src="profile-fields.js?v=20261222d"></script>
 <script src="network-panel.js?v=20261222a"></script>
 <script src="network-settings.js?v=20261217a"></script>
+<script src="network-reports.js?v=20261222b"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -1112,6 +1113,7 @@
       ' <button type="button" class="gp-chk" data-no="' + x.no + '"' + (x.hasContent && !pub ? '' : ' disabled') + ' title="The guest site screens the article and keeps nothing (nothing is published)">Check</button>' +
       (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
       (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
+      (x.report ? '<br><span style="font-size:12px;color:' + (x.report.score >= 70 ? '#1b6e3c' : '#b3261e') + '" title="The site\'s own SEO audit of the published article">Site audit: ' + x.report.score + '/100' + (x.report.band ? ' (' + escapeHtml(x.report.band) + ')' : '') + (x.report.failed ? ', ' + x.report.failed + ' failed check(s)' : '') + (x.report.brokenLinks ? ', ' + x.report.brokenLinks + ' broken link(s)' : '') + '</span>' : '') +
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
   }
@@ -4153,8 +4155,9 @@
   function renderGlobalApis() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('Global API Settings', 'All customers · admin only') +
-      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div><div id="custLoginBox"></div>';
+      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div><div id="netReportsBox"></div><div id="custLoginBox"></div>';
     NetworkSettings.render(document.getElementById('netSettingsBox'), api);
+    NetworkReports.render(document.getElementById('netReportsBox'), api);
     mountCustomerLogins();
     api('/global-api-settings').then(function(items){ globalState.items = items; drawGlobalApis(); })
       .catch(function(err){ var b = document.getElementById('globalBody'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + escapeHtml(err.message) + '</p>'; });
