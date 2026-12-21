@@ -44,7 +44,7 @@ export function analyzeSeo(i: SeoInput): SeoMetrics {
   const links = [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]).filter((h) => /^https?:\/\//i.test(h));
   const th = i.targetHost ? host(i.targetHost) : '';
   const targetLinks = th ? links.filter((h) => host(h) === th || host(h).endsWith('.' + th)).length : 0;
-  const external = links.length;
+  const external = links.length - targetLinks; // links to other websites (the customer's own page is counted separately)
   const firstChunk = norm(wordsArr.slice(0, 100).join(' '));
   const st = (i.seoTitle || i.title || '').trim();
   const md = (i.metaDescription || '').trim();
@@ -65,8 +65,8 @@ export function analyzeSeo(i: SeoInput): SeoMetrics {
   add('h1', 'No H1 inside the body', h1.length ? `${h1.length} found` : 'ok', h1.length === 0, 4, 'The post title is already the H1; remove H1 tags from the body.');
   add('h2', 'Subheadings (H2)', `${h2.length} H2, ${h3.length} H3`, h2.length >= 2, 8, 'Add at least two H2 subheadings.');
   add('img', 'Image alt text', imgs.length ? `${imgs.length - noAlt}/${imgs.length} with alt` : 'no images', imgs.length === 0 || noAlt === 0, 4, 'Every image needs descriptive alt text.');
-  if (th) add('backlink', `Link to ${th}`, `${targetLinks} link(s)`, targetLinks >= 1, 10, 'Add a link to the customer\'s website (this is the backlink).');
-  add('external', 'Links', `${external} link(s)`, external >= 1, 4, 'Add at least one useful link.');
+  if (th) add('backlink', `Links to ${th} (exactly 1)`, `${targetLinks} link(s)`, targetLinks === 1, 10, targetLinks > 1 ? 'The guest sites allow only 1 link to the customer\'s website: keep one, remove the others in Word.' : 'Add 1 link to the customer\'s website (this is the backlink).');
+  add('external', 'External links to other websites (exactly 1)', `${external} link(s)`, external === 1, 4, external > 1 ? 'The guest sites allow only 1 external link: keep one, remove the others in Word.' : 'Add 1 useful external link.');
   add('ease', 'Readability (Flesch)', `${ease}`, ease >= 50, 8, 'Use shorter sentences and simpler words.');
   add('sentence', 'Average sentence length', `${Math.round(avgSent)} words`, avgSent <= 22, 4, 'Keep sentences under about 22 words.');
 
