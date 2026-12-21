@@ -1101,6 +1101,56 @@
 
   // ---- Layer 31 · Guest Post 10: ten predefined blog sites, one post each, published through the network API as the Verified Author ----
   var l31 = { cid: null, month: null, data: null, open: null, timer: null, note: '' };
+
+  // ---- Guest Post sheet (Layers 31-34): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
+  var gpSheetState = {};
+  function gpSheetMount(layer, base, month, reload) {
+    var el = document.getElementById('gpSheet' + layer); if (!el) return;
+    var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
+    var q = '?month=' + encodeURIComponent(month);
+    var paint = function(){
+      var h = '<div style="border:1px solid var(--line,#d8dee9);border-radius:8px;padding:10px 12px;margin:0 0 12px">' +
+        '<b>Plan sheet and articles</b> <span class="muted">· 1. Download the sheet (the customer’s seed keywords and website pages are already in it) · 2. Write the articles in Word · 3. Upload the finished sheet and the Word files together</span>' +
+        '<p style="margin:8px 0"><button type="button" id="gpDl' + layer + '"' + (st.busy ? ' disabled' : '') + '>Download sheet (Excel)</button> ' +
+        '<input type="file" id="gpFiles' + layer + '" multiple accept=".xlsx,.docx" style="max-width:260px"> ' +
+        '<button type="button" id="gpUp' + layer + '"' + (st.busy ? ' disabled' : '') + '>Upload sheet + Word files</button> <span class="muted" id="gpMsg' + layer + '">' + escapeHtml(st.msg) + '</span></p>' +
+        '<p class="muted" style="margin:0">Name each Word file with the blog number first, e.g. <code>05-best-bike-mumbai.docx</code>. Uploading saves each article as a draft with its SEO score; then press “Publish all ready posts”. A published post is never changed by an upload.</p>';
+      var r = st.result;
+      if (r) {
+        h += '<p style="margin:10px 0 4px"><b>' + r.saved + '</b> saved with article · <b>' + r.partial + '</b> saved without Word file · <b>' + r.blocked + '</b> blocked · <b>' + r.skipped + '</b> already published</p>';
+        (r.notes || []).forEach(function(n){ h += '<p class="muted" style="margin:2px 0">' + escapeHtml(n) + '</p>'; });
+        if (r.rows.length) {
+          h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Result</th><th>SEO</th><th>Words</th><th>Details</th></tr></thead><tbody>';
+          r.rows.forEach(function(x){
+            var cls = x.result === 'saved' ? 'ok' : (x.result === 'blocked' ? 'fail' : 'pending');
+            var det = x.problems.map(function(t){ return '<span class="badge fail">✗</span> ' + escapeHtml(t); }).concat(x.warnings.map(function(t){ return '<span class="muted">! ' + escapeHtml(t) + '</span>'; })).join('<br>');
+            h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + cls + '">' + escapeHtml(x.result) + '</span></td><td>' + (x.score != null ? '<b>' + x.score + '</b>' : '') + '</td><td>' + (x.words != null ? x.words : '') + '</td><td>' + det + '</td></tr>';
+          });
+          h += '</tbody></table></div>';
+        }
+      }
+      el.innerHTML = h + '</div>';
+      document.getElementById('gpDl' + layer).addEventListener('click', function(){
+        st.msg = 'Preparing…'; paint();
+        fetch('/api/v1' + base + '/sheet' + q, { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+          if (!res.ok) return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(Array.isArray(j.message) ? j.message.join('; ') : (j.message || ('HTTP ' + res.status))); });
+          var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || ('guest-post-' + layer + '.xlsx');
+          return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); st.msg = 'Downloaded ' + fn; paint(); });
+        }).catch(function(e){ st.msg = e.message; paint(); });
+      });
+      document.getElementById('gpUp' + layer).addEventListener('click', function(){
+        var fl = document.getElementById('gpFiles' + layer).files;
+        if (!fl || !fl.length) { st.msg = 'Choose the sheet (.xlsx) and the Word files (.docx) first.'; paint(); return; }
+        var fd = new FormData(); Array.prototype.forEach.call(fl, function(f){ fd.append('files', f, f.name); });
+        st.busy = true; st.msg = 'Uploading and checking ' + fl.length + ' file(s)…'; paint();
+        api(base + '/import' + q, { method: 'POST', body: fd }).then(function(r){
+          st.busy = false; st.result = r; st.msg = 'Done ✓'; reload();
+        }).catch(function(e){ st.busy = false; st.msg = e.message; paint(); });
+      });
+    };
+    paint();
+  }
+
   function mountLayer31(cust) {
     var cm = currentMonth(), box = document.getElementById('l31Box');
     if (!box || !cm) return;
@@ -1123,7 +1173,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 31 · Day 2</span>Guest Post 10</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
+      '<div id="gpSheet31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1138,6 +1188,7 @@
     });
     h += '</tbody></table></div><div id="l31Edit"></div></section>';
     box.innerHTML = h;
+    gpSheetMount(31, l31Base(), l31.month, loadLayer31);
     document.getElementById('l31All').addEventListener('click', function(){
       document.getElementById('l31Msg').textContent = 'Starting…';
       api(l31Base() + '/publish-all?month=' + encodeURIComponent(l31.month), { method: 'POST', body: {} }).then(function(){ loadLayer31(); })
@@ -1225,7 +1276,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 32 · Day 3</span>Guest Post 20</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
+      '<div id="gpSheet32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1240,6 +1291,7 @@
     });
     h += '</tbody></table></div><div id="l32Edit"></div></section>';
     box.innerHTML = h;
+    gpSheetMount(32, l32Base(), l32.month, loadLayer32);
     document.getElementById('l32All').addEventListener('click', function(){
       document.getElementById('l32Msg').textContent = 'Starting…';
       api(l32Base() + '/publish-all?month=' + encodeURIComponent(l32.month), { method: 'POST', body: {} }).then(function(){ loadLayer32(); })
@@ -1327,7 +1379,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 33 · Day 4</span>Guest Post 40</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
+      '<div id="gpSheet33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1342,6 +1394,7 @@
     });
     h += '</tbody></table></div><div id="l33Edit"></div></section>';
     box.innerHTML = h;
+    gpSheetMount(33, l33Base(), l33.month, loadLayer33);
     document.getElementById('l33All').addEventListener('click', function(){
       document.getElementById('l33Msg').textContent = 'Starting…';
       api(l33Base() + '/publish-all?month=' + encodeURIComponent(l33.month), { method: 'POST', body: {} }).then(function(){ loadLayer33(); })
@@ -1429,7 +1482,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 34 · Day 5</span>Guest Post 60</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
+      '<div id="gpSheet34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     d.posts.forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1444,6 +1497,7 @@
     });
     h += '</tbody></table></div><div id="l34Edit"></div></section>';
     box.innerHTML = h;
+    gpSheetMount(34, l34Base(), l34.month, loadLayer34);
     document.getElementById('l34All').addEventListener('click', function(){
       document.getElementById('l34Msg').textContent = 'Starting…';
       api(l34Base() + '/publish-all?month=' + encodeURIComponent(l34.month), { method: 'POST', body: {} }).then(function(){ loadLayer34(); })

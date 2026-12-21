@@ -61,7 +61,7 @@ export class Layer31Service {
     private readonly layers: LayersService,
   ) {}
 
-  private async monthOf(customerId: string, month?: string): Promise<Project> {
+  async monthOf(customerId: string, month?: string): Promise<Project> {
     if (month) {
       const idx = parseInt(String(month).replace(/^m/i, ''), 10);
       if (isNaN(idx)) throw new BadRequestException('month is required, e.g. M1.');
@@ -77,7 +77,7 @@ export class Layer31Service {
   }
 
   // Guest Post is "one of 31-34": a Layer that is not the customer's chosen one cannot be written or published.
-  private async mustBeSelected(layer: number, customerId: string) {
+  async mustBeSelected(layer: number, customerId: string) {
     if (!(await this.layers.layerSelected(customerId, layer))) throw new BadRequestException('This Guest Post Layer is not the one selected for this customer (Off Page SEO > Backlinks).');
   }
 
@@ -88,7 +88,7 @@ export class Layer31Service {
   }
 
   // The ten slots of a month exist as soon as the Layer is opened.
-  private async ensure(layer: number, project: Project): Promise<Layer31Post[]> {
+  async ensure(layer: number, project: Project): Promise<Layer31Post[]> {
     const { sites, prefix } = cfg(layer);
     const rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
     const have = new Set(rows.map((r) => r.site));
@@ -98,12 +98,12 @@ export class Layer31Service {
     return rows.sort((a, b) => sites.indexOf(a.site) - sites.indexOf(b.site));
   }
 
-  private async host(customerId: string): Promise<string | null> {
+  async host(customerId: string): Promise<string | null> {
     const c = await this.customers.findOne({ where: { id: customerId } });
     return c?.website || null;
   }
 
-  private metricsOf(p: Pick<Layer31Post, 'title' | 'seoTitle' | 'metaDescription' | 'keyword' | 'content'>, targetHost: string | null): SeoMetrics {
+  metricsOf(p: Pick<Layer31Post, 'title' | 'seoTitle' | 'metaDescription' | 'keyword' | 'content'>, targetHost: string | null): SeoMetrics {
     return analyzeSeo({ title: p.title || '', seoTitle: p.seoTitle, metaDescription: p.metaDescription, keyword: p.keyword, content: p.content || '', targetHost });
   }
 
@@ -189,6 +189,7 @@ export class Layer31Service {
         ref: row.ref, title: row.title!, content: row.content!, status: 'publish', category: row.category || undefined,
         seo_title: row.seoTitle || undefined, meta_description: row.metaDescription || undefined, target_keyword_1: row.keyword!,
         featured_image_url: row.imageUrl || undefined,
+        target_keyword_2: (row.sheet as any)?.secondary || undefined, answer_summary: (row.sheet as any)?.aeo || undefined,
       }, row.site);
       if (r.ok) {
         row.status = 'published'; row.url = r.url || row.url; row.publishedAt = row.publishedAt || new Date(); row.message = r.message?.slice(0, 600) || null;

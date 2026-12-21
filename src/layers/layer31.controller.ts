@@ -1,13 +1,29 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, Put, Query, StreamableFile, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WpApiKeyGuard } from '../wp-integration/wp-api-key.guard';
 import { Layer31Service } from './layer31.service';
+import { GuestSheetService } from './guest-sheet.service';
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const UPLOAD = AnyFilesInterceptor({ limits: { fileSize: 8 * 1024 * 1024, files: 70, fields: 5 } });
 
 // Layers 31 (Guest Post 10), 32 (Guest Post 20), 33 (Guest Post 40) and 34 (Guest Post 60), admin side: predefined sites, one post each, published through the network article API.
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer31')
 export class Layer31Controller {
-  constructor(private readonly service: Layer31Service) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+
+  // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
+  @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
+    const f = await this.sheet.download(31, id, month);
+    return new StreamableFile(f.buffer, { type: XLSX, disposition: `attachment; filename="${f.filename}"` });
+  }
+  // The finished sheet (.xlsx) together with the Word files (.docx): checks every article and saves it for publishing.
+  @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
+    return this.sheet.importFiles(31, id, month, files);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(31, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
@@ -30,7 +46,18 @@ export class WpLayer31Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer32')
 export class Layer32Controller {
-  constructor(private readonly service: Layer31Service) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+
+  // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
+  @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
+    const f = await this.sheet.download(32, id, month);
+    return new StreamableFile(f.buffer, { type: XLSX, disposition: `attachment; filename="${f.filename}"` });
+  }
+  // The finished sheet (.xlsx) together with the Word files (.docx): checks every article and saves it for publishing.
+  @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
+    return this.sheet.importFiles(32, id, month, files);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(32, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
@@ -53,7 +80,18 @@ export class WpLayer32Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer33')
 export class Layer33Controller {
-  constructor(private readonly service: Layer31Service) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+
+  // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
+  @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
+    const f = await this.sheet.download(33, id, month);
+    return new StreamableFile(f.buffer, { type: XLSX, disposition: `attachment; filename="${f.filename}"` });
+  }
+  // The finished sheet (.xlsx) together with the Word files (.docx): checks every article and saves it for publishing.
+  @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
+    return this.sheet.importFiles(33, id, month, files);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(33, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
@@ -76,7 +114,18 @@ export class WpLayer33Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer34')
 export class Layer34Controller {
-  constructor(private readonly service: Layer31Service) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+
+  // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
+  @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
+    const f = await this.sheet.download(34, id, month);
+    return new StreamableFile(f.buffer, { type: XLSX, disposition: `attachment; filename="${f.filename}"` });
+  }
+  // The finished sheet (.xlsx) together with the Word files (.docx): checks every article and saves it for publishing.
+  @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
+    return this.sheet.importFiles(34, id, month, files);
+  }
 
   @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(34, id, month); }
   @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }

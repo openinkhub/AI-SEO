@@ -1,0 +1,228 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as ExcelJS from 'exceljs';
+import { existsSync } from 'fs';
+import { join } from 'path';
+import { Customer } from '../customers/customer.entity';
+import { assemble, docxToHtml, plain } from './docx-article';
+import { Layer31Post } from './layer31.entities';
+import { GUEST_LAYERS, Layer31Service } from './layer31.service';
+import { LayersService } from './layers.service';
+
+// Guest Post sheet (Layers 31-34): the Admin downloads the plan sheet with the customer's seed keywords and website pages already filled in,
+// writes the articles, then uploads the finished sheet together with the Word files. Every rule here is fixed (no AI): cells are read by
+// position, a Word file belongs to the blog whose number starts its file name (e.g. 05-best-bike.docx), and the planned links are placed
+// into the article text.
+
+const SLOTS: Record<number, number> = { 31: 1, 32: 2, 33: 4, 34: 6 };
+const MAX_DOC = 8 * 1024 * 1024;
+
+export interface SheetRowResult {
+  no: number; site: string; result: 'saved' | 'partial' | 'blocked' | 'skipped'; score?: number; words?: number; problems: string[]; warnings: string[];
+}
+export interface SheetImportResult { saved: number; partial: number; blocked: number; skipped: number; rows: SheetRowResult[]; notes: string[] }
+
+const list = (v: unknown): string[] => {
+  if (Array.isArray(v)) return v.map((x) => String(x).trim()).filter(Boolean);
+  if (typeof v === 'string') return v.split('\n').map((x) => x.trim()).filter(Boolean);
+  return [];
+};
+function txt(c: ExcelJS.Cell | undefined): string {
+  if (!c) return '';
+  const v: any = c.value;
+  if (v == null) return '';
+  if (typeof v === 'object') {
+    if (v instanceof Date) return v.toISOString();
+    if ('result' in v && v.result != null) return String(typeof v.result === 'object' && v.result?.error ? '' : v.result).trim();
+    if ('richText' in v) return (v.richText as { text: string }[]).map((r) => r.text).join('').trim();
+    if ('text' in v) return String(v.text ?? '').trim();
+    if ('hyperlink' in v) return String(v.hyperlink).trim();
+    return '';
+  }
+  return String(v).trim();
+}
+const pageName = (u: string): string => {
+  try {
+    const p = new URL(u).pathname.replace(/\/+$/, '');
+    if (!p) return 'Home';
+    return decodeURIComponent(p.split('/').pop() || 'Page').replace(/[-_]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+  } catch { return 'Page'; }
+};
+
+@Injectable()
+export class GuestSheetService {
+  constructor(
+    private readonly gp: Layer31Service,
+    private readonly layers: LayersService,
+    @InjectRepository(Layer31Post) private readonly repo: Repository<Layer31Post>,
+    @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+  ) {}
+
+  private templatePath(layer: number): string {
+    const n = GUEST_LAYERS[layer]?.sites.length;
+    if (!n) throw new BadRequestException('Unknown guest post layer.');
+    const f = join(__dirname, '..', '..', 'assets', 'guest-post-templates', `Guest-Post-${n}_Topical-Authority-Cluster-Template.xlsx`);
+    if (!existsSync(f)) throw new BadRequestException('The sheet template is not installed on the server.');
+    return f;
+  }
+
+  // What the customer gave at onboarding: n seed keywords and n website pages (keyword #k belongs to page #k).
+  private async onboarding(layer: number, customerId: string) {
+    const c = await this.customers.findOne({ where: { id: customerId } });
+    if (!c) throw new BadRequestException('Customer not found.');
+    const slots = SLOTS[layer];
+    const prof = (c.profile || {}) as Record<string, unknown>;
+    const kws = list(prof.seed_keywords); const pages = list(prof.target_pages);
+    if (kws.length < slots || pages.length < slots) {
+      throw new BadRequestException(`Onboarding is not complete: Guest Post ${GUEST_LAYERS[layer].sites.length} needs ${slots} seed keyword(s) and ${slots} website page(s) (found ${kws.length} keyword(s), ${pages.length} page(s)). Complete the registration details first.`);
+    }
+    return { c, prof, slots, kws: kws.slice(0, slots), pages: pages.slice(0, slots) };
+  }
+
+  async download(layer: number, customerId: string, month?: string): Promise<{ buffer: Buffer; filename: string }> {
+    await this.gp.mustBeSelected(layer, customerId);
+    const p = await this.gp.monthOf(customerId, month);
+    const { c, prof, slots, kws, pages } = await this.onboarding(layer, customerId);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(this.templatePath(layer));
+    const name = String(prof.brand_name || prof.legal_name || c.companyName || '').trim();
+    const dash = wb.getWorksheet('Dashboard')!;
+    dash.getCell('B4').value = name; dash.getCell('B5').value = c.website || String(prof.domain || '');
+    dash.getCell('B7').value = p.monthIndex;
+    dash.getCell('B8').value = [prof.town, prof.state, prof.country].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
+    const seg = list(prof.target_customer_segments).join('; '); if (seg) dash.getCell('B9').value = seg;
+    const ks = wb.getWorksheet('01 Keywords')!; const ps = wb.getWorksheet('02 Website Pages')!;
+    for (let i = 0; i < slots; i++) {
+      ks.getCell(5 + i, 2).value = kws[i];
+      ps.getCell(4 + i, 2).value = pageName(pages[i]);
+      ps.getCell(4 + i, 4).value = pages[i];
+    }
+    const meta = wb.addWorksheet('Meta'); meta.state = 'veryHidden';
+    meta.getRow(1).values = ['AISEO-GP', layer, customerId, p.monthIndex];
+    wb.calcProperties.fullCalcOnLoad = true;
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const slug = (name || 'customer').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer';
+    return { buffer, filename: `Guest-Post-${GUEST_LAYERS[layer].sites.length}_${slug}_M${p.monthIndex}.xlsx` };
+  }
+
+  async importFiles(layer: number, customerId: string, month: string | undefined, files: { originalname: string; buffer: Buffer }[]): Promise<SheetImportResult> {
+    await this.gp.mustBeSelected(layer, customerId);
+    const p = await this.gp.monthOf(customerId, month);
+    const { kws, pages } = await this.onboarding(layer, customerId);
+    const sheets = files.filter((f) => /\.xlsx$/i.test(f.originalname));
+    const docs = files.filter((f) => /\.docx$/i.test(f.originalname));
+    const other = files.filter((f) => !/\.(xlsx|docx)$/i.test(f.originalname));
+    if (sheets.length !== 1) throw new BadRequestException(sheets.length ? 'Upload one sheet (.xlsx) at a time.' : 'The sheet (.xlsx) is missing. Upload it together with the Word files.');
+    const notes: string[] = [];
+    if (other.length) notes.push(`Ignored (not .xlsx or .docx): ${other.map((f) => f.originalname).join(', ')}`);
+    const isZip = (b: Buffer) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
+    const wb = new ExcelJS.Workbook();
+    if (!isZip(sheets[0].buffer)) throw new BadRequestException('The sheet is not a valid Excel (.xlsx) file.');
+    try { await wb.xlsx.load(sheets[0].buffer as any); } catch { throw new BadRequestException('The sheet could not be read. Save it again as .xlsx from Excel and retry.'); }
+    const meta = wb.getWorksheet('Meta');
+    if (!meta || txt(meta.getCell('A1')) !== 'AISEO-GP') throw new BadRequestException('This is not a sheet downloaded from a Guest Post Layer. Download the sheet from this Layer and use it.');
+    if (Number(txt(meta.getCell('B1'))) !== layer || txt(meta.getCell('C1')) !== customerId) throw new BadRequestException('This sheet was downloaded for a different customer or Layer.');
+    if (Number(txt(meta.getCell('D1'))) !== p.monthIndex) throw new BadRequestException(`This sheet is for month M${txt(meta.getCell('D1'))}, but M${p.monthIndex} is selected.`);
+    const master = wb.getWorksheet('03 Blog Master'); const link = wb.getWorksheet('04 Link Plan'); const faqWs = wb.getWorksheet('05 FAQ'); const kwWs = wb.getWorksheet('01 Keywords');
+    if (!master || !link || !faqWs || !kwWs) throw new BadRequestException('The sheet is missing a tab (03 Blog Master, 04 Link Plan, 05 FAQ). Use the downloaded sheet without deleting tabs.');
+    const header = (ws: ExcelJS.Worksheet, first: string): number => {
+      for (let r = 1; r <= 30; r++) if (txt(ws.getCell(r, 1)) === 'Blog #' && txt(ws.getCell(r, 5)).startsWith(first)) return r;
+      throw new BadRequestException(`Tab "${ws.name}" has been changed: its header row was not found.`);
+    };
+    const mh = header(master, 'Blog Title'); const lh = header(link, 'Target');
+    const fh = (() => { for (let r = 1; r <= 30; r++) if (txt(faqWs.getCell(r, 1)) === 'Blog #') return r; throw new BadRequestException('Tab "05 FAQ" has been changed: its header row was not found.'); })();
+    // Seed keywords in the sheet must be the customer's own (a changed keyword would break the keyword/URL pairing).
+    for (let i = 0; i < kws.length; i++) {
+      const s = txt(kwWs.getCell(5 + i, 2));
+      if (s && s.toLowerCase() !== kws[i].toLowerCase()) notes.push(`Seed keyword ${i + 1} in the sheet ("${s}") differs from onboarding ("${kws[i]}"). The onboarding keyword is used.`);
+    }
+    const faqs = new Map<number, { q: string; a: string }[]>();
+    for (let r = fh + 1; r <= faqWs.rowCount; r++) {
+      const no = parseInt(txt(faqWs.getCell(r, 1)), 10); const q = txt(faqWs.getCell(r, 4)); const a = txt(faqWs.getCell(r, 5));
+      if (!no || (!q && !a)) continue;
+      if (!faqs.has(no)) faqs.set(no, []);
+      faqs.get(no)!.push({ q, a });
+    }
+    const docByNo = new Map<number, { originalname: string; buffer: Buffer }[]>();
+    for (const d of docs) {
+      const m = /^\s*0*(\d{1,3})\s*[-_ .]/.exec(d.originalname.replace(/^.*[\\/]/, ''));
+      if (!m) { notes.push(`"${d.originalname}": the file name must start with the blog number, e.g. 05-best-bike.docx. Not used.`); continue; }
+      const k = parseInt(m[1], 10);
+      if (!docByNo.has(k)) docByNo.set(k, []);
+      docByNo.get(k)!.push(d);
+    }
+    const sites = GUEST_LAYERS[layer].sites;
+    for (const k of docByNo.keys()) if (k < 1 || k > sites.length) notes.push(`A Word file starts with ${k}, but this plan has blogs 1-${sites.length}. Not used.`);
+    const existing = await this.gp.ensure(layer, p);
+    const out: SheetImportResult = { saved: 0, partial: 0, blocked: 0, skipped: 0, rows: [], notes };
+    const host = await this.gp.host(customerId);
+    for (let no = 1; no <= sites.length; no++) {
+      const site = sites[no - 1];
+      const row = existing.find((r) => r.site === site)!;
+      const mr = mh + no; const lr = lh + no;
+      const mTxt = (col: number) => txt(master.getCell(mr, col)); const lTxt = (col: number) => txt(link.getCell(lr, col));
+      if (parseInt(txt(master.getCell(mr, 1)), 10) !== no || mTxt(2) !== site) {
+        out.rows.push({ no, site, result: 'blocked', problems: ['Row order in "03 Blog Master" was changed (blog number or site does not match). Use the downloaded sheet as it is.'], warnings: [] });
+        out.blocked++; continue;
+      }
+      const dlist = docByNo.get(no) || [];
+      const title0 = mTxt(5);
+      if (!title0 && !dlist.length) continue; // nothing prepared for this blog yet
+      const res: SheetRowResult = { no, site, result: 'saved', problems: [], warnings: [] };
+      out.rows.push(res);
+      if (row.status === 'published') { res.result = 'skipped'; res.warnings.push('Already published, left unchanged.'); out.skipped++; continue; }
+      const prim = parseInt(mTxt(9), 10);
+      if (!prim || prim < 1 || prim > kws.length) res.problems.push(`Primary # must be 1-${kws.length}.`);
+      if (dlist.length > 1) res.problems.push(`More than one Word file starts with ${no}: ${dlist.map((d) => d.originalname).join(', ')}.`);
+      let html = ''; let docTitle: string | null = null;
+      if (dlist.length === 1) {
+        const d = dlist[0];
+        if (!isZip(d.buffer)) res.problems.push(`"${d.originalname}" is not a valid Word (.docx) file.`);
+        else if (d.buffer.length > MAX_DOC) res.problems.push(`"${d.originalname}" is larger than 8 MB.`);
+        else {
+          try { const r = await docxToHtml(d.buffer); html = r.html; docTitle = r.title; if (plain(html).length < 100) res.problems.push(`"${d.originalname}" has no article text.`); }
+          catch { res.problems.push(`"${d.originalname}" could not be read.`); }
+        }
+      }
+      const title = title0 || docTitle || '';
+      if (!title) res.problems.push('Blog Title is missing (03 Blog Master).');
+      const keyword = prim >= 1 && prim <= kws.length ? kws[prim - 1] : '';
+      const targetUrl = prim >= 1 && prim <= pages.length ? pages[prim - 1] : '';
+      const plan = {
+        anchorText: lTxt(6), targetUrl, nofollow: /no\s*follow/i.test(lTxt(8)), placement: lTxt(9), page2Url: '', anchor2: lTxt(16),
+        outboundUrl: lTxt(10), outboundAnchor: lTxt(11), sourceUrl: lTxt(12), sourceName: lTxt(13), faq: faqs.get(no) || [],
+      };
+      const p2 = parseInt(lTxt(14), 10);
+      if (p2 >= 1 && p2 <= pages.length) plan.page2Url = pages[p2 - 1];
+      if (dlist.length === 1 && !res.problems.length) {
+        const a = assemble(html, plan);
+        res.problems.push(...a.problems); res.warnings.push(...a.warnings); html = a.html;
+      } else if (!dlist.length) res.warnings.push(`No Word file found (name it ${String(no).padStart(2, '0')}-<slug>.docx). Sheet details saved.`);
+      if (res.problems.length) { res.result = 'blocked'; out.blocked++; continue; }
+      row.title = title.slice(0, 300) || null; row.keyword = keyword.slice(0, 120) || null;
+      row.seoTitle = mTxt(6).slice(0, 200) || null; row.metaDescription = mTxt(7).slice(0, 400) || null;
+      row.category = mTxt(14).slice(0, 120) || null; row.imageUrl = mTxt(15).slice(0, 500) || null;
+      row.sheet = {
+        topic: mTxt(4), slug: mTxt(8), primary: prim, secondary: mTxt(12), additional: mTxt(13), imageAlt: mTxt(16), wordTarget: parseInt(mTxt(17), 10) || null,
+        aeo: mTxt(18).slice(0, 1000), excerpt: mTxt(19), anchorText: plan.anchorText, anchorType: lTxt(7), linkType: lTxt(8), placement: plan.placement,
+        targetUrl, outboundUrl: plan.outboundUrl, outboundAnchor: plan.outboundAnchor, sourceUrl: plan.sourceUrl, sourceName: plan.sourceName,
+        page2Url: plan.page2Url, anchor2: plan.anchor2, faq: plan.faq, docFile: dlist[0]?.originalname || null, uploadedAt: new Date().toISOString(),
+      };
+      if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
+      if (dlist.length === 1) row.content = html.slice(0, 400000);
+      const m = this.gp.metricsOf(row, host);
+      row.metrics = m; row.seoScore = m.score;
+      if (dlist.length === 1) {
+        res.score = m.score; res.words = m.words; res.result = 'saved';
+        if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
+        out.saved++;
+      } else { res.result = 'partial'; out.partial++; }
+      row.message = null; if (row.status === 'error') row.status = 'draft';
+      await this.repo.save(row);
+    }
+    if (out.saved + out.partial) await this.layers.markInProgress(customerId, p.monthIndex, layer);
+    if (!out.rows.length) notes.push('No blog with a title or a Word file was found in the sheet.');
+    return out;
+  }
+}

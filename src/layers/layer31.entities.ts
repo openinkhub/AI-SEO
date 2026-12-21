@@ -30,6 +30,8 @@ export class Layer31Post {
   @Column({ type: 'varchar', length: 600, nullable: true }) message: string | null;
   @Column({ type: 'int', default: 0 }) attempts: number;
   @Column({ type: 'json', nullable: true }) live: unknown | null;
+  // Planning fields from the uploaded Guest Post sheet (secondary keyword, anchor, outbound/source links, FAQ ...).
+  @Column({ type: 'json', nullable: true }) sheet: Record<string, unknown> | null;
   @CreateDateColumn() createdAt: Date;
   @UpdateDateColumn() updatedAt: Date;
 }
