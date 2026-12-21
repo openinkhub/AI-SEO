@@ -117,7 +117,21 @@ export class Layer30Service {
     const v = await this.view(c.id, month);
     const base = { layer: 30, month: v.month, total: v.linked, expected: v.total, note: v.note, complete: v.complete };
     if (!v.complete) return base;
-    const rows = v.items.map((x) => `<tr><td>${x.no}</td><td>${esc(x.name)}</td><td><a href="${esc(String(x.url))}" target="_blank" rel="noopener">${esc(String(x.url))}</a></td></tr>`).join('');
-    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th></tr></thead><tbody>${rows}</tbody></table>` };
+    const groupText = (x: (typeof v.items)[number], key: string) => {
+      const its = (x.check?.items || []).filter((i: any) => i.group === key && i.ok !== null);
+      return its.length ? `${its.filter((i: any) => i.ok).length}/${its.length}` : '-';
+    };
+    const checked = v.summary.checked > 0;
+    const rows = v.items.map((x) => `<tr><td>${x.no}</td><td>${esc(x.name)}</td><td><a href="${esc(String(x.url))}" target="_blank" rel="noopener">${esc(String(x.url))}</a></td>` +
+      (checked ? `<td>${x.check ? `${x.check.passed}/${x.check.total}` : '-'}</td>${GROUPS.map((g) => `<td>${x.check ? groupText(x, g.key) : '-'}</td>`).join('')}<td>${x.check && x.check.google !== null && x.check.google !== undefined ? (x.check.google ? 'Indexed' : 'Not found') : '-'}</td>` : '') + '</tr>').join('');
+    const head = `<th>#</th><th>Site</th><th>Business Profile link</th>` + (checked ? `<th>Checks passed</th>${GROUPS.map((g) => `<th>${esc(g.label)}</th>`).join('')}<th>Google index</th>` : '');
+    let summary = '';
+    if (checked) {
+      const g = v.summary.google;
+      const srows = v.summary.items.map((i) => `<tr><td>${esc(GROUPS.find((x) => x.key === i.group)?.label || i.group)}</td><td>${esc(i.label)}</td><td>${i.pass}</td><td>${i.fail}</td></tr>`).join('');
+      summary = `<h3>Checklist report</h3><p>${v.summary.checked} of ${v.linked} links checked${g.asked ? `. Google index: ${g.indexed} indexed, ${g.notIndexed} not found yet` : ''}.</p>` +
+        `<table class="widefat striped"><thead><tr><th>Group</th><th>Check</th><th>Links passing</th><th>Links failing</th></tr></thead><tbody>${srows}</tbody></table><h3>Links</h3>`;
+    }
+    return { ...base, html: `${summary}<table class="widefat striped"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>` };
   }
 }
