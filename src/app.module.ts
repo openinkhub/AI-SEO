@@ -16,6 +16,7 @@ import { BillingModule } from './billing/billing.module';
 import { StorageAdminModule } from './storage-admin/storage-admin.module';
 import { LogoModule } from './logo/logo.module';
 import { NetworkModule } from './network/network.module';
+import { DiagModule } from './diag';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { NetworkModule } from './network/network.module';
     StorageAdminModule,
     LogoModule,
     NetworkModule,
+    DiagModule,
     AuditsModule,
     EmailModule,
     OnboardingModule,

@@ -3,7 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
-import { rememberError } from './diag';
+import { counters, rememberError } from './diag';
 
 // A stray error in a background network call must not take the whole Engine down (the hosting then answers 503 until it restarts).
 process.on('unhandledRejection', (e) => rememberError('unhandledRejection', e));
@@ -12,6 +12,7 @@ process.on('uncaughtException', (e) => rememberError('uncaughtException', e));
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // The WP-plugin copy of Layers 11-AAA..14 posts four 80-row tables at once.
+  app.use((_req: unknown, _res: unknown, next: () => void) => { counters.requests++; next(); });
   app.useBodyParser('json', { limit: '3mb' });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // The onboarding form is also shown inside the WordPress customer portal

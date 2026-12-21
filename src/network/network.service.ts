@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Inject, OnApplicationBootstrap, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CustomersService } from '../customers/customers.service';
@@ -11,6 +11,7 @@ import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkSettings } from './network-settings.entity';
 import { SETTING_FIELDS } from './network-settings-fields';
 import { NetworkResult } from './network-result.entity';
+import { NetworkJob } from './network-job.entity';
 import { authorFields, authorOverrides, authorValueProblems } from './author-details';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
@@ -21,12 +22,13 @@ interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done:
 const GLOBAL = '_global';
 
 @Injectable()
-export class NetworkService {
+export class NetworkService implements OnApplicationBootstrap {
   private readonly log = new Logger('Network');
   private readonly jobs = new Map<string, Job>();
 
   constructor(
     @InjectRepository(NetworkResult) private readonly repo: Repository<NetworkResult>,
+    @InjectRepository(NetworkJob) private readonly jobRepo: Repository<NetworkJob>,
     @InjectRepository(NetworkArticle) private readonly artRepo: Repository<NetworkArticle>,
     @InjectRepository(NetworkArticleDoc) private readonly docRepo: Repository<NetworkArticleDoc>,
     @InjectRepository(NetworkSettings) private readonly setRepo: Repository<NetworkSettings>,
@@ -151,7 +153,7 @@ export class NetworkService {
   }
 
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.
-  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string) {
+  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string, resume?: NetworkJob) {
     const cred = this.credential();
     const cust = kind === 'ping' ? null : await this.customers.findOne(customerId);
     const key = kind === 'ping' ? GLOBAL : customerId;
@@ -182,11 +184,19 @@ export class NetworkService {
     if (kind === 'account') await this.customers.setNetworkRegisteredAt(customerId, String(opts.registeredAt ?? '').trim() || null);
     const job: Job = { kind, total: sites.length, done: 0, startedAt: Date.now() };
     this.jobs.set(key, job);
-    void this.execute(key, customerId, kind, sites, built, cred, job);
+    // A run over all sites is remembered, so the Engine finishes it by itself if the hosting restarts it part-way (see resumeJobs).
+    let row: NetworkJob | null = resume ?? null;
+    if (!row && (scope === 'all' || scope === 'missing') && (kind === 'account' || kind === 'author' || kind === 'profile')) {
+      try {
+        await this.jobRepo.update({ customerId, status: 'running' }, { status: 'superseded' });
+        row = await this.jobRepo.save(this.jobRepo.create({ customerId, kind, scope, options: JSON.stringify(opts), since: new Date().toISOString(), status: 'running', resumes: 0 }));
+      } catch (e: any) { this.log.warn(`could not remember the run: ${e.message}`); }
+    }
+    void this.execute(key, customerId, kind, sites, built, cred, job, row?.id);
     return { started: true, sites: sites.length };
   }
 
-  private async execute(jobKey: string, customerId: string, kind: NetworkKind, sites: string[], built: Built, cred: Credential, job: Job) {
+  private async execute(jobKey: string, customerId: string, kind: NetworkKind, sites: string[], built: Built, cred: Credential, job: Job, rowId?: string) {
     const method = kind === 'ping' ? 'GET' : 'POST';
     const path = kind === 'ping' ? NETWORK_PATHS.ping : kind === 'account' ? NETWORK_PATHS.accounts : kind === 'author' ? NETWORK_PATHS.authors : kind === 'keys' ? NETWORK_PATHS.keys : NETWORK_PATHS.profiles;
     const body = kind === 'ping' ? '' : JSON.stringify(built.payload);
@@ -199,11 +209,42 @@ export class NetworkService {
           try { await this.save(cid, store, r); } catch (e: any) { this.log.warn(`save ${store} ${r.site}: ${e.message}`); }
         },
       });
+      if (rowId) await this.jobRepo.update(rowId, { status: 'done' }).catch(() => undefined);
     } catch (e: any) {
+      if (rowId) await this.jobRepo.update(rowId, { status: 'failed' }).catch(() => undefined);
       job.error = e.message;
       this.log.error(`${kind} job failed: ${e.message}`);
     } finally {
       job.finishedAt = Date.now();
+    }
+  }
+
+  // After a start: finish the runs that were cut short. Only runs begun in the last 6 hours, at most 30 continuations each, and only the
+  // sites that have not answered since the run began.
+  onApplicationBootstrap() {
+    const t = setTimeout(() => { this.resumeJobs().catch((e) => this.log.warn(`resume: ${e.message}`)); }, 15000);
+    t.unref();
+  }
+
+  async resumeJobs() {
+    const rows = await this.jobRepo.find({ where: { status: 'running' } });
+    for (const row of rows) {
+      const age = Date.now() - Date.parse(row.since);
+      if (!(age < 6 * 3600 * 1000) || row.resumes >= 30) { await this.jobRepo.update(row.id, { status: 'expired' }); continue; }
+      const live = this.jobs.get(row.customerId);
+      if (live && !live.finishedAt) continue;
+      row.resumes += 1;
+      await this.jobRepo.update(row.id, { resumes: row.resumes });
+      try {
+        let opts: NetworkOptions = {};
+        try { opts = JSON.parse(row.options); } catch { /* defaults */ }
+        await this.start(row.customerId, row.kind as NetworkKind, opts, 'missing', undefined, row.scope === 'all' ? row.since : undefined, row);
+        this.log.log(`continued the ${row.kind} run for ${row.customerId} (continuation ${row.resumes})`);
+      } catch (e: any) {
+        const done = /already has a result/.test(String(e && e.message));
+        await this.jobRepo.update(row.id, { status: done ? 'done' : 'failed' });
+        if (!done) this.log.warn(`could not continue the ${row.kind} run for ${row.customerId}: ${e.message}`);
+      }
     }
   }
 
