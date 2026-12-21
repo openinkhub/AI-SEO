@@ -9,13 +9,15 @@ import { assemble, docxToHtml, plain } from './docx-article';
 import { Layer31Post } from './layer31.entities';
 import { GUEST_LAYERS, Layer31Service } from './layer31.service';
 import { LayersService } from './layers.service';
+import { SERVICE_PLANS } from '../portal/service-plans';
 
 // Guest Post sheet (Layers 31-34): the Admin downloads the plan sheet with the customer's seed keywords and website pages already filled in,
 // writes the articles, then uploads the finished sheet together with the Word files. Every rule here is fixed (no AI): cells are read by
 // position, a Word file belongs to the blog whose number starts its file name (e.g. 05-best-bike.docx), and the planned links are placed
 // into the article text.
 
-const SLOTS: Record<number, number> = { 31: 1, 32: 2, 33: 4, 34: 6 };
+// Keyword + page pairs per plan come from the plan list (Guest Post 10/20/40/60 = 2/4/8/12; repeats allowed).
+const slotsOf = (layer: number): number => SERVICE_PLANS.find((p) => p.guestPostLayer === layer)?.slots ?? 0;
 const MAX_DOC = 8 * 1024 * 1024;
 
 export interface SheetRowResult {
@@ -71,7 +73,7 @@ export class GuestSheetService {
   private async onboarding(layer: number, customerId: string) {
     const c = await this.customers.findOne({ where: { id: customerId } });
     if (!c) throw new BadRequestException('Customer not found.');
-    const slots = SLOTS[layer];
+    const slots = slotsOf(layer);
     const prof = (c.profile || {}) as Record<string, unknown>;
     const kws = list(prof.seed_keywords); const pages = list(prof.target_pages);
     if (kws.length < slots || pages.length < slots) {

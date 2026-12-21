@@ -7,7 +7,7 @@ from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.comments import Comment
 
 SITES = open('/home/claude/tpl/sites.txt').read().split('\n')
-PLANS = {10: dict(layer=31, pages=1), 20: dict(layer=32, pages=2), 40: dict(layer=33, pages=4), 60: dict(layer=34, pages=6)}
+PLANS = {10: dict(layer=31, pages=2), 20: dict(layer=32, pages=4), 40: dict(layer=33, pages=8), 60: dict(layer=34, pages=12)}
 
 NAVY, BRASS = '12264A', '8A5F1C'
 F = 'Arial'

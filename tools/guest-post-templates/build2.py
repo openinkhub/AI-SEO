@@ -33,7 +33,7 @@ def build(N):
         for i, v in enumerate(vals, 2): ls[f'{col}{i}'] = v; ls[f'{col}{i}'].font = f_base
     ref = lambda col: f"=Lists!${col}$2:${col}${1 + len(lists[col][1])}"
     pgl = '"' + ','.join(str(i) for i in range(1, P + 1)) + '"'
-    PLAN_LINE = f'Guest Post {N} (Layer {LAY}):  {N} blogs  |  {P} seed (primary) keyword{"s" if P > 1 else ""}  |  {P} target URL{"s" if P > 1 else ""}  |  up to {N} secondary keywords  |  {PER} blogs per primary keyword'
+    PLAN_LINE = f'Guest Post {N} (Layer {LAY}):  {N} blogs  |  {P} seed keyword + target URL pairs (repeats allowed)  |  up to {N} secondary keywords  |  {PER} blogs per pair'
 
     # ---------------- Dashboard ----------------
     ds = wb.create_sheet('Dashboard', 0)
@@ -74,7 +74,7 @@ def build(N):
 
     # ---------------- 01 Keywords ----------------
     ks = wb.create_sheet('01 Keywords')
-    title(ks, f'Keywords - {P} seed (primary) + up to {N} secondary', f'Seed (primary) keywords come from onboarding: exactly {P}, one for each target URL. Secondary keywords support them: up to {N}, one per blog.')
+    title(ks, f'Keywords - {P} seed (primary) + up to {N} secondary', f'Seed (primary) keywords come from onboarding: exactly {P}, keyword #n goes with target URL #n. The same keyword may repeat. Secondary keywords support them: up to {N}, one per blog.')
     ks['A3'] = PLAN_LINE; ks['A3'].font = Font(name=F, size=10, bold=True, color='FFFFFF'); ks['A3'].fill = PatternFill('solid', start_color=BRASS); ks.merge_cells('A3:K3')
     widths = [6, 42, 18, 50, 16, 16, 14, 14, 14, 16, 4]
     for i, w in enumerate(widths, 1): ks.column_dimensions[L(i)].width = w
@@ -112,7 +112,7 @@ def build(N):
 
     # ---------------- 02 Website Pages ----------------
     ps = wb.create_sheet('02 Website Pages')
-    title(ps, f'Website Pages - {P} target URL{"s" if P > 1 else ""} (defined by onboarding)', f'Exactly {P} page{"s" if P > 1 else ""}. Page # = Seed keyword # on the Keywords sheet. URLs start with https:// and are on the customer website.')
+    title(ps, f'Website Pages - {P} target URL{"s" if P > 1 else ""} (defined by onboarding)', f'Exactly {P} rows. Page # = Seed keyword # on the Keywords sheet. The same URL may repeat. URLs start with https:// and are on the customer website.')
     header(ps, 3, [('#', 6), ('Page Name', 36), ('Page Type', 14), ('Target Web URL (https://...)', 56), ('Seed (primary) keyword (auto)', 36), ('Preferred Anchor Text(s)', 44), ('Priority', 12), ('Blogs linking here (auto)', 14), ('Blogs expected', 12)], auto_cols=(5, 8, 9))
     for i in range(1, P + 1):
         r = PG0 + i - 1
@@ -267,8 +267,8 @@ def build(N):
     st['A3'] = PLAN_LINE; st['A3'].font = Font(name=F, size=10, bold=True, color='FFFFFF'); st['A3'].fill = PatternFill('solid', start_color=BRASS); st.merge_cells('A3:E3')
     r = 5
     st.cell(r, 1, 'How the mapping works').font = f_bold; r += 1
-    for s_ in [f'- {P} seed (primary) keyword{"s" if P > 1 else ""} and {P} target URL{"s" if P > 1 else ""}: keyword #n always points to page #n.',
-               f'- {N} blogs, one per guest-post site. Each blog supports one seed keyword (Primary #). Pre-filled: {PER} blogs per seed keyword; you can change it.',
+    for s_ in [f'- {P} seed keyword + target URL pairs: keyword #n always points to page #n. The same keyword or the same URL may repeat across pairs.',
+               f'- {N} blogs, one per guest-post site. Each blog supports one seed keyword (Primary #). Pre-filled: {PER} blogs per pair; you can change it.',
                f'- Up to {N} secondary keywords: each blog takes one as its Secondary Keyword (optionally more in "Additional keywords").',
                '- The blog\'s Target Web URL comes from its seed keyword, so keyword and URL can never disagree.']:
         c = st.cell(r, 1, s_); c.font = f_base; st.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5); r += 1
@@ -296,8 +296,8 @@ def build(N):
     guide = [
         ('Guest-post site', '03 Blog Master', 'Fixed', f'The {N} predefined sites of this plan. One blog per site; do not change.', 'site'),
         ('Post Ref', '03 Blog Master', 'Auto', f'{PFX}-m<month>-<site>. Identifies the post if it is re-sent.', 'ref'),
-        ('Seed (primary) keyword', '01 Keywords', 'Yes', f'Exactly {P}. Each maps to one target URL. Goes in the SEO title, meta, first 100 words and one H2/H3.', 'target_keyword_1'),
-        ('Target Web URL', '02 Website Pages', 'Yes', f'Exactly {P}. Full https:// address on the customer website.', 'backlink target'),
+        ('Seed (primary) keyword', '01 Keywords', 'Yes', f'Exactly {P} (repeats allowed). Each maps to one target URL. Goes in the SEO title, meta, first 100 words and one H2/H3.', 'target_keyword_1'),
+        ('Target Web URL', '02 Website Pages', 'Yes', f'Exactly {P} (repeats allowed). Full https:// address on the customer website.', 'backlink target'),
         ('Secondary keyword', '03 Blog Master', 'Yes', f'One per blog, from the list of up to {N} on 01 Keywords.', 'extra keyword'),
         ('Blog Title (H1)', '03 Blog Master', 'Yes', 'The post title. Do not repeat it as an H1 inside the article.', 'title'),
         ('SEO Title', '03 Blog Master', 'Yes', '30-60 characters and must contain the seed keyword.', 'seo_title'),

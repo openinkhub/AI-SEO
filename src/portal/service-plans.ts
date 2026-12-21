@@ -3,7 +3,7 @@
 //  - SEO plans show Layers 1-29 (no Layers 30-59)
 //  - GMB has no Layers yet
 // Onboarding (mail + form): Business Profile and the SEO plans get the full form; Guest Post and 1000 Backlinks get a short one (Verified Author
-// details, website pages and seed keywords: Guest Post 10/20/40/60 = 1/2/4/6 of each, 1000 Backlinks = 6; duplicates allowed); GMB has none.
+// details, website pages and seed keywords: Guest Post 10/20/40/60 = 2/4/8/12 keyword + page pairs, 1000 Backlinks = 6; duplicates allowed); GMB has none.
 // The customer submits the form, or the admin completes the same fields in the dashboard; once everything is complete the month cycle starts
 // (services without a form start at once).
 export interface ServicePlan {
@@ -17,10 +17,10 @@ export interface ServicePlan {
 
 export const SERVICE_PLANS: ServicePlan[] = [
   { id: 'business_profile', label: 'Business Profile Link', price: 999, group: 'backlinks', onboardingMode: 'full', onboarding: true, backlinkPlan: 'business_profile', guestPostLayer: null, blurb: 'Your business profile link placed on our network sites (Layer 30).' },
-  { id: 'guest_post_10', label: 'Guest Post 10', price: 1499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 1, backlinkPlan: 'guest_post', guestPostLayer: 31, blurb: 'One guest post on each of 10 sites (Layer 31).' },
-  { id: 'guest_post_20', label: 'Guest Post 20', price: 1999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 2, backlinkPlan: 'guest_post', guestPostLayer: 32, blurb: 'One guest post on each of 20 sites (Layer 32).' },
-  { id: 'guest_post_40', label: 'Guest Post 40', price: 2499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 4, backlinkPlan: 'guest_post', guestPostLayer: 33, blurb: 'One guest post on each of 40 sites (Layer 33).' },
-  { id: 'guest_post_60', label: 'Guest Post 60', price: 2999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 6, backlinkPlan: 'guest_post', guestPostLayer: 34, blurb: 'One guest post on each of 60 sites (Layer 34).' },
+  { id: 'guest_post_10', label: 'Guest Post 10', price: 1499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 2, backlinkPlan: 'guest_post', guestPostLayer: 31, blurb: 'One guest post on each of 10 sites (Layer 31).' },
+  { id: 'guest_post_20', label: 'Guest Post 20', price: 1999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 4, backlinkPlan: 'guest_post', guestPostLayer: 32, blurb: 'One guest post on each of 20 sites (Layer 32).' },
+  { id: 'guest_post_40', label: 'Guest Post 40', price: 2499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 8, backlinkPlan: 'guest_post', guestPostLayer: 33, blurb: 'One guest post on each of 40 sites (Layer 33).' },
+  { id: 'guest_post_60', label: 'Guest Post 60', price: 2999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 12, backlinkPlan: 'guest_post', guestPostLayer: 34, blurb: 'One guest post on each of 60 sites (Layer 34).' },
   { id: 'backlinks_1000', label: 'Backlinks 1000', price: 4999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 6, backlinkPlan: 'backlinks_1000', guestPostLayer: null, blurb: '1000 backlinks delivered over the month (Layers 35\u201359).' },
   { id: 'seo_basic', label: 'SEO Basic Plan', price: 9999, group: 'seo', onboardingMode: 'full', onboarding: true, backlinkPlan: null, guestPostLayer: null, blurb: 'AI search research, keyword selection, content mapping and publishing (Layers 1\u201329).' },
   { id: 'seo_standard', label: 'SEO Standard Plan', price: 14999, group: 'seo', onboardingMode: 'full', onboarding: true, backlinkPlan: null, guestPostLayer: null, blurb: 'Everything in Basic, at Standard level (Layers 1\u201329).' },

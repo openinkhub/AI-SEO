@@ -200,8 +200,8 @@ var ProfileFields = (function () {
     function pick(keys) { return keys.map(function (k) { return by[k]; }); }
     return [
       { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url']) },
-      { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated)']] },
-      { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated)']] }
+      { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
+      { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
     ];
   }
   function groups() { return mode === 'light' ? lightGroups() : PROFILE_FIELD_GROUPS; }
