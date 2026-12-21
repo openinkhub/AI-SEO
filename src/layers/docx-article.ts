@@ -50,6 +50,12 @@ export async function docxToHtml(buf: Buffer): Promise<DocxResult> {
   return { html, title, image, imageNote: seen ? imageNote : null, messages: (r.messages || []).filter((m: any) => m.type === 'error').map((m: any) => String(m.message)) };
 }
 
+// One line per block. The Word conversion gives the whole article on a single line with no blank line between paragraphs; a screener that
+// splits the text into paragraphs by line breaks then sees one huge paragraph. A blank line after every paragraph/heading/list fixes that.
+export function spaceBlocks(html: string): string {
+  return html.replace(/\s*\n\s*/g, ' ').replace(/<\/(p|h[1-6]|ul|ol|blockquote)>\s*/gi, '</$1>\n\n').replace(/<\/li>\s*/gi, '</li>\n').replace(/<(ul|ol)>\s*/gi, '<$1>\n').trim();
+}
+
 export const plain = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 const norm = (u: string) => u.trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[#?].*$/, '').replace(/\/+$/, '');
 const hostOf = (u: string) => u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0];
@@ -158,5 +164,5 @@ export function assemble(body: string, plan: SheetPlan): Assembled {
   if (faq.length && !/<h[2-3][^>]*>[^<]*(faq|frequently asked)/i.test(html)) {
     html += '<h2>Frequently Asked Questions</h2>' + faq.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
-  return { html, problems, warnings };
+  return { html: spaceBlocks(html), problems, warnings };
 }
