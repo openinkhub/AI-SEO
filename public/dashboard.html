@@ -1310,11 +1310,11 @@
       if (r) {
         h += '<p style="margin:10px 0 4px"><b>' + r.saved + '</b> saved with article · <b>' + r.partial + '</b> saved without Word file · <b>' + r.blocked + '</b> blocked · <b>' + r.skipped + '</b> already published</p>';
         (r.notes || []).forEach(function(n){ h += '<p class="muted" style="margin:2px 0">' + escapeHtml(n) + '</p>'; });
-        if (r.rows.length) {
+        if ((r.rows || []).length) {
           h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Result</th><th>SEO</th><th>Words</th><th>Details</th></tr></thead><tbody>';
-          r.rows.forEach(function(x){
+          (r.rows || []).forEach(function(x){
             var cls = x.result === 'saved' ? 'ok' : (x.result === 'blocked' ? 'fail' : 'pending');
-            var det = x.problems.map(function(t){ return '<span class="badge fail">✗</span> ' + escapeHtml(t); }).concat(x.warnings.map(function(t){ return '<span class="muted">! ' + escapeHtml(t) + '</span>'; })).join('<br>');
+            var det = (x.problems || []).map(function(t){ return '<span class="badge fail">✗</span> ' + escapeHtml(t); }).concat((x.warnings || []).map(function(t){ return '<span class="muted">! ' + escapeHtml(t) + '</span>'; })).join('<br>');
             h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + cls + '">' + escapeHtml(x.result) + '</span></td><td>' + (x.score != null ? '<b>' + x.score + '</b>' : '') + '</td><td>' + (x.words != null ? x.words : '') + '</td><td>' + det + '</td></tr>';
           });
           h += '</tbody></table></div>';
@@ -1358,7 +1358,7 @@
       if (l31.cid !== state.cid) return;
       l31.data = d; (gpSheetState[31] = gpSheetState[31] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer31();
       if (d.publishing) l31.timer = setTimeout(loadLayer31, 6000);
-    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 31: ' + escapeHtml(err.message) + '</p></section>'; });
+    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 31: ' + escapeHtml(err.message) + ' <span style="font-size:11px">(' + escapeHtml(String((err && err.stack || '').split('\n')[1] || '').trim().slice(0,160)) + ')</span>' + '</p></section>'; });
   }
   function drawLayer31() {
     var d = l31.data, box = document.getElementById('l31Box'); if (!box || !d) return;
@@ -1367,7 +1367,7 @@
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
-    d.posts.forEach(function(x){
+    (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
         '<td>' + gpRowCell(x, 31) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
@@ -1462,7 +1462,7 @@
       if (l32.cid !== state.cid) return;
       l32.data = d; (gpSheetState[32] = gpSheetState[32] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer32();
       if (d.publishing) l32.timer = setTimeout(loadLayer32, 6000);
-    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 32: ' + escapeHtml(err.message) + '</p></section>'; });
+    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 32: ' + escapeHtml(err.message) + ' <span style="font-size:11px">(' + escapeHtml(String((err && err.stack || '').split('\n')[1] || '').trim().slice(0,160)) + ')</span>' + '</p></section>'; });
   }
   function drawLayer32() {
     var d = l32.data, box = document.getElementById('l32Box'); if (!box || !d) return;
@@ -1471,7 +1471,7 @@
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
-    d.posts.forEach(function(x){
+    (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
         '<td>' + gpRowCell(x, 32) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
@@ -1566,7 +1566,7 @@
       if (l33.cid !== state.cid) return;
       l33.data = d; (gpSheetState[33] = gpSheetState[33] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer33();
       if (d.publishing) l33.timer = setTimeout(loadLayer33, 6000);
-    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 33: ' + escapeHtml(err.message) + '</p></section>'; });
+    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 33: ' + escapeHtml(err.message) + ' <span style="font-size:11px">(' + escapeHtml(String((err && err.stack || '').split('\n')[1] || '').trim().slice(0,160)) + ')</span>' + '</p></section>'; });
   }
   function drawLayer33() {
     var d = l33.data, box = document.getElementById('l33Box'); if (!box || !d) return;
@@ -1575,7 +1575,7 @@
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
-    d.posts.forEach(function(x){
+    (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
         '<td>' + gpRowCell(x, 33) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
@@ -1670,7 +1670,7 @@
       if (l34.cid !== state.cid) return;
       l34.data = d; (gpSheetState[34] = gpSheetState[34] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer34();
       if (d.publishing) l34.timer = setTimeout(loadLayer34, 6000);
-    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 34: ' + escapeHtml(err.message) + '</p></section>'; });
+    }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 34: ' + escapeHtml(err.message) + ' <span style="font-size:11px">(' + escapeHtml(String((err && err.stack || '').split('\n')[1] || '').trim().slice(0,160)) + ')</span>' + '</p></section>'; });
   }
   function drawLayer34() {
     var d = l34.data, box = document.getElementById('l34Box'); if (!box || !d) return;
@@ -1679,7 +1679,7 @@
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
-    d.posts.forEach(function(x){
+    (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
         '<td>' + gpRowCell(x, 34) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
