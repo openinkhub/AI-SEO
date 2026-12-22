@@ -1,16 +1,31 @@
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { NestExpressApplication } from '@nestjs/platform-express';
+// Only Node's own modules are loaded at the top: everything else (Nest, the whole app) is loaded AFTER the port is open, see bootstrap().
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { join } from 'path';
-import { AppModule } from './app.module';
-import { counters, rememberError, trackRequest } from './diag';
-
-// A stray error in a background network call must not take the whole Engine down (the hosting then answers 503 until it restarts).
-process.on('unhandledRejection', (e) => rememberError('unhandledRejection', e));
-process.on('uncaughtException', (e) => rememberError('uncaughtException', e));
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // The hosting restarts an app that has not called listen() within 3 seconds ("App did not call listen() within 3 seconds" in its log).
+  // Loading the code, connecting to the database and syncing the schema takes longer than that, so the port is opened FIRST: until Nest is
+  // ready every request gets a short JSON "starting" answer (503 + Retry-After) instead of the hosting killing the process and starting it again and again.
+  let handle: (req: IncomingMessage, res: ServerResponse) => void = (_req, res) => {
+    res.statusCode = 503;
+    res.setHeader('Retry-After', '5');
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ statusCode: 503, starting: true, message: 'The Engine is starting - please try again in a few seconds.' }));
+  };
+  const server = createServer((req, res) => handle(req, res));
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(Number(process.env.PORT) || 3000, '0.0.0.0', () => resolve()); });
+  const { ExpressAdapter } = await import('@nestjs/platform-express');
+  const adapter = new ExpressAdapter();
+  // Loading the application code itself also takes seconds, so it is done only now, with the port already open.
+  const { NestFactory } = await import('@nestjs/core');
+  const { ValidationPipe } = await import('@nestjs/common');
+  const { AppModule } = await import('./app.module');
+  const { counters, rememberError, trackRequest } = await import('./diag');
+  // A stray error in a background network call must not take the whole Engine down (the hosting then answers 503 until it restarts).
+  process.on('unhandledRejection', (e) => rememberError('unhandledRejection', e));
+  process.on('uncaughtException', (e) => rememberError('uncaughtException', e));
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, adapter);
   // The WP-plugin copy of Layers 11-AAA..14 posts four 80-row tables at once.
   app.use((_req: any, _res: any, next: () => void) => { counters.requests++; trackRequest(_req, _res); next(); });
   // File uploads (Excel sheet, Word files) run one at a time: parsing a sheet or a Word file takes a lot of memory, and several at once
@@ -54,6 +69,8 @@ async function bootstrap() {
   // Page Image Library uploads — see library-image.entity.ts for the
   // Hostinger ephemeral-disk caveat on this directory.
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
-  await app.listen(process.env.PORT || 3000, '0.0.0.0');
+  await app.init();
+  const express = adapter.getInstance();
+  handle = (req, res) => express(req, res);
 }
-bootstrap();
+bootstrap().catch((e) => { console.error('Engine failed to start:', e); process.exit(1); });
