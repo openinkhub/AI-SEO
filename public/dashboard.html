@@ -1301,6 +1301,67 @@
       inp.click();
     });
   }
+  // Bulk run (one command in the background): upload sheet/Word files, audit, internal review sign-off, update live posts, publish. Progress is read from the Engine every 3 seconds.
+  var gpBulkState = {};
+  function gpBulkMount(layer, base, month, reload) {
+    var el = document.getElementById('gpBulk' + layer); if (!el) return;
+    var st = gpBulkState[layer] = gpBulkState[layer] || { job: null, running: false, msg: '', timer: null, form: { replaceLive: true, review: false, reviewer: '', confirmReview: false, updateLive: true, publish: true } };
+    var q = '?month=' + encodeURIComponent(month);
+    var paint = function(){
+      var box = document.getElementById('gpBulk' + layer); if (!box) return;
+      var f = st.form, j = st.job, h = '<details style="margin-top:14px"' + (st.running || (j && !j.finishedAt) ? ' open' : '') + '><summary style="cursor:pointer"><b>Bulk run</b> <span class="muted">(one command in the background: upload · audit · internal review · update live posts · publish)</span></summary>' +
+        '<p class="muted" style="margin:6px 0">Choose the Excel sheet (optional) and all Word files at once. Word files are matched by the number at the start of the file name (05-best-bike.docx). Rules for every blog, in this order: upload checks, then the pre-publish audit (one failed item stops that blog), then the internal review sign-off (only when ticked below), then Update live post / Publish with the same gates as the row buttons (SEO score, sign-off, plugin version). Nothing is forced; every refusal is listed with its reason.</p>' +
+        '<p style="margin:6px 0"><input type="file" id="gpBulkFiles' + layer + '" accept=".xlsx,.docx" multiple style="max-width:420px"></p>' +
+        '<p style="margin:4px 0"><label><input type="checkbox" id="gpBulkRep' + layer + '"' + (f.replaceLive ? ' checked' : '') + '> Replace blogs that are already published with the uploaded Word files</label></p>' +
+        '<p style="margin:4px 0"><label><input type="checkbox" id="gpBulkRev' + layer + '"' + (f.review ? ' checked' : '') + '> Sign off the internal review as</label> <input type="text" id="gpBulkWho' + layer + '" value="' + escapeHtml(f.reviewer) + '" placeholder="reviewer name" style="width:170px"> ' +
+        '<label><input type="checkbox" id="gpBulkConf' + layer + '"' + (f.confirmReview ? ' checked' : '') + '> I have checked every item of the internal review for these blogs</label></p>' +
+        '<p style="margin:4px 0"><label><input type="checkbox" id="gpBulkLive' + layer + '"' + (f.updateLive ? ' checked' : '') + '> Update live posts (replaced blogs go to the guest site)</label> &nbsp; <label><input type="checkbox" id="gpBulkPub' + layer + '"' + (f.publish ? ' checked' : '') + '> Publish blogs that are not live yet</label></p>' +
+        '<p style="margin:8px 0"><button type="button" id="gpBulkGo' + layer + '"' + (st.running || (j && !j.finishedAt) ? ' disabled' : '') + '>Start bulk run</button> <span class="muted">' + escapeHtml(st.msg) + '</span></p>';
+      if (j) {
+        h += '<p style="margin:6px 0"><b>' + (j.finishedAt ? 'Finished' : 'Running: ' + escapeHtml(j.phase) + (j.total ? ' (' + j.done + ' / ' + j.total + ')' : '')) + '</b> <span class="muted">started ' + escapeHtml(fmtDate(j.startedAt)) + '</span></p>';
+        if (j.error) h += '<p style="color:#b3261e;margin:4px 0">' + escapeHtml(j.error) + '</p>';
+        (j.notes || []).forEach(function(n){ h += '<p class="muted" style="margin:2px 0">' + escapeHtml(n) + '</p>'; });
+        var rows = (j.rows || []).filter(function(r){ return r.steps && r.steps.length; });
+        if (rows.length) {
+          h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Result</th><th>Steps</th></tr></thead><tbody>';
+          rows.forEach(function(r){
+            var cls = r.result === 'done' ? 'ok' : (r.result === 'stopped' ? 'fail' : 'pending');
+            h += '<tr><td>' + r.no + '</td><td>' + escapeHtml(String(r.site).replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + cls + '">' + escapeHtml(r.result) + '</span></td><td>' + r.steps.map(function(t){ return '<div style="font-size:12px">' + escapeHtml(t) + '</div>'; }).join('') + '</td></tr>';
+          });
+          h += '</tbody></table></div>';
+        }
+      }
+      box.innerHTML = h + '</details>';
+      var g = function(id){ return document.getElementById(id + layer); };
+      var keep = function(){ f.replaceLive = g('gpBulkRep').checked; f.review = g('gpBulkRev').checked; f.reviewer = g('gpBulkWho').value; f.confirmReview = g('gpBulkConf').checked; f.updateLive = g('gpBulkLive').checked; f.publish = g('gpBulkPub').checked; };
+      ['gpBulkRep', 'gpBulkRev', 'gpBulkWho', 'gpBulkConf', 'gpBulkLive', 'gpBulkPub'].forEach(function(id){ g(id).addEventListener('change', keep); });
+      g('gpBulkGo').addEventListener('click', function(){
+        keep();
+        var fl = g('gpBulkFiles').files;
+        if (!fl || !fl.length) { st.msg = 'Choose the sheet and/or the Word files first.'; paint(); return; }
+        if (f.review && (!f.confirmReview || !f.reviewer.trim())) { st.msg = 'For the internal review sign-off write the reviewer name and tick the confirmation.'; paint(); return; }
+        if (!window.confirm('Start the bulk run for ' + fl.length + ' file(s)?' + (f.replaceLive ? '\nPublished blogs are replaced with the uploaded Word files.' : '') + (f.updateLive ? '\nReplaced blogs are updated on the live guest sites.' : '') + (f.publish ? '\nBlogs that are not live yet are published.' : ''))) return;
+        var fd = new FormData(); Array.prototype.forEach.call(fl, function(x){ fd.append('files', x, x.name); });
+        fd.append('replaceLive', f.replaceLive ? '1' : ''); fd.append('review', f.review ? '1' : ''); fd.append('reviewer', f.reviewer.trim()); fd.append('confirmReview', f.confirmReview ? '1' : ''); fd.append('updateLive', f.updateLive ? '1' : ''); fd.append('publish', f.publish ? '1' : '');
+        st.running = true; st.msg = 'Uploading the files…'; paint();
+        api(base + '/bulk' + q, { method: 'POST', body: fd }).then(function(r){
+          if (!r || r.__html !== undefined || !r.started) throw new Error('The Engine did not accept the run (answer was not data). Try again in a minute.');
+          st.msg = 'Started. You can leave this page; the run goes on in the background.'; poll();
+        }).catch(function(e){ st.running = false; st.msg = e.message; paint(); });
+      });
+    };
+    var poll = function(){
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      api(base + '/bulk' + q).then(function(r){
+        if (!r || r.__html !== undefined) throw new Error('busy');
+        var was = st.running; st.job = r.job; st.running = !!r.running;
+        paint();
+        if (st.running) st.timer = setTimeout(poll, 3000);
+        else if (was) { st.msg = 'Finished.'; paint(); reload(); }
+      }).catch(function(){ st.timer = setTimeout(poll, 6000); });
+    };
+    paint(); poll();
+  }
   function gpSheetMount(layer, base, month, reload) {
     var el = document.getElementById('gpSheet' + layer); if (!el) return;
     var st = gpSheetState[layer] = gpSheetState[layer] || { msg: '', result: null, busy: false };
@@ -1375,7 +1436,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 31 · Day 2</span>Guest Post 10</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<div id="gpSheet31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
+      '<div id="gpSheet31"></div><div id="gpBulk31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1391,6 +1452,7 @@
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(31, l31Base(), l31.month, loadLayer31);
+    gpBulkMount(31, l31Base(), l31.month, loadLayer31);
     gpWireRows(box, 31, l31Base(), l31.month, loadLayer31);
     document.getElementById('l31All').addEventListener('click', function(){
       document.getElementById('l31Msg').textContent = 'Starting…';
@@ -1483,7 +1545,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 32 · Day 3</span>Guest Post 20</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<div id="gpSheet32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
+      '<div id="gpSheet32"></div><div id="gpBulk32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1499,6 +1561,7 @@
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(32, l32Base(), l32.month, loadLayer32);
+    gpBulkMount(32, l32Base(), l32.month, loadLayer32);
     gpWireRows(box, 32, l32Base(), l32.month, loadLayer32);
     document.getElementById('l32All').addEventListener('click', function(){
       document.getElementById('l32Msg').textContent = 'Starting…';
@@ -1591,7 +1654,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 33 · Day 4</span>Guest Post 40</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<div id="gpSheet33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
+      '<div id="gpSheet33"></div><div id="gpBulk33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1607,6 +1670,7 @@
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(33, l33Base(), l33.month, loadLayer33);
+    gpBulkMount(33, l33Base(), l33.month, loadLayer33);
     gpWireRows(box, 33, l33Base(), l33.month, loadLayer33);
     document.getElementById('l33All').addEventListener('click', function(){
       document.getElementById('l33Msg').textContent = 'Starting…';
@@ -1699,7 +1763,7 @@
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 34 · Day 5</span>Guest Post 60</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
-      '<div id="gpSheet34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
+      '<div id="gpSheet34"></div><div id="gpBulk34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
     h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
@@ -1715,6 +1779,7 @@
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(34, l34Base(), l34.month, loadLayer34);
+    gpBulkMount(34, l34Base(), l34.month, loadLayer34);
     gpWireRows(box, 34, l34Base(), l34.month, loadLayer34);
     document.getElementById('l34All').addEventListener('click', function(){
       document.getElementById('l34Msg').textContent = 'Starting…';

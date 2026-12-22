@@ -4,15 +4,17 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WpApiKeyGuard } from '../wp-integration/wp-api-key.guard';
 import { Layer31Service } from './layer31.service';
 import { GuestSheetService } from './guest-sheet.service';
+import { GuestBulkService } from './guest-bulk.service';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const BULK = AnyFilesInterceptor({ limits: { fileSize: 8 * 1024 * 1024, files: 70, fields: 14 } });
 const UPLOAD = AnyFilesInterceptor({ limits: { fileSize: 8 * 1024 * 1024, files: 70, fields: 5 } });
 
 // Layers 31 (Guest Post 10), 32 (Guest Post 20), 33 (Guest Post 40) and 34 (Guest Post 60), admin side: predefined sites, one post each, published through the network article API.
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer31')
 export class Layer31Controller {
-  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService, private readonly bulk: GuestBulkService) {}
 
   // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
   @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
@@ -42,6 +44,9 @@ export class Layer31Controller {
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(31, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(31, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(31, id, month); }
+  // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
+  @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(31, id, month, files || [], body || {}); }
+  @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(31, id); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -56,7 +61,7 @@ export class WpLayer31Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer32')
 export class Layer32Controller {
-  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService, private readonly bulk: GuestBulkService) {}
 
   // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
   @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
@@ -86,6 +91,9 @@ export class Layer32Controller {
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(32, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(32, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(32, id, month); }
+  // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
+  @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(32, id, month, files || [], body || {}); }
+  @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(32, id); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -100,7 +108,7 @@ export class WpLayer32Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer33')
 export class Layer33Controller {
-  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService, private readonly bulk: GuestBulkService) {}
 
   // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
   @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
@@ -130,6 +138,9 @@ export class Layer33Controller {
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(33, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(33, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(33, id, month); }
+  // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
+  @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(33, id, month, files || [], body || {}); }
+  @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(33, id); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -144,7 +155,7 @@ export class WpLayer33Controller {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer34')
 export class Layer34Controller {
-  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService) {}
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService, private readonly bulk: GuestBulkService) {}
 
   // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
   @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
@@ -174,6 +185,9 @@ export class Layer34Controller {
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(34, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(34, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(34, id, month); }
+  // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
+  @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(34, id, month, files || [], body || {}); }
+  @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(34, id); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.

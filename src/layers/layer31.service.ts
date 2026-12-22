@@ -11,6 +11,7 @@ import { todayInTz } from '../projects/month-cycle';
 import { Layer31Plan, planView, sheetOf } from './layer31-plan';
 import { Layer31Post } from './layer31.entities';
 import { INTERNAL_REVIEW, applyReview, reviewItems, reviewState } from './internal-review';
+import { hasLinkTo } from './docx-article';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
@@ -222,6 +223,13 @@ export class Layer31Service {
     if (!row.title) problems.push('Title is required');
     if (!row.keyword) problems.push('Target keyword is required');
     if (!row.content || row.content.trim().length < 50) problems.push('Content (HTML) is required');
+    // The guest site compares the link with the exact Target Website Page address (not only the website): a link to another page of the same website counts as an external link there.
+    const tu = String(((row.sheet || {}) as Record<string, any>).targetUrl || '').trim();
+    if (tu && row.content && !hasLinkTo(row.content, tu)) {
+      const th = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
+      const found = [...row.content.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((m) => m[1].replace(/&amp;/g, '&')).filter((u) => th(u) && th(u) === th(tu));
+      problems.push(`The link to the customer's website must go to the planned Target Website Page ${tu}${found.length ? ` (the article links to ${found.join(', ')})` : ' (the article has no link to it)'}. Change the link in the article, or the Target Page in the sheet.`);
+    }
     if (!row.imageUrl || !/^https:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Put a picture inside the Word file (the first picture becomes the featured image) and upload the Word file again.');
     return problems;
   }
