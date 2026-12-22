@@ -7,7 +7,10 @@ export type AuditStatus = 'pass' | 'warn' | 'fail' | 'info';
 export interface AuditItem { key: string; group: string; label: string; status: AuditStatus; detail: string }
 export interface AuditResult { at: string; score: number; counts: { pass: number; warn: number; fail: number; info: number }; items: AuditItem[]; afterPublish: string[] }
 
+import { AUDIT_SETTINGS, profileOf } from './audit-settings';
+
 export interface AuditInput {
+  type?: string | null; // ArticleType: guest_post (default), backlink_1000, website_blog, seo_blog, article
   title: string; seoTitle?: string | null; metaDescription?: string | null; keyword?: string | null; secondary?: string | null; content: string;
   targetHost?: string | null; targetUrl?: string | null; outboundUrl?: string | null; sourceName?: string | null;
   imageUrl?: string | null; imageAlt?: string | null; aeo?: string | null; faq?: { q: string; a: string }[] | null; wordTarget?: number | null;
@@ -51,6 +54,8 @@ function sentencesOf(plain: string): string[] { return plain.split(/(?<=[.!?])\s
 // ---- Pure checks (no network) ----
 export function prePublishChecks(i: AuditInput): AuditItem[] {
   const out: AuditItem[] = [];
+  const P = profileOf(i.type);
+  const S = { ...AUDIT_SETTINGS, ...(P.settings || {}) };
   const add = (key: string, group: string, label: string, status: AuditStatus, detail: string) => out.push({ key, group, label, status, detail });
   const html = i.content || '';
   const plain = text(html);
@@ -67,15 +72,15 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
 
   // Title and meta
   add('title_kw', 'Title & meta', 'SEO title has the primary keyword', kw && norm(st).includes(kw) ? 'pass' : 'fail', kw ? (norm(st).includes(kw) ? `"${st}"` : `"${st}" does not contain "${i.keyword}".`) : 'No target keyword.');
-  add('title_len', 'Title & meta', 'SEO title length (30-60)', st.length >= 30 && st.length <= 60 ? 'pass' : 'warn', `${st.length} characters.`);
+  add('title_len', 'Title & meta', `SEO title length (${S.titleMin}-${S.titleMax})`, st.length >= S.titleMin && st.length <= S.titleMax ? 'pass' : 'warn', `${st.length} characters.`);
   const t = (i.title || '').trim();
-  add('page_name', 'Title & meta', 'Page name / H1 (up to 70 characters, keyword included)', t.length <= 70 && kw && norm(t).includes(kw) ? 'pass' : 'warn',
-    `${t.length} characters${kw && !norm(t).includes(kw) ? '; the keyword is not in the page name' : ''}${t.length > 70 ? '; shorten it (the site audit flags long page names)' : ''}.`);
-  add('meta_exists', 'Title & meta', 'Meta description exists (120-160)', md.length >= 120 && md.length <= 160 ? 'pass' : md ? 'warn' : 'fail', md ? `${md.length} characters.` : 'Missing.');
+  add('page_name', 'Title & meta', `Page name / H1 (up to ${S.pageNameMax} characters, keyword included)`, t.length <= S.pageNameMax && kw && norm(t).includes(kw) ? 'pass' : 'warn',
+    `${t.length} characters${kw && !norm(t).includes(kw) ? '; the keyword is not in the page name' : ''}${t.length > S.pageNameMax ? '; shorten it (the site audit flags long page names)' : ''}.`);
+  add('meta_exists', 'Title & meta', `Meta description exists (${S.metaMin}-${S.metaMax})`, md.length >= S.metaMin && md.length <= S.metaMax ? 'pass' : md ? 'warn' : 'fail', md ? `${md.length} characters.` : 'Missing.');
   add('meta_kw', 'Title & meta', 'Meta description has the primary keyword', kw && norm(md).includes(kw) ? 'pass' : 'warn', kw && norm(md).includes(kw) ? 'Yes.' : 'Use the keyword in the description.');
   add('meta_cta', 'Title & meta', 'Meta description has a call to action', CTA_RE.test(md) || /\b(learn|discover|read|know|understand|see)\b/i.test(md) ? 'pass' : 'warn', 'Add an action word (learn, discover, find out, book ...).');
   const dup = (i.others || []).find((o) => md && o.metaDescription && norm(o.metaDescription) === norm(md));
-  add('meta_unique', 'Title & meta', 'Meta description is unique', dup ? 'fail' : 'pass', dup ? `Same description as the blog on ${dup.site.replace(/^https?:\/\//, '')}.` : 'Unique among this customer\'s guest posts.');
+  add('meta_unique', 'Title & meta', 'Meta description is unique', dup ? 'fail' : 'pass', dup ? `Same description as the blog on ${dup.site.replace(/^https?:\/\//, '')}.` : `Unique among ${P.duplicateOf}.`);
 
   // Headings
   add('h1_body', 'Headings', 'One clear H1 (the post title); none inside the body', h1b.length === 0 ? 'pass' : 'fail', h1b.length ? `${h1b.length} H1 tag(s) in the body.` : 'The title is the only H1.');
@@ -83,7 +88,7 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   let skip = false; for (let k = 1; k < order.length; k++) if (order[k] > order[k - 1] + 1) skip = true;
   const firstH = order[0];
   add('h_order', 'Headings', 'H2/H3 hierarchy is logical', !skip && (firstH === undefined || firstH === 2) ? 'pass' : 'warn', skip ? 'A heading level is skipped (for example H2 then H4).' : firstH && firstH !== 2 ? 'The first heading should be an H2.' : `${h2.length} H2, ${h3.length} H3.`);
-  add('h2_count', 'Headings', 'Enough subheadings (about one per 300 words)', h2.length >= Math.max(2, Math.floor(words / 300) - 1) ? 'pass' : 'warn', `${h2.length} H2 for ${words} words.`);
+  add('h2_count', 'Headings', `Enough subheadings (about one per ${S.h2PerWords} words)`, h2.length >= Math.max(2, Math.floor(words / S.h2PerWords) - 1) ? 'pass' : 'warn', `${h2.length} H2 for ${words} words.`);
   const headText = norm([...h2, ...h3].join(' '));
   add('kw_heading', 'Headings', 'Keyword in a subheading', kw && headText.includes(kw) ? 'pass' : 'warn', kw && headText.includes(kw) ? 'Yes.' : 'Use the keyword in one H2/H3.');
 
@@ -91,37 +96,37 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const nPlain = norm(plain);
   const kwCount = kw ? (nPlain.match(new RegExp(`(?:^| )${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?= |$)`, 'g')) || []).length : 0;
   const density = words && kw ? Math.round(((kwCount * kw.split(' ').length) / words) * 1000) / 10 : 0;
-  add('kw_intro', 'Keyword', 'Primary keyword in the introduction (first 100 words)', kw && norm(wordsArr.slice(0, 100).join(' ')).includes(kw) ? 'pass' : 'fail', 'Mention the keyword in the opening paragraph.');
-  add('kw_density', 'Keyword', 'Keyword used without stuffing (0.5-2.5%)', density >= 0.5 && density <= 2.5 ? 'pass' : 'warn', `${density}% (${kwCount}x).`);
+  add('kw_intro', 'Keyword', `Primary keyword in the introduction (first ${S.kwIntroWords} words)`, kw && norm(wordsArr.slice(0, S.kwIntroWords).join(' ')).includes(kw) ? 'pass' : 'fail', 'Mention the keyword in the opening paragraph.');
+  add('kw_density', 'Keyword', `Keyword used without stuffing (${S.densityMin}-${S.densityMax}%)`, density >= S.densityMin && density <= S.densityMax ? 'pass' : 'warn', `${density}% (${kwCount}x).`);
   const sec = norm(i.secondary || '');
   add('kw_secondary', 'Keyword', 'Secondary / semantic keyword included', sec ? (nPlain.includes(sec) ? 'pass' : 'warn') : 'info', sec ? (nPlain.includes(sec) ? `"${i.secondary}" is used.` : `"${i.secondary}" is not in the text.`) : 'No secondary keyword in the sheet.');
 
   // Content depth and style
   const target = i.wordTarget || 0;
-  add('depth', 'Content', 'Adequate depth (600+ words, planned length reached)', words >= 600 && (!target || words >= target * 0.8) ? 'pass' : 'warn', `${words} words${target ? ` (planned ${target})` : ''}.`);
+  add('depth', 'Content', `Adequate depth (${S.minWords}+ words, planned length reached)`, words >= S.minWords && (!target || words >= target * S.plannedShare) ? 'pass' : 'warn', `${words} words${target ? ` (planned ${target})` : ''}.`);
   const paras = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => wc(text(m[1]))).filter((n) => n > 0);
-  const longP = paras.filter((n) => n > 120).length;
-  add('paragraphs', 'Content', 'Short paragraphs, scannable (lists or subheadings)', longP === 0 ? 'pass' : 'warn', `${paras.length} paragraphs${longP ? `, ${longP} over 120 words` : ''}${/<(ul|ol)\b/i.test(html) ? ', has a list' : ''}.`);
-  const longS = sentences.filter((s) => wc(s) > 20).length;
+  const longP = paras.filter((n) => n > S.paraMax).length;
+  add('paragraphs', 'Content', 'Short paragraphs, scannable (lists or subheadings)', longP === 0 ? 'pass' : 'warn', `${paras.length} paragraphs${longP ? `, ${longP} over ${S.paraMax} words` : ''}${/<(ul|ol)\b/i.test(html) ? ', has a list' : ''}.`);
+  const longS = sentences.filter((s) => wc(s) > S.longSentenceWords).length;
   const longPct = sentences.length ? Math.round((longS / sentences.length) * 100) : 0;
-  add('sentence_len', 'Content', 'Sentence length (up to 25% of sentences over 20 words)', longPct <= 25 ? 'pass' : 'warn', `${longPct}% of sentences are over 20 words.`);
+  add('sentence_len', 'Content', `Sentence length (up to ${S.longSentenceMaxPct}% of sentences over ${S.longSentenceWords} words)`, longPct <= S.longSentenceMaxPct ? 'pass' : 'warn', `${longPct}% of sentences are over ${S.longSentenceWords} words.`);
   const syl = wordsArr.reduce((a, w) => a + syllables(w), 0);
   const avgSent = sentences.length ? words / sentences.length : words;
   const ease = words && sentences.length ? Math.round(206.835 - 1.015 * avgSent - 84.6 * (syl / words)) : 0;
-  add('readability', 'Content', 'Readability (Flesch 60+)', ease >= 60 ? 'pass' : 'warn', `Flesch reading ease ${ease}.`);
+  add('readability', 'Content', `Readability (Flesch ${S.fleschMin}+)`, ease >= S.fleschMin ? 'pass' : 'warn', `Flesch reading ease ${ease}.`);
   const complex = words ? Math.round((wordsArr.filter((w) => syllables(w) >= 3).length / words) * 100) : 0;
-  add('word_complexity', 'Content', 'Word complexity (up to 15% of words with 3+ syllables)', complex <= 15 ? 'pass' : 'warn', `${complex}% of words have 3+ syllables.`);
+  add('word_complexity', 'Content', `Word complexity (up to ${S.complexMaxPct}% of words with 3+ syllables)`, complex <= S.complexMaxPct ? 'pass' : 'warn', `${complex}% of words have 3+ syllables.`);
   const trans = sentences.length ? Math.round((sentences.filter((s) => TRANS_RE.test(s)).length / sentences.length) * 100) : 0;
-  add('transitions', 'Content', 'Transition words (30%+ of sentences)', trans >= 30 ? 'pass' : 'warn', `Transition words in ${trans}% of sentences (estimate).`);
+  add('transitions', 'Content', `Transition words (${S.transitionMinPct}%+ of sentences)`, trans >= S.transitionMinPct ? 'pass' : 'warn', `Transition words in ${trans}% of sentences (estimate).`);
   const passive = sentences.length ? Math.round((sentences.filter((s) => PASSIVE_RE.test(s)).length / sentences.length) * 100) : 0;
-  add('passive', 'Content', 'Passive voice (up to 10% of sentences)', passive <= 10 ? 'pass' : 'warn', `Passive voice in about ${passive}% of sentences (estimate).`);
+  add('passive', 'Content', `Passive voice (up to ${S.passiveMaxPct}% of sentences)`, passive <= S.passiveMaxPct ? 'pass' : 'warn', `Passive voice in about ${passive}% of sentences (estimate).`);
   let run = 1, worst = 1, runWord = '';
   for (let k = 1; k < sentences.length; k++) {
     const a = norm(sentences[k - 1]).split(' ')[0], b = norm(sentences[k]).split(' ')[0];
     run = a && a === b ? run + 1 : 1; if (run > worst) { worst = run; runWord = b; }
   }
-  add('consecutive', 'Content', 'No 3 sentences in a row start with the same word', worst < 3 ? 'pass' : 'warn', worst >= 3 ? `${worst} sentences in a row start with "${runWord}".` : 'Good variety.');
-  const tail = norm(plain.split(/\s+/).slice(-140).join(' '));
+  add('consecutive', 'Content', `No ${S.sameStartMax} sentences in a row start with the same word`, worst < S.sameStartMax ? 'pass' : 'warn', worst >= S.sameStartMax ? `${worst} sentences in a row start with "${runWord}".` : 'Good variety.');
+  const tail = norm(plain.split(/\s+/).slice(-S.ctaTailWords).join(' '));
   add('cta', 'Content', 'Call to action near the end', CTA_RE.test(tail) ? 'pass' : 'warn', 'Close with a clear next step (book, call, visit, contact ...).');
 
   // Search intent (estimate)
@@ -139,8 +144,13 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const th = i.targetHost ? host(i.targetHost) : '';
   const tl = th ? links.filter((l) => host(l.href) === th || host(l.href).endsWith('.' + th)) : [];
   const ext = links.filter((l) => !tl.includes(l));
-  add('link_target', 'Links', 'Exactly 1 link to the customer\'s page', tl.length === 1 ? 'pass' : 'fail', `${tl.length} link(s).`);
-  add('link_external', 'Links', 'Exactly 1 external reference', ext.length === 1 ? 'pass' : 'fail', `${ext.length} external link(s).`);
+  if (P.strictLinks) {
+    add('link_target', 'Links', `Exactly ${S.targetLinks} link to the customer's page`, tl.length === S.targetLinks ? 'pass' : 'fail', `${tl.length} link(s).`);
+    add('link_external', 'Links', `Exactly ${S.externalLinks} external reference`, ext.length === S.externalLinks ? 'pass' : 'fail', `${ext.length} external link(s).`);
+  } else {
+    add('link_target', 'Links', 'At least 1 internal link to another page of the site', tl.length >= 1 ? 'pass' : 'warn', `${tl.length} internal link(s).`);
+    add('link_external', 'Links', 'At least 1 external reference', ext.length >= 1 ? 'pass' : 'warn', `${ext.length} external link(s).`);
+  }
   const bad = links.filter((l) => GENERIC_ANCHOR.test(l.anchor) || wc(l.anchor) > 8 || !l.anchor);
   add('anchor', 'Links', 'Descriptive anchor text', bad.length === 0 ? 'pass' : 'warn', bad.length ? `Anchor not descriptive: "${bad[0].anchor || '(empty)'}".` : links.map((l) => `"${l.anchor}"`).join(', ') || 'No links.');
   const headingHtml = [...html.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)].map((m) => m[1]);
@@ -154,28 +164,28 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   // Images
   const alt = (i.imageAlt || '').trim();
   add('img_featured', 'Images', 'Featured image present', i.imageUrl ? 'pass' : 'fail', i.imageUrl ? 'Yes.' : 'Put a picture in the Word file.');
-  add('img_alt', 'Images', 'Alt text is descriptive, not keyword-stuffed', alt && alt.length >= 10 && alt.length <= 125 && norm(alt) !== kw ? 'pass' : 'warn', alt ? `"${alt}" (${alt.length} characters).` : 'No alt text.');
+  add('img_alt', 'Images', 'Alt text is descriptive, not keyword-stuffed', alt && alt.length >= S.altMin && alt.length <= S.altMax && norm(alt) !== kw ? 'pass' : 'warn', alt ? `"${alt}" (${alt.length} characters).` : 'No alt text.');
   const inAlt = imgs.length - imgs.filter((x) => !/\balt\s*=\s*["'][^"']+["']/i.test(x)).length;
   add('img_alt_all', 'Images', 'All images in the text have alt text', inAlt === imgs.length ? 'pass' : 'fail', imgs.length ? `${inAlt}/${imgs.length} with alt.` : 'No images inside the text.');
   const nImg = imgs.length + (i.imageUrl ? 1 : 0);
   const per = nImg ? Math.round(words / nImg) : words;
-  add('img_ratio', 'Images', 'Text to image ratio (one image per 300-400 words)', per <= 400 ? 'pass' : 'warn', `${nImg} image(s), one per ${per} words.`);
+  add('img_ratio', 'Images', `Text to image ratio (one image per 300-${S.imageWordsPer} words)`, per <= S.imageWordsPer ? 'pass' : 'warn', `${nImg} image(s), one per ${per} words.`);
   const file = (i.imageUrl || '').split('?')[0].split('/').pop() || '';
   const fileTok = norm(file.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]/g, ' '));
   add('img_file', 'Images', 'Image file name is descriptive', i.imageUrl ? (kwTok.some((w) => fileTok.includes(w)) ? 'pass' : 'warn') : 'info', i.imageUrl ? `${file} ${kwTok.some((w) => fileTok.includes(w)) ? '' : '(no keyword word in the name; fixed on the next upload of the Word file)'}`.trim() : '-');
 
   // FAQ / AI
   const faq = (i.faq || []).filter((f) => f.q && f.a);
-  const okFaq = faq.filter((f) => /\?\s*$/.test(f.q.trim()) && wc(f.a) >= 15 && wc(f.a) <= 120).length;
-  add('faq', 'FAQ & AI', 'FAQ: 5 questions, each with a 15-120 word answer', faq.length >= 5 && okFaq === faq.length ? 'pass' : 'warn', `${faq.length} FAQ(s); ${okFaq} phrased as a question with a 15-120 word answer.`);
+  const okFaq = faq.filter((f) => /\?\s*$/.test(f.q.trim()) && wc(f.a) >= S.faqAnswerMin && wc(f.a) <= S.faqAnswerMax).length;
+  add('faq', 'FAQ & AI', `FAQ: ${S.faqCount} questions, each with a ${S.faqAnswerMin}-${S.faqAnswerMax} word answer`, faq.length >= S.faqCount && okFaq === faq.length ? 'pass' : 'warn', `${faq.length} FAQ(s); ${okFaq} phrased as a question with a ${S.faqAnswerMin}-${S.faqAnswerMax} word answer.`);
   const aeo = wc(i.aeo || '');
-  add('aeo', 'FAQ & AI', 'Short direct answer (AI answer summary, 30-80 words)', aeo >= 30 && aeo <= 80 ? 'pass' : aeo ? 'warn' : 'fail', aeo ? `${aeo} words.` : 'Missing (AEO column in the sheet).');
+  add('aeo', 'FAQ & AI', `Short direct answer (AI answer summary, ${S.aeoMin}-${S.aeoMax} words)`, aeo >= S.aeoMin && aeo <= S.aeoMax ? 'pass' : aeo ? 'warn' : 'fail', aeo ? `${aeo} words.` : 'Missing (AEO column in the sheet).');
   add('faq_block', 'FAQ & AI', 'FAQ block is in the article', /frequently asked/i.test(html) ? 'pass' : 'warn', /frequently asked/i.test(html) ? 'Yes.' : 'No FAQ heading found.');
 
   // URL (the site builds the address from the title)
   const slug = t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-');
-  const slugOk = slug.length <= 60 && kwTok.length > 0 && kwTok.every((w) => slug.includes(w));
-  add('slug', 'URL', 'Address is short and has the keyword (up to 60 characters)', slugOk ? 'pass' : 'warn', `/${slug}/ (${slug.length} characters${kwTok.length && !kwTok.every((w) => slug.includes(w)) ? ', keyphrase not fully in it' : ''}). The site builds the address from the title: a shorter title gives a shorter address.`);
+  const slugOk = slug.length <= S.slugMax && kwTok.length > 0 && kwTok.every((w) => slug.includes(w));
+  add('slug', 'URL', `Address is short and has the keyword (up to ${S.slugMax} characters)`, slugOk ? 'pass' : 'warn', `/${slug}/ (${slug.length} characters${kwTok.length && !kwTok.every((w) => slug.includes(w)) ? ', keyphrase not fully in it' : ''}). The site builds the address from the title: a shorter title gives a shorter address.`);
   add('slug_chars', 'URL', 'Lowercase and hyphens', /^[a-z0-9-]+$/.test(slug) ? 'pass' : 'warn', 'The site writes it in lowercase with hyphens.');
 
   // Duplicate content (against this customer's other posts)
@@ -186,9 +196,9 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
     let same = 0; for (const x of mine) if (other.has(x)) same++;
     const pct = Math.round((same / Math.min(mine.size, other.size)) * 100); if (pct > best) { best = pct; bestSite = o.site; }
   }
-  add('duplicate', 'Uniqueness', 'Not a duplicate of this customer\'s other guest posts', best >= 50 ? 'fail' : best >= 30 ? 'warn' : 'pass', best ? `Closest match shares ${best}% of its phrasing (${bestSite.replace(/^https?:\/\//, '')}).` : 'No overlap found.');
+  add('duplicate', 'Uniqueness', `Not a duplicate of ${P.duplicateOf}`, best >= S.dupFailPct ? 'fail' : best >= S.dupWarnPct ? 'warn' : 'pass', best ? `Closest match shares ${best}% of its phrasing (${bestSite.replace(/^https?:\/\//, '')}).` : 'No overlap found.');
   add('original', 'Uniqueness', 'Originality against the web', 'info', 'Not measurable here. The site compares it with its own articles after publishing.');
-  return out;
+  return out.filter((x) => !P.skip.includes(x.key));
 }
 
 // ---- Network checks: links alive, image size ----
@@ -197,7 +207,7 @@ export async function linkAndImageChecks(i: AuditInput): Promise<AuditItem[]> {
   const urls = new Set<string>();
   for (const m of (i.content || '').matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/gi)) if (/^https?:\/\//i.test(m[1])) urls.add(m[1]);
   for (const u of [i.targetUrl, i.outboundUrl]) if (u && /^https?:\/\//i.test(u)) urls.add(u);
-  const list = [...urls].slice(0, 15);
+  const list = [...urls].slice(0, AUDIT_SETTINGS.linksToTest);
   const res = await pool(list, 4, async (u) => {
     let r = await fetchPage(u, { timeout: 10000, method: 'HEAD' }).catch(() => null);
     if (!r || r.status === 405 || r.status === 403 || r.status === 501) r = await fetchPage(u, { timeout: 12000, method: 'GET' }).catch(() => null);
@@ -211,7 +221,7 @@ export async function linkAndImageChecks(i: AuditInput): Promise<AuditItem[]> {
   if (i.imageUrl) {
     let kb: number | null = null;
     try { const r = await fetchPage(i.imageUrl, { timeout: 10000, method: 'HEAD' }); if (r && r.bytes > 0) kb = Math.round(r.bytes / 1024); } catch { /* unknown */ }
-    out.push({ key: 'img_size', group: 'Images', label: 'Image is compressed (100 KB or less)', status: kb === null ? 'info' : kb <= 100 ? 'pass' : 'warn', detail: kb === null ? 'Size could not be read.' : `${kb} KB.` });
+    out.push({ key: 'img_size', group: 'Images', label: `Image is compressed (${AUDIT_SETTINGS.imageMaxKb} KB or less)`, status: kb === null ? 'info' : kb <= AUDIT_SETTINGS.imageMaxKb ? 'pass' : 'warn', detail: kb === null ? 'Size could not be read.' : `${kb} KB.` });
   }
   return out;
 }
