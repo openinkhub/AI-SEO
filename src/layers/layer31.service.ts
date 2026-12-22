@@ -302,7 +302,8 @@ export class Layer31Service {
     const want = keepSlug ? '' : String(((row.sheet || {}) as Record<string, any>).slug || '').trim().toLowerCase();
     const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(want) && want.length <= 200 ? want : '';
     if (!force) {
-      const v = await this.network.siteVersion(row.site);
+      let v = await this.network.siteVersion(row.site);
+      if (!v || olderThan(v, MIN_EDIT_PLUGIN)) v = await this.network.refreshSiteVersion(row.site); // the site may have been updated after the last "Check all sites"
       if (!v || olderThan(v, MIN_EDIT_PLUGIN)) problems.push(`This guest site ${v ? 'runs plugin ' + v : 'has not been checked yet'}; editing a live post and changing its address need ${MIN_EDIT_PLUGIN}. Run "Check all sites" (Profile > Account > Openink Network), or update anyway.`);
     }
     if (problems.length) throw new BadRequestException({ message: problems });

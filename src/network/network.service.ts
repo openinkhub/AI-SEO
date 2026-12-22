@@ -522,6 +522,16 @@ export class NetworkService implements OnApplicationBootstrap {
     try { const d = JSON.parse(row.detail); return String(d.version || d.plugin_version || '') || null; } catch { return null; }
   }
 
+  // One signed health check of ONE site, answered at once and stored like "Check all sites". Used when the stored version is missing or old
+  // (a site that was updated after the last check must not be refused because of a stale number).
+  async refreshSiteVersion(site: string): Promise<string | null> {
+    try {
+      const r = await callSite(site, 'GET', NETWORK_PATHS.ping, '', this.credential());
+      await this.save(GLOBAL, 'ping', r, { auto: false, opts: {}, noRetry: true });
+    } catch (e: any) { this.log.warn(`version check ${site}: ${e.message}`); }
+    return this.siteVersion(site);
+  }
+
   // Send the same ref again to the sites that failed (or never answered): the ref prevents duplicates.
   async retryArticle(customerId: string, ref: string) {
     const doc = await this.docRepo.findOne({ where: { customerId, ref } });
