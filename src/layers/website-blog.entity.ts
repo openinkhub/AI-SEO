@@ -1,3 +1,4 @@
+import { jsonText } from '../database/json-column';
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 
 // Layer 21 - Website Blog. One row per customer-month blog (1..30). The Admin writes the blog content and PUSHES it to the
@@ -34,7 +35,7 @@ export class WebsiteBlog {
   @Column({ type: 'datetime', nullable: true }) reviewDueAt: Date | null;
   @Column({ type: 'datetime', nullable: true }) reviewActionAt: Date | null;
   @Column({ type: 'text', nullable: true }) customerComment: string | null;
-  @Column({ type: 'json', nullable: true }) comments: BlogComment[] | null;
+  @Column(jsonText) comments: BlogComment[] | null;
   @Column({ type: 'varchar', length: 700, nullable: true }) blogUrl: string | null;
   // Layer 23 publishing to the customer's blog API
   @Column({ type: 'datetime', nullable: true }) publishedAt: Date | null;

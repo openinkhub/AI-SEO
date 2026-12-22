@@ -1,3 +1,4 @@
+import { jsonText } from '../database/json-column';
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 
 // Layers 31 / 32 - Guest Post 10 / 20: one post per predefined blog site per month, published through the network article API as the
@@ -22,16 +23,16 @@ export class Layer31Post {
   @Column({ type: 'varchar', length: 500, nullable: true }) imageUrl: string | null;
   @Column({ type: 'longtext', nullable: true }) content: string | null;
   @Column({ type: 'int', default: 0 }) seoScore: number;
-  @Column({ type: 'json', nullable: true }) metrics: unknown | null;
+  @Column(jsonText) metrics: unknown | null;
   // draft | published | error
   @Column({ type: 'varchar', length: 12, default: 'draft' }) status: string;
   @Column({ type: 'varchar', length: 700, nullable: true }) url: string | null;
   @Column({ type: 'datetime', nullable: true }) publishedAt: Date | null;
   @Column({ type: 'varchar', length: 600, nullable: true }) message: string | null;
   @Column({ type: 'int', default: 0 }) attempts: number;
-  @Column({ type: 'json', nullable: true }) live: unknown | null;
+  @Column(jsonText) live: unknown | null;
   // Planning fields from the uploaded Guest Post sheet (secondary keyword, anchor, outbound/source links, FAQ ...).
-  @Column({ type: 'json', nullable: true }) sheet: Record<string, unknown> | null;
+  @Column(jsonText) sheet: Record<string, unknown> | null;
   @CreateDateColumn() createdAt: Date;
   @UpdateDateColumn() updatedAt: Date;
 }
