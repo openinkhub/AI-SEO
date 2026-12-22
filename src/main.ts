@@ -17,6 +17,16 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // The onboarding form is also shown inside the WordPress customer portal
   // (iframe, ?embed=1). Only that site - and this app itself - may frame it.
+  // Browser security headers on every answer. The onboarding page is the one page that may be framed (by the customer site, see below).
+  app.disable('x-powered-by');
+  app.use((req: any, res: any, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    if (req.secure || req.headers?.['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    if (req.path !== '/onboarding.html') res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    next();
+  });
   const portalOrigin = process.env.PORTAL_ORIGIN || 'https://openinkhub.cloud';
   app.use((req: any, res: any, next: () => void) => {
     if (req.path === '/onboarding.html') {

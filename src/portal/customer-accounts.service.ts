@@ -1,6 +1,7 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { CustomerAccount } from './customer-account.entity';
@@ -10,6 +11,10 @@ import { onboardingUrlFor } from './plan.service';
 import { parseWpUsersSql } from './wp-users-sql';
 import { normalizeAccountPhone } from '../customers/account-phone';
 import { validateLightProfile } from '../customers/profile-required';
+import { LoginLimiter } from './login-limiter';
+
+// A real bcrypt hash of a random text: an unknown login costs the same time as a known one (no way to tell which logins exist).
+const DUMMY_HASH = bcrypt.hashSync(Math.random().toString(36) + Date.now(), 12);
 
 // Account fields filled from the company profile when the account columns are empty (older customers keep these in the profile).
 const prof = (p: Record<string, unknown> | null | undefined, ...keys: string[]): string | null => {
@@ -26,7 +31,7 @@ const lc = (s: string | null | undefined) => (s || '').trim().toLowerCase();
 @Injectable()
 export class CustomerAccountsService {
   private readonly log = new Logger('CustomerAccounts');
-  private readonly attempts = new Map<string, { n: number; first: number }>();
+  private readonly limiter = new LoginLimiter();
 
   constructor(
     @InjectRepository(CustomerAccount) private readonly repo: Repository<CustomerAccount>,
@@ -71,26 +76,22 @@ export class CustomerAccountsService {
     return rows.map((r) => ({ customerId: r.customerId, customer: cust.get(r.customerId) || null, login: r.login, email: r.email, hashKind: r.hashKind, lastLoginAt: r.lastLoginAt }));
   }
 
-  private throttle(key: string) {
-    const now = Date.now(), win = 15 * 60 * 1000;
-    const a = this.attempts.get(key);
-    if (a && now - a.first < win && a.n >= 8) throw new HttpException('Too many attempts. Try again in a few minutes.', HttpStatus.TOO_MANY_REQUESTS);
-    if (!a || now - a.first >= win) this.attempts.set(key, { n: 0, first: now });
-  }
 
   // Customer sign-in: email or login name + password. The token carries the customer id (never taken from a URL).
+  // Wrong passwords are limited per login+address, per login and per address (see login-limiter.ts); the same answer is given for an
+  // unknown login and a wrong password, and takes the same time.
   async login(identifier: string, password: string, ip: string) {
-    const id = lc(identifier);
-    if (!id || !password) throw new UnauthorizedException('Invalid login or password');
-    const key = `${id}|${ip}`;
-    this.throttle(key);
+    const id = lc(identifier).slice(0, 120);
+    const addr = (ip || 'unknown').slice(0, 64);
+    if (!id || !password || password.length > 200) throw new UnauthorizedException('Invalid login or password');
+    this.limiter.assertAllowed(id, addr);
     const acc = (await this.repo.findOne({ where: { email: id } })) || (await this.repo.createQueryBuilder('a').where('LOWER(a.login) = :id', { id }).getOne());
-    const ok = acc ? await verifyPassword(password, acc.passwordHash) : false;
-    if (!ok || !acc) { this.attempts.get(key)!.n++; throw new UnauthorizedException('Invalid login or password'); }
+    const ok = acc ? await verifyPassword(password, acc.passwordHash) : (await bcrypt.compare(password, DUMMY_HASH), false);
+    if (!ok || !acc) { this.limiter.failed(id, addr); throw new UnauthorizedException('Invalid login or password'); }
     const cust = await this.customers.findOne({ where: { id: acc.customerId } });
     if (!cust) throw new UnauthorizedException('Invalid login or password');
     if (cust.loginBlocked) throw new UnauthorizedException('This account is temporarily blocked. Please contact support.');
-    this.attempts.delete(key);
+    this.limiter.succeeded(id, addr);
     if (acc.hashKind === 'wp') { acc.passwordHash = await hashPassword(password); acc.hashKind = 'bcrypt'; }
     acc.lastLoginAt = new Date();
     await this.repo.save(acc);

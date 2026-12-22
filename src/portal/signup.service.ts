@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { CustomerAccount } from './customer-account.entity';
-import { hashPassword } from './password';
+import { hashPassword, passwordProblem } from './password';
 import { ACCOUNT_PHONE_MESSAGE, normalizeAccountPhone } from '../customers/account-phone';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -60,8 +60,8 @@ export class SignupService implements OnApplicationBootstrap {
     const password = String(body?.password ?? '');
     let website = clean(body?.website, 200);
     if (!EMAIL.test(email)) throw new BadRequestException('Enter a valid email address.');
-    if (password.length < 8) throw new BadRequestException('Choose a password of at least 8 characters.');
-    if (password.length > 72) throw new BadRequestException('The password can be at most 72 characters.');
+    const weak = passwordProblem(password, email);
+    if (weak) throw new BadRequestException(weak);
     const phone = normalizeAccountPhone(clean(body?.phone, 30));
     if (!clean(body?.phone, 30)) throw new BadRequestException('Enter your mobile / WhatsApp number.');
     if (!phone) throw new BadRequestException(ACCOUNT_PHONE_MESSAGE);

@@ -10,6 +10,7 @@ import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
 import { PlanService } from './plan.service';
+import { TurnstileService } from './turnstile.service';
 
 // Admin: import / list customer sign-in accounts. The file arrives as one base64 field (Hostinger's edge limits the number of values in a body).
 @UseGuards(JwtAuthGuard)
@@ -39,21 +40,34 @@ export class PortalController {
     private readonly layers: LayersService,
     private readonly signup: SignupService,
     private readonly plans: PlanService,
+    private readonly turnstile: TurnstileService,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
   ) {}
 
+  // Only the customer panel server (it proves it with the shared key) may name the visitor's address and pass the bot-check answer.
+  private fromPanel(req: any): boolean {
+    const key = process.env.WP_ENGINE_API_KEY || '';
+    const got = String(req.headers?.['x-api-key'] ?? '');
+    return !!key && got.length === key.length && timingSafeEqual(Buffer.from(got), Buffer.from(key));
+  }
+
   @Post('login')
-  login(@Req() req: any, @Body() body: { identifier?: string; password?: string }) {
-    return this.service.login(String(body?.identifier ?? ''), String(body?.password ?? ''), String(req.ip || ''));
+  async login(@Req() req: any, @Body() body: { identifier?: string; password?: string; clientIp?: string; cfToken?: string; skipCheck?: boolean }) {
+    const panel = this.fromPanel(req);
+    // With the bot check switched on, a sign-in that does not come from the panel server (and so did not pass the check) is refused.
+    if (this.turnstile.enabled() && !panel) throw new ForbiddenException('Sign in at openinkhub.cloud.');
+    const ip = panel && typeof body?.clientIp === 'string' && body.clientIp.trim() ? body.clientIp.trim().slice(0, 64) : String(req.ip || '');
+    // skipCheck: the panel signs a visitor in right after a sign-up that has just passed the check (the answer is single-use).
+    if (this.turnstile.enabled() && !(panel && body?.skipCheck === true) && !(await this.turnstile.verify(body?.cfToken, ip))) throw new BadRequestException('The security check did not pass. Please reload the page and try again.');
+    return this.service.login(String(body?.identifier ?? ''), String(body?.password ?? ''), ip);
   }
 
   // Public sign-up request (pending customer, login blocked until an admin approves). No token needed.
   @Post('signup')
-  signupRequest(@Req() req: any, @Body() body: any) {
+  async signupRequest(@Req() req: any, @Body() body: any) {
     // Only the customer panel server may create accounts: it proves it with the shared key, and only then is its client IP / browser trusted.
-    const key = process.env.WP_ENGINE_API_KEY || '';
-    const got = String(req.headers?.['x-api-key'] ?? '');
-    if (!key || got.length !== key.length || !timingSafeEqual(Buffer.from(got), Buffer.from(key))) throw new ForbiddenException('Sign-up is only available through openinkhub.cloud.');
+    if (!this.fromPanel(req)) throw new ForbiddenException('Sign-up is only available through openinkhub.cloud.');
+    if (this.turnstile.enabled() && !(await this.turnstile.verify(body?.cfToken, typeof body?.clientIp === 'string' ? body.clientIp.trim().slice(0, 64) : undefined))) throw new BadRequestException('The security check did not pass. Please reload the page and try again.');
     return this.signup.request(body);
   }
 

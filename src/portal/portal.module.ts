@@ -10,6 +10,7 @@ import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
 import { PlanService } from './plan.service';
+import { TurnstileService } from './turnstile.service';
 import { OnboardingModule } from '../onboarding/onboarding.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { CustomerAccountsAdminController, PortalController } from './portal.controller';
@@ -30,7 +31,7 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
       },
     }),
   ],
-  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService, PlanService],
+  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService, PlanService, TurnstileService],
   controllers: [CustomerAccountsAdminController, PortalController],
 })
 export class PortalModule {}
