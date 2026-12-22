@@ -10,6 +10,7 @@ import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { Layer31Plan, planView, sheetOf } from './layer31-plan';
 import { Layer31Post } from './layer31.entities';
+import { INTERNAL_REVIEW, applyReview, reviewItems, reviewState } from './internal-review';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
@@ -121,7 +122,7 @@ export class Layer31Service {
       no, site: r.site, name: siteName(r.site), ref: r.ref, title: r.title, seoTitle: r.seoTitle, metaDescription: r.metaDescription,
       keyword: r.keyword, category: r.category, imageUrl: r.imageUrl, status: r.status, url: r.url, publishedAt: r.publishedAt,
       message: r.message, attempts: r.attempts, seoScore: r.seoScore, metrics: r.metrics, live: r.live, hasContent: !!(r.content && r.content.trim()),
-      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, audit: ((r.sheet as Record<string, unknown> | null)?.lastAudit as unknown) || null, sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
+      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, audit: ((r.sheet as Record<string, unknown> | null)?.lastAudit as unknown) || null, review: reviewState(r.sheet), sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
       ...(withBody ? { content: r.content || '' } : {}),
     };
   }
@@ -152,6 +153,11 @@ export class Layer31Service {
       layer, month: p.monthCode, monthIndex: p.monthIndex, expected: cfg(layer).sites.length, published,
       complete: published === cfg(layer).sites.length, passScore: PASS_SCORE, publishing: this.running.has(customerId + ':' + layer),
       avgScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.seoScore, 0) / scored.length) : 0, audit, posts,
+      internalReview: {
+        article: { when: INTERNAL_REVIEW.article.when, items: reviewItems('article') },
+        site: { when: INTERNAL_REVIEW.site.when, items: reviewItems('site').map((x) => ({ id: x.id, check: x.check, category: x.category })) },
+        program: { when: INTERNAL_REVIEW.program.when, items: reviewItems('program').map((x) => ({ id: x.id, check: x.check, category: x.category })) },
+      },
     };
   }
 
@@ -218,6 +224,18 @@ export class Layer31Service {
     return problems;
   }
 
+  // Internal review: a reviewer ticks the article items (or signs off the whole list). Publishing waits for it.
+  async review(layer: number, customerId: string, month: string | undefined, no: number, body: { kpi?: string; ok?: boolean; all?: boolean; by?: string }) {
+    await this.mustBeSelected(layer, customerId);
+    const p = await this.monthOf(customerId, month);
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    if (!row.sheet) throw new BadRequestException('Upload the sheet and the Word file of this blog first.');
+    row.sheet = applyReview(row.sheet as Record<string, unknown>, body || {});
+    await this.repo.save(row);
+    return reviewState(row.sheet);
+  }
+
   // Pre-publish audit: every item of the Website Architecture audit list that can be measured before the article is live (same thresholds as the sites' own audit).
   async audit(layer: number, customerId: string, month: string | undefined, no: number): Promise<AuditResult> {
     await this.mustBeSelected(layer, customerId);
@@ -281,6 +299,7 @@ export class Layer31Service {
     const m = this.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
     const problems = this.basicProblems(row);
+    if (!force) { const rv = reviewState(row.sheet); if (!rv.complete) problems.push(`Internal review is not signed off (${rv.done} of ${rv.total} items). Open Audit > Internal review and sign it off, or publish anyway.`); }
     if (!force && m.score < PASS_SCORE) problems.push(`SEO score ${m.score} is below ${PASS_SCORE}. Fix the checks marked red, or publish anyway.`);
     if (problems.length) { row.status = 'error'; row.message = problems.join(' | ').slice(0, 600); await this.repo.save(row); throw new BadRequestException({ message: problems }); }
     row.attempts += 1;

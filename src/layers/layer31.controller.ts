@@ -39,6 +39,7 @@ export class Layer31Controller {
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(31, id, month, no); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(31, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(31, id, month, no); }
+  @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(31, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(31, id, month); }
 }
 
@@ -81,6 +82,7 @@ export class Layer32Controller {
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(32, id, month, no); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(32, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(32, id, month, no); }
+  @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(32, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(32, id, month); }
 }
 
@@ -123,6 +125,7 @@ export class Layer33Controller {
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(33, id, month, no); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(33, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(33, id, month, no); }
+  @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(33, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(33, id, month); }
 }
 
@@ -165,6 +168,7 @@ export class Layer34Controller {
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(34, id, month, no); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(34, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(34, id, month, no); }
+  @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(34, id, month, no, body); }
   @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(34, id, month); }
 }
 

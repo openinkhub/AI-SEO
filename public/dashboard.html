@@ -1118,6 +1118,20 @@
       '<details><summary class="muted" style="cursor:pointer">Passed (' + ok.length + ') and notes (' + inf.length + ')</summary><ul style="margin:2px 0 6px 16px">' + ok.concat(inf).map(li).join('') + '</ul></details>' +
       '<details><summary class="muted" style="cursor:pointer">Checked by the site after publishing (' + (a.afterPublishTotal != null ? a.afterPublishTotal : (a.afterPublish || []).length) + ' checks)</summary><p class="muted" style="margin:4px 0">' + (a.afterPublish || []).map(escapeHtml).join(' · ') + (a.manualTotal ? ' · Editorial review: ' + a.manualTotal + ' items' : '') + '</p><p class="muted" style="margin:4px 0;font-size:11px">Final checklist: ' + (a.covered != null ? a.covered : '') + ' of ' + (a.checklistTotal || '') + ' items are measured here before publishing.</p></details></details>';
   }
+  // Internal review: the items no tool can measure. A reviewer ticks them for each article; publishing waits for the sign-off.
+  function gpReviewCell(x, layer) {
+    var rule = ((gpSheetState[layer] || {}).rule || {}).article; var rv = x.review;
+    if (!rule || !rv || !x.hasContent || x.status === 'published') return '';
+    var done = rv.done || 0, tot = rv.total || 0, col = rv.complete ? '#1b6e3c' : '#8A5F1C';
+    var rows = rule.items.map(function(k){
+      var on = !!(rv.ticks || {})[k.id];
+      return '<li style="list-style:none;margin-left:-14px"><label><input type="checkbox" class="gp-rv" data-no="' + x.no + '" data-kpi="' + escapeHtml(k.id) + '"' + (on ? ' checked' : '') + '> <b>' + escapeHtml(k.check) + '</b> <span class="muted" style="font-size:11px">' + escapeHtml(k.id) + '</span></label><br><span class="muted" style="font-size:12px">' + escapeHtml(k.passWhen || '') + '</span></li>';
+    }).join('');
+    return '<br><details style="font-size:12px"><summary style="cursor:pointer;color:' + col + '"><b>Internal review ' + done + '/' + tot + '</b>' + (rv.complete ? ' · signed off' + (rv.signedBy ? ' by ' + escapeHtml(rv.signedBy) : '') : ' · not signed off') + '</summary>' +
+      '<p class="muted" style="margin:4px 0">' + escapeHtml(rule.when) + '</p>' +
+      '<p style="margin:2px 0 6px"><button type="button" class="gp-rv-all" data-no="' + x.no + '">Sign off all (I have checked every item)</button> <button type="button" class="gp-rv-clear" data-no="' + x.no + '">Clear</button></p>' +
+      '<ul style="margin:2px 0 6px 16px;padding:0">' + rows + '</ul></details>';
+  }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady && !pub;
     var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
@@ -1126,7 +1140,7 @@
       ' <button type="button" class="gp-aud" data-no="' + x.no + '"' + (x.hasContent && !pub ? '' : ' disabled') + ' title="Pre-publish SEO audit: the checks of the site audit list that can be measured before publishing">Audit</button>' +
       (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
       (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
-      gpAuditCell(x, layer) +
+      gpAuditCell(x, layer) + gpReviewCell(x, layer) +
       (x.report ? '<br><span style="font-size:12px;color:' + (x.report.score >= 70 ? '#1b6e3c' : '#b3261e') + '" title="The site\'s own SEO audit of the published article">Site audit: ' + x.report.score + '/100' + (x.report.band ? ' (' + escapeHtml(x.report.band) + ')' : '') + (x.report.failed ? ', ' + x.report.failed + ' failed check(s)' : '') + (x.report.brokenLinks ? ', ' + x.report.brokenLinks + ' broken link(s)' : '') + '</span>' : '') +
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
@@ -1153,6 +1167,13 @@
     return h + '</tbody></table></div></details>';
   }
   // Permanent plan details of every blog (own table on the Engine): what was uploaded in the Excel sheet, readable any time; nothing needs to be uploaded again.
+  // The three internal checking scopes (every checklist item that no tool measures has an owner scope and a moment).
+  function gpRulesHtml(d) {
+    var r = d.internalReview; if (!r) return '';
+    var blk = function(name, o){ return '<details style="margin:4px 0"><summary class="muted" style="cursor:pointer"><b>' + name + '</b> (' + o.items.length + ' items) — ' + escapeHtml(o.when) + '</summary><ul style="margin:4px 0 4px 18px;font-size:12px">' + o.items.map(function(k){ return '<li>' + escapeHtml(k.check) + ' <span class="muted">' + escapeHtml(k.id) + ' · ' + escapeHtml(k.category) + '</span></li>'; }).join('') + '</ul></details>'; };
+    return '<details style="margin-top:14px"><summary style="cursor:pointer"><b>Internal checking rule</b> <span class="muted">(the checklist items no tool can measure are checked by people, none is skipped)</span></summary>' +
+      blk('Article review: signed off in each blog\'s Audit cell before publishing', r.article) + blk('Site review: each guest site', r.site) + blk('Monthly review: each customer', r.program) + '</details>';
+  }
   function gpPlanHtml(posts) {
     var rows = (posts || []).filter(function(x){ return x.plan; });
     var h = '<details style="margin-top:14px"' + (rows.length ? '' : '') + '><summary style="cursor:pointer"><b>Plan details saved from the sheet</b> <span class="muted">(' + rows.length + ' of ' + (posts || []).length + ' blogs · permanent copy)</span></summary>';
@@ -1186,6 +1207,23 @@
           if (!r || !r.items) throw new Error('The server answered with a web page instead of data.');
           st.aud[k3] = r; say('Blog ' + n3 + ': pre-publish audit ' + r.score + '/100 — ' + (r.counts.fail || 0) + ' fail, ' + (r.counts.warn || 0) + ' to improve.'); reload();
         }).catch(function(e){ say('Blog ' + n3 + ': ' + e.message); pa.disabled = false; });
+        return;
+      }
+      var rvb = ev.target && ev.target.closest ? ev.target.closest('.gp-rv, .gp-rv-all, .gp-rv-clear') : null;
+      if (rvb) {
+        var rn = rvb.getAttribute('data-no'), body = {};
+        var who = ''; try { who = localStorage.getItem('oh_reviewer') || ''; } catch (e) {}
+        if (rvb.classList.contains('gp-rv-all')) {
+          if (!who) { who = (window.prompt('Reviewer name (saved on the sign-off):', '') || '').trim(); if (!who) return; try { localStorage.setItem('oh_reviewer', who); } catch (e) {} }
+          body = { all: true, by: who };
+        } else if (rvb.classList.contains('gp-rv-clear')) body = { all: false };
+        else body = { kpi: rvb.getAttribute('data-kpi'), ok: rvb.checked, by: who || undefined };
+        var one = rvb.classList.contains('gp-rv');
+        api(base + '/posts/' + rn + '/review?month=' + encodeURIComponent(month), { method: 'POST', body: body }).then(function(r){
+          say('Blog ' + rn + ': internal review saved (' + r.done + ' of ' + r.total + ').');
+          if (!one) { reload(); return; }
+          var sm = rvb.closest('details').querySelector('summary'); if (sm) { sm.innerHTML = '<b>Internal review ' + r.done + '/' + r.total + '</b>' + (r.complete ? ' · signed off' + (r.signedBy ? ' by ' + escapeHtml(r.signedBy) : '') : ' · not signed off'); sm.style.color = r.complete ? '#1b6e3c' : '#8A5F1C'; }
+        }).catch(function(e){ say('Blog ' + rn + ': ' + e.message); if (one) rvb.checked = !rvb.checked; });
         return;
       }
       var ab = ev.target && ev.target.closest ? ev.target.closest('.gp-aud-re, .gp-aud-all') : null;
@@ -1295,7 +1333,7 @@
     if (l31.timer) { clearTimeout(l31.timer); l31.timer = null; }
     api(l31Base() + '?month=' + encodeURIComponent(l31.month)).then(function(d){
       if (l31.cid !== state.cid) return;
-      l31.data = d; drawLayer31();
+      l31.data = d; (gpSheetState[31] = gpSheetState[31] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer31();
       if (d.publishing) l31.timer = setTimeout(loadLayer31, 6000);
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 31: ' + escapeHtml(err.message) + '</p></section>'; });
   }
@@ -1317,7 +1355,7 @@
         '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(31, l31Base(), l31.month, loadLayer31);
     gpWireRows(box, 31, l31Base(), l31.month, loadLayer31);
@@ -1399,7 +1437,7 @@
     if (l32.timer) { clearTimeout(l32.timer); l32.timer = null; }
     api(l32Base() + '?month=' + encodeURIComponent(l32.month)).then(function(d){
       if (l32.cid !== state.cid) return;
-      l32.data = d; drawLayer32();
+      l32.data = d; (gpSheetState[32] = gpSheetState[32] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer32();
       if (d.publishing) l32.timer = setTimeout(loadLayer32, 6000);
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 32: ' + escapeHtml(err.message) + '</p></section>'; });
   }
@@ -1421,7 +1459,7 @@
         '<td><button type="button" class="l32-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(32, l32Base(), l32.month, loadLayer32);
     gpWireRows(box, 32, l32Base(), l32.month, loadLayer32);
@@ -1503,7 +1541,7 @@
     if (l33.timer) { clearTimeout(l33.timer); l33.timer = null; }
     api(l33Base() + '?month=' + encodeURIComponent(l33.month)).then(function(d){
       if (l33.cid !== state.cid) return;
-      l33.data = d; drawLayer33();
+      l33.data = d; (gpSheetState[33] = gpSheetState[33] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer33();
       if (d.publishing) l33.timer = setTimeout(loadLayer33, 6000);
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 33: ' + escapeHtml(err.message) + '</p></section>'; });
   }
@@ -1525,7 +1563,7 @@
         '<td><button type="button" class="l33-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(33, l33Base(), l33.month, loadLayer33);
     gpWireRows(box, 33, l33Base(), l33.month, loadLayer33);
@@ -1607,7 +1645,7 @@
     if (l34.timer) { clearTimeout(l34.timer); l34.timer = null; }
     api(l34Base() + '?month=' + encodeURIComponent(l34.month)).then(function(d){
       if (l34.cid !== state.cid) return;
-      l34.data = d; drawLayer34();
+      l34.data = d; (gpSheetState[34] = gpSheetState[34] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer34();
       if (d.publishing) l34.timer = setTimeout(loadLayer34, 6000);
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Could not load Layer 34: ' + escapeHtml(err.message) + '</p></section>'; });
   }
@@ -1629,7 +1667,7 @@
         '<td><button type="button" class="l34-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(34, l34Base(), l34.month, loadLayer34);
     gpWireRows(box, 34, l34Base(), l34.month, loadLayer34);
