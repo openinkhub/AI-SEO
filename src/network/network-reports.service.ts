@@ -234,6 +234,19 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     try { return JSON.parse(row.report); } catch { return {}; }
   }
 
+  // Full audit of guest-post articles (ref + site -> score, band, counts and the checks that need attention): admin Layer view and customer panel.
+  async detailForRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string; counts: Record<string, number>; checks: { label: string; status: string; detail: string }[] }>> {
+    const out = new Map<string, any>();
+    if (!refs.length) return out;
+    const rows = await this.repo.find({ where: { type: 'article', ref: In(refs) } });
+    for (const r of rows) {
+      let rep: any = {}; try { rep = JSON.parse(r.report); } catch { /* the score still shows */ }
+      const checks = (Array.isArray(rep.failed) ? rep.failed : []).map((c: any) => ({ label: String(c?.label || c?.key || ''), status: String(c?.status || ''), detail: String(c?.detail || '').slice(0, 400) })).filter((c: any) => c.label);
+      out.set(`${r.ref}|${r.site}`, { score: r.score, band: r.band, failed: r.failed, brokenLinks: r.brokenLinks, checkedAt: num(r.checkedAt), url: r.url, counts: rep.counts && typeof rep.counts === 'object' ? rep.counts : {}, checks });
+    }
+    return out;
+  }
+
   // Scores for guest-post rows: ref + site -> score, band, failed checks, broken links.
   async forRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string }>> {
     const out = new Map<string, any>();

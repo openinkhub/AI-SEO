@@ -1117,6 +1117,27 @@
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
   }
+  // SEO audit of the published blogs of this Layer (the sites audit what they publish; the Engine collects it): summary, per-blog result, checks to improve, re-check.
+  function gpAuditHtml(d) {
+    var a = d.audit || {}, posts = (d.posts || []).filter(function(x){ return x.status === 'published'; });
+    var h = '<details style="margin-top:14px" open><summary style="cursor:pointer"><b>SEO audit report</b> <span class="muted">(' + (a.audited || 0) + ' of ' + (a.published || 0) + ' published blogs audited' +
+      (a.avgScore != null ? ' · average ' + a.avgScore + '/100' : '') + (a.withFailed ? ' · ' + a.withFailed + ' with checks to fix' : '') + (a.withBroken ? ' · ' + a.withBroken + ' with broken links' : '') + ')</span></summary>';
+    if (!posts.length) return h + '<p class="muted">No blog is published yet. The sites audit each article after it is published.</p></details>';
+    h += '<p class="muted" style="margin:6px 0">The site where a blog is published audits it and sends the report to the Engine (collected automatically; it can take a few minutes). The customer sees the same score and the list of checks to improve.</p>' +
+      '<p style="margin:0 0 8px"><button type="button" class="gp-aud-all" ' + (a.audited ? '' : 'disabled') + '>Re-check all audits</button> <span class="muted gp-aud-msg"></span></p>' +
+      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th>Score</th><th>Result</th><th>Passed / warn / fail</th><th>Broken links</th><th>Checked</th><th>Checks to improve</th><th></th></tr></thead><tbody>';
+    posts.forEach(function(x){
+      var r = x.report, c = r ? (r.counts || {}) : {};
+      if (!r) { h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td><td colspan="7" class="muted">Waiting for the site’s audit report…</td></tr>'; return; }
+      var todo = (r.checks || []).filter(function(k){ return k.status === 'fail' || k.status === 'warn'; });
+      h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td><td><b style="color:' + (r.score >= 70 ? '#1b6e3c' : '#b3261e') + '">' + r.score + '</b>/100</td><td>' + escapeHtml(r.band || '') + '</td>' +
+        '<td>' + (c.pass != null ? c.pass : '') + ' / ' + (c.warn != null ? c.warn : '') + ' / ' + (c.fail != null ? c.fail : '') + '</td><td>' + (r.brokenLinks || 0) + '</td>' +
+        '<td class="muted">' + (r.checkedAt ? escapeHtml(fmtDate(new Date(r.checkedAt * 1000).toISOString())) : '') + '</td>' +
+        '<td>' + (todo.length ? '<details><summary>' + todo.length + ' to improve</summary><ul style="margin:6px 0 0 16px">' + todo.map(function(k){ return '<li><b>' + escapeHtml(k.label) + '</b> <span class="muted">(' + escapeHtml(k.status) + ')</span><br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; }).join('') + '</ul></details>' : '<span class="muted">Nothing to fix</span>') + '</td>' +
+        '<td><button type="button" class="gp-aud-re" data-ref="' + escapeHtml(x.ref) + '">Re-check</button></td></tr>';
+    });
+    return h + '</tbody></table></div></details>';
+  }
   // Permanent plan details of every blog (own table on the Engine): what was uploaded in the Excel sheet, readable any time; nothing needs to be uploaded again.
   function gpPlanHtml(posts) {
     var rows = (posts || []).filter(function(x){ return x.plan; });
@@ -1143,6 +1164,18 @@
       st.log = st.log || {};
       var say = function(t){ st.msg = t; var m = document.getElementById('gpMsg' + layer); if (m) m.textContent = t; };
       var htmlText = function(h){ return String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); };
+      var ab = ev.target && ev.target.closest ? ev.target.closest('.gp-aud-re, .gp-aud-all') : null;
+      if (ab) {
+        if (ab.disabled) return;
+        var refs = ab.classList.contains('gp-aud-all') ? Array.prototype.map.call(box.querySelectorAll('.gp-aud-re'), function(e){ return e.getAttribute('data-ref'); }) : [ab.getAttribute('data-ref')];
+        var am = box.querySelector('.gp-aud-msg'); ab.disabled = true; var left = refs.length;
+        var step = function(){
+          var ref = refs.shift(); if (!ref) { if (am) am.textContent = 'Asked the sites to re-audit ' + left + ' blog(s). The new scores appear in a few minutes.'; setTimeout(reload, 4000); return; }
+          if (am) am.textContent = 'Asking the site… (' + (left - refs.length) + ' of ' + left + ')';
+          api('/network/reports/recheck', { method: 'POST', body: { by: 'article-ref', value: ref } }).then(step).catch(function(e){ if (am) am.textContent = e.message; ab.disabled = false; });
+        };
+        step(); return;
+      }
       var cb = ev.target && ev.target.closest ? ev.target.closest('.gp-chk') : null;
       if (cb) {
         if (cb.disabled) return;
@@ -1260,7 +1293,7 @@
         '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(31, l31Base(), l31.month, loadLayer31);
     gpWireRows(box, 31, l31Base(), l31.month, loadLayer31);
@@ -1364,7 +1397,7 @@
         '<td><button type="button" class="l32-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(32, l32Base(), l32.month, loadLayer32);
     gpWireRows(box, 32, l32Base(), l32.month, loadLayer32);
@@ -1468,7 +1501,7 @@
         '<td><button type="button" class="l33-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(33, l33Base(), l33.month, loadLayer33);
     gpWireRows(box, 33, l33Base(), l33.month, loadLayer33);
@@ -1572,7 +1605,7 @@
         '<td><button type="button" class="l34-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(34, l34Base(), l34.month, loadLayer34);
     gpWireRows(box, 34, l34Base(), l34.month, loadLayer34);
