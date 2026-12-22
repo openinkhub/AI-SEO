@@ -1112,11 +1112,11 @@
     var a = ((gpSheetState[layer] || {}).aud || {})[key] || x.audit; if (!a || !a.items) return '';
     var c = a.counts || {}, todo = a.items.filter(function(k){ return k.status === 'fail' || k.status === 'warn'; }), ok = a.items.filter(function(k){ return k.status === 'pass'; }), inf = a.items.filter(function(k){ return k.status === 'info'; });
     var col = { fail: '#b3261e', warn: '#8A5F1C', pass: '#1b6e3c', info: '#5c6b82' };
-    var li = function(k){ return '<li><b style="color:' + col[k.status] + '">' + escapeHtml(k.label) + '</b><br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; };
+    var li = function(k){ return '<li><b style="color:' + col[k.status] + '">' + escapeHtml(k.label) + '</b>' + (k.kpi ? ' <span class="muted" style="font-size:11px">' + escapeHtml(k.kpi) + '</span>' : '') + '<br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; };
     return '<br><details style="font-size:12px"><summary style="cursor:pointer;color:' + (c.fail ? '#b3261e' : (c.warn ? '#8A5F1C' : '#1b6e3c')) + '"><b>Pre-publish audit ' + a.score + '/100</b> · ' + (c.pass || 0) + ' pass · ' + (c.warn || 0) + ' to improve · ' + (c.fail || 0) + ' fail</summary>' +
       (todo.length ? '<div style="margin-top:4px"><b>To improve</b></div><ul style="margin:2px 0 6px 16px">' + todo.map(li).join('') + '</ul>' : '<p style="margin:4px 0">Nothing to improve.</p>') +
       '<details><summary class="muted" style="cursor:pointer">Passed (' + ok.length + ') and notes (' + inf.length + ')</summary><ul style="margin:2px 0 6px 16px">' + ok.concat(inf).map(li).join('') + '</ul></details>' +
-      '<details><summary class="muted" style="cursor:pointer">Checked by the site after publishing (' + (a.afterPublish || []).length + ')</summary><p class="muted" style="margin:4px 0">' + (a.afterPublish || []).map(escapeHtml).join(' · ') + '</p></details></details>';
+      '<details><summary class="muted" style="cursor:pointer">Checked by the site after publishing (' + (a.afterPublishTotal != null ? a.afterPublishTotal : (a.afterPublish || []).length) + ' checks)</summary><p class="muted" style="margin:4px 0">' + (a.afterPublish || []).map(escapeHtml).join(' · ') + (a.manualTotal ? ' · Editorial review: ' + a.manualTotal + ' items' : '') + '</p><p class="muted" style="margin:4px 0;font-size:11px">Final checklist: ' + (a.covered != null ? a.covered : '') + ' of ' + (a.checklistTotal || '') + ' items are measured here before publishing.</p></details></details>';
   }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady && !pub;

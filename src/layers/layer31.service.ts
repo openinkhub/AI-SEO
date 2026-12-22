@@ -227,9 +227,9 @@ export class Layer31Service {
     const row = rows.find((r) => r.site === site)!;
     if (!row.content || row.content.trim().length < 50) throw new BadRequestException('Upload the Word file of this blog first: there is nothing to audit yet.');
     const sh = (row.sheet || {}) as Record<string, any>;
-    const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '' }));
+    const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '', keyword: r.keyword }));
     const input = {
-      title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
+      type: 'guest_post', excerpt: sh.excerpt, nofollow: !!sh.nofollow, title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
       targetHost: await this.host(customerId), targetUrl: sh.targetUrl, outboundUrl: sh.outboundUrl, sourceName: sh.sourceName, imageUrl: row.imageUrl,
       imageAlt: String(sh.docImageAlt || sh.imageAlt || ''), aeo: sh.aeo, faq: Array.isArray(sh.faq) ? sh.faq : [], wordTarget: Number(sh.wordTarget) || null, others,
     };
