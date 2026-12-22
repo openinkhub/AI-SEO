@@ -1117,6 +1117,23 @@
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
   }
+  // Permanent plan details of every blog (own table on the Engine): what was uploaded in the Excel sheet, readable any time; nothing needs to be uploaded again.
+  function gpPlanHtml(posts) {
+    var rows = (posts || []).filter(function(x){ return x.plan; });
+    var h = '<details style="margin-top:14px"' + (rows.length ? '' : '') + '><summary style="cursor:pointer"><b>Plan details saved from the sheet</b> <span class="muted">(' + rows.length + ' of ' + (posts || []).length + ' blogs · permanent copy)</span></summary>';
+    if (!rows.length) return h + '<p class="muted">Nothing saved yet. Upload the sheet (Excel) above.</p></details>';
+    var t = function(v){ return v ? escapeHtml(String(v)) : '<span class="muted">—</span>'; };
+    var u = function(v){ return v ? '<a href="' + escapeHtml(v) + '" target="_blank" rel="noopener">' + escapeHtml(String(v).replace(/^https?:\/\//, '')) + '</a>' : '<span class="muted">—</span>'; };
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th>Topic</th><th>Slug</th><th>Primary #</th><th>Secondary keyword</th><th>Anchor text</th><th>Link type</th><th>Placement</th><th>Target page</th><th>Outbound link</th><th>Source</th><th>Image alt</th><th>Words</th><th>FAQ</th><th>Word file</th><th>Saved</th></tr></thead><tbody>';
+    rows.forEach(function(x){
+      var q = x.plan;
+      h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td><td>' + t(q.topic) + '</td><td>' + t(q.slug) + '</td><td>' + t(q.primaryNo) + '</td><td>' + t(q.secondary) + '</td>' +
+        '<td>' + t(q.anchorText) + '</td><td>' + t(q.linkType) + '</td><td>' + t(q.placement) + '</td><td>' + u(q.targetUrl) + '</td><td>' + u(q.outboundUrl) + (q.outboundAnchor ? '<br><span class="muted">' + escapeHtml(q.outboundAnchor) + '</span>' : '') + '</td>' +
+        '<td>' + t(q.sourceName) + '</td><td>' + t(q.imageAlt || q.docImageAlt) + '</td><td>' + t(q.wordTarget) + '</td><td>' + (q.faqCount || 0) + '</td>' +
+        '<td>' + (q.hasWord ? escapeHtml(q.docFile || 'uploaded') : '<span class="muted">not uploaded</span>') + '</td><td class="muted">' + (q.updatedAt ? escapeHtml(fmtDate(q.updatedAt)) : '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></details>';
+  }
   function gpWireRows(box, layer, base, month, reload) {
     box._gp = { layer: layer, base: base, month: month, reload: reload };
     if (box._gpWired) return; box._gpWired = true; // one listener per box; it reads the current layer, customer and month when a button is pressed
@@ -1243,7 +1260,7 @@
         '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div><div id="l31Edit"></div></section>';
+    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(31, l31Base(), l31.month, loadLayer31);
     gpWireRows(box, 31, l31Base(), l31.month, loadLayer31);
@@ -1347,7 +1364,7 @@
         '<td><button type="button" class="l32-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div><div id="l32Edit"></div></section>';
+    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(32, l32Base(), l32.month, loadLayer32);
     gpWireRows(box, 32, l32Base(), l32.month, loadLayer32);
@@ -1451,7 +1468,7 @@
         '<td><button type="button" class="l33-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div><div id="l33Edit"></div></section>';
+    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(33, l33Base(), l33.month, loadLayer33);
     gpWireRows(box, 33, l33Base(), l33.month, loadLayer33);
@@ -1555,7 +1572,7 @@
         '<td><button type="button" class="l34-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
       if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
-    h += '</tbody></table></div><div id="l34Edit"></div></section>';
+    h += '</tbody></table></div>' + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
     gpSheetMount(34, l34Base(), l34.month, loadLayer34);
     gpWireRows(box, 34, l34Base(), l34.month, loadLayer34);

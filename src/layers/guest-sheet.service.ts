@@ -8,6 +8,7 @@ import { Customer } from '../customers/customer.entity';
 import { assemble, docxToHtml, plain, DocxImage } from './docx-article';
 import { StorageService } from '../page-images/storage.service';
 import { Layer31Post } from './layer31.entities';
+import { Layer31Plan, planValues } from './layer31-plan';
 import { validateLightProfile } from '../customers/profile-required';
 import { GUEST_LAYERS, Layer31Service } from './layer31.service';
 import { LayersService } from './layers.service';
@@ -60,6 +61,7 @@ export class GuestSheetService {
     private readonly gp: Layer31Service,
     private readonly layers: LayersService,
     @InjectRepository(Layer31Post) private readonly repo: Repository<Layer31Post>,
+    @InjectRepository(Layer31Plan) private readonly plans: Repository<Layer31Plan>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly storage: StorageService,
   ) {}
@@ -151,6 +153,16 @@ export class GuestSheetService {
     return { buffer, filename: `Guest-Post-${GUEST_LAYERS[layer].sites.length}_${slug}_M${p.monthIndex}.xlsx` };
   }
 
+  // The permanent copy of the plan details (own table, shown to the Admin): written every time the sheet or a Word file is saved.
+  private async savePlan(row: Layer31Post, no: number): Promise<void> {
+    if (!row.sheet) return;
+    try {
+      const cur = await this.plans.findOne({ where: { projectId: row.projectId, layerNo: row.layerNo, site: row.site } });
+      const vals = planValues(row.sheet as Record<string, any>);
+      await this.plans.save(this.plans.create({ ...(cur || {}), customerId: row.customerId, projectId: row.projectId, monthIndex: row.monthIndex, layerNo: row.layerNo, blogNo: no, site: row.site, ...vals }));
+    } catch { /* the post itself is saved; the table is a second copy */ }
+  }
+
   // One Word file for one blog (the Upload button in its table row): uses the plan details already saved from the sheet.
   async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }): Promise<SheetRowResult> {
     await this.gp.mustBeSelected(layer, customerId);
@@ -188,6 +200,7 @@ export class GuestSheetService {
     row.metrics = m; row.seoScore = m.score;
     row.message = null; if (row.status === 'error') row.status = 'draft';
     await this.repo.save(row);
+    await this.savePlan(row, no);
     await this.layers.markInProgress(customerId, p.monthIndex, layer);
     const res: SheetRowResult = { no, site: row.site, result: 'saved', score: m.score, words: m.words, problems: [], warnings: [...a.warnings] };
     if (im.warning) res.warnings.push(im.warning);
@@ -317,6 +330,7 @@ export class GuestSheetService {
       } else { res.result = 'partial'; out.partial++; }
       row.message = null; if (row.status === 'error') row.status = 'draft';
       await this.repo.save(row);
+      await this.savePlan(row, no);
     }
     if (out.saved + out.partial) await this.layers.markInProgress(customerId, p.monthIndex, layer);
     if (!out.rows.length) notes.push('No blog with a title or a Word file was found in the sheet.');

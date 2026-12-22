@@ -8,6 +8,7 @@ import type { ArticleInput } from '../network/network-map';
 import { NETWORK_SITES } from '../network/sites';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
+import { Layer31Plan, planView, sheetOf } from './layer31-plan';
 import { Layer31Post } from './layer31.entities';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
@@ -54,6 +55,7 @@ export class Layer31Service {
 
   constructor(
     @InjectRepository(Layer31Post) private readonly repo: Repository<Layer31Post>,
+    @InjectRepository(Layer31Plan) private readonly plans: Repository<Layer31Plan>,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly network: NetworkService,
@@ -95,6 +97,12 @@ export class Layer31Service {
     const add = sites.filter((s) => !have.has(s)).map((site) =>
       this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
     if (add.length) rows.push(...(await this.repo.save(add)));
+    // The plan details also live in their own table: if a post lost them, they are put back from there (nothing the Admin uploaded is ever lost).
+    const lost = rows.filter((r) => !r.sheet);
+    if (lost.length) {
+      const saved = await this.plans.find({ where: { projectId: project.id, layerNo: layer } });
+      for (const r of lost) { const pl = saved.find((x) => x.site === r.site); if (pl) { r.sheet = sheetOf(pl); await this.repo.save(r); } }
+    }
     return rows.sort((a, b) => sites.indexOf(a.site) - sites.indexOf(b.site));
   }
 
@@ -126,6 +134,10 @@ export class Layer31Service {
     try {
       const reps = await this.netReports.forRefs(rows.filter((r) => r.status === 'published').map((r) => r.ref));
       for (const p of posts) p.report = reps.get(`${p.ref}|${p.site}`) || null;
+    } catch { /* the list works without it */ }
+    try {
+      const pl = await this.plans.find({ where: { projectId: p.id, layerNo: layer } });
+      for (const q of posts) { const x = pl.find((y) => y.site === q.site); q.plan = x ? planView(x) : null; }
     } catch { /* the list works without it */ }
     const published = rows.filter((r) => r.status === 'published').length;
     const scored = rows.filter((r) => !!(r.content && r.content.trim()));
