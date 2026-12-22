@@ -37,7 +37,7 @@ export class Layer31Controller {
   @Put('posts/:no') save(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.save(31, id, month, no, body); }
   @Post('posts/:no/publish') publish(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.publish(31, id, month, no, !!body?.force); }
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(31, id, month, no); }
-  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(31, id, month, no, !!body?.force); }
+  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(31, id, month, no, !!body?.force, !!body?.keepSlug); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(31, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(31, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(31, id, month, no, body); }
@@ -81,7 +81,7 @@ export class Layer32Controller {
   @Put('posts/:no') save(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.save(32, id, month, no, body); }
   @Post('posts/:no/publish') publish(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.publish(32, id, month, no, !!body?.force); }
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(32, id, month, no); }
-  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(32, id, month, no, !!body?.force); }
+  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(32, id, month, no, !!body?.force, !!body?.keepSlug); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(32, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(32, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(32, id, month, no, body); }
@@ -125,7 +125,7 @@ export class Layer33Controller {
   @Put('posts/:no') save(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.save(33, id, month, no, body); }
   @Post('posts/:no/publish') publish(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.publish(33, id, month, no, !!body?.force); }
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(33, id, month, no); }
-  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(33, id, month, no, !!body?.force); }
+  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(33, id, month, no, !!body?.force, !!body?.keepSlug); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(33, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(33, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(33, id, month, no, body); }
@@ -169,7 +169,7 @@ export class Layer34Controller {
   @Put('posts/:no') save(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.save(34, id, month, no, body); }
   @Post('posts/:no/publish') publish(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.publish(34, id, month, no, !!body?.force); }
   @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(34, id, month, no); }
-  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(34, id, month, no, !!body?.force); }
+  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(34, id, month, no, !!body?.force, !!body?.keepSlug); }
   @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(34, id, month, no); }
   @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(34, id, month, no); }
   @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(34, id, month, no, body); }

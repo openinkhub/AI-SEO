@@ -331,6 +331,7 @@ export interface ArticleInput {
   featured_image_url?: string; seo_title?: string; meta_description?: string; target_keyword_1?: string; target_keyword_2?: string;
   answer_summary?: string; external_url?: string; published_at?: string; // back-dated article (plugin 4.18.15+)
   target_url?: string; featured_image_alt?: string; check_only?: boolean; // plugin 4.18.21+: exact Target Website Page address, image alt text, screen without saving
+  slug?: string; // plugin 4.18.23+, only when editing a published article (same ref): moves it to a new address, the old one redirects (301)
 }
 export const REF_RE = /^[A-Za-z0-9._:-]{1,100}$/;
 const HTTPS_RE = /^https:\/\/[^\s]+$/i;
@@ -370,5 +371,8 @@ export function buildArticle(a: ArticleInput, email: string, registeredAt?: stri
   const alt = t(a.featured_image_alt, 150);
   if (alt) fields.featured_image_alt = alt;
   if (ext) fields.external_url = ext;
+  const slug = t(a.slug, 200);
+  if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) problems.push('Slug: lowercase letters, digits and single hyphens only');
+  else if (slug) fields.slug = slug;
   return { fields, problems };
 }

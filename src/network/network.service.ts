@@ -495,6 +495,11 @@ export class NetworkService implements OnApplicationBootstrap {
     const b = r.body ?? {};
     const screening = (b as any)?.data?.screening ?? (b as any)?.screening ?? null; // plugin 4.18.21+: rules, score and counts, also on a rejection
     const pluginVersion = typeof (b as any).plugin_version === 'string' ? (b as any).plugin_version : null;
+    // Plugin 4.18.23+: an edit that moves the article answers with slug_change (old and new address); a refused edit says data.kept_published.
+    const sc = (b as any).slug_change ?? (b as any)?.data?.slug_change;
+    const addr = (re: RegExp): string | null => { if (!sc || typeof sc !== 'object') return null; for (const [k, v] of Object.entries(sc)) if (re.test(k) && typeof v === 'string' && /^https?:\/\//i.test(v)) return v.slice(0, 500); return null; };
+    const slugChange = sc && typeof sc === 'object' ? { oldUrl: addr(/old|from|prev/i), newUrl: addr(/new|to|current/i) } : null;
+    const keptPublished = (b as any)?.data?.kept_published === true;
     if (checkOnly) return { ok: r.ok, http: r.http, status: typeof (b as any).status === 'string' ? String((b as any).status) : r.status, message: r.message, body: r.body ?? null, screening, pluginVersion, url: null, postId: null, postStatus: null };
     try { await this.saveArticle(customerId, ref, 'publish', r); } catch (e: any) { this.log.warn(`save article ${r.site}: ${e.message}`); }
     let doc = await this.docRepo.findOne({ where: { customerId, ref } });
@@ -506,6 +511,7 @@ export class NetworkService implements OnApplicationBootstrap {
       url: r.ok && typeof b.url === 'string' && /^https?:\/\//i.test(b.url) ? b.url.slice(0, 500) : null,
       postId: b.post_id != null ? String(b.post_id) : null,
       postStatus: typeof b.post_status === 'string' ? b.post_status : null,
+      slugChange, keptPublished,
     };
   }
 

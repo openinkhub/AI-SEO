@@ -18,6 +18,7 @@ import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 } from './g
 
 export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 };
 export const PASS_SCORE = 70;
+const MIN_EDIT_PLUGIN = '4.18.23'; // editing a published article (same ref) and the slug field
 const MIN_PLUGIN = '4.18.21'; // first plugin version with target_url, featured_image_alt, check_only and the detailed screening answer
 const olderThan = (a: string, b: string): boolean => { const x = a.split('.').map((n) => parseInt(n, 10) || 0), y = b.split('.').map((n) => parseInt(n, 10) || 0); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 
@@ -204,9 +205,10 @@ export class Layer31Service {
     return this.publishRow(layer, row, p, no, force);
   }
 
-  private articleInput(row: Layer31Post, checkOnly = false): ArticleInput {
+  private articleInput(row: Layer31Post, checkOnly = false, slug?: string): ArticleInput {
     const sh = (row.sheet || {}) as Record<string, any>;
     return {
+      ...(slug ? { slug } : {}),
       ref: row.ref, title: row.title!, content: row.content!, status: 'publish', category: row.category || undefined,
       seo_title: row.seoTitle || undefined, meta_description: row.metaDescription || undefined, target_keyword_1: row.keyword!,
       featured_image_url: row.imageUrl || undefined, featured_image_alt: String(sh.docImageAlt || sh.imageAlt || '').slice(0, 150) || undefined,
@@ -285,7 +287,7 @@ export class Layer31Service {
   // "Update live post": the revised article goes to the guest site again with the SAME ref, which the site treats as an edit of the post already there
   // (title, text, meta, keywords, FAQ, link target and a changed picture are updated; the web address, slug and publish date stay). It is screened again
   // like a new article. Status, address and publish date of the row are never changed here, even when the site refuses the edit.
-  async updateLive(layer: number, customerId: string, month: string | undefined, no: number, force = false) {
+  async updateLive(layer: number, customerId: string, month: string | undefined, no: number, force = false, keepSlug = false) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
     const site = await this.site(layer, no);
@@ -296,22 +298,30 @@ export class Layer31Service {
     const problems = this.basicProblems(row);
     if (!force) { const rv = reviewState(row.sheet); if (!rv.complete) problems.push(`Internal review is not signed off (${rv.done} of ${rv.total} items). Open Audit > Internal review and sign it off, or update anyway.`); }
     if (!force && m.score < PASS_SCORE) problems.push(`SEO score ${m.score} is below ${PASS_SCORE}. Fix the checks marked red, or update anyway.`);
+    // The sheet's slug (Slug column) moves the post to that address (the old one redirects). keepSlug: leave the address as it is.
+    const want = keepSlug ? '' : String(((row.sheet || {}) as Record<string, any>).slug || '').trim().toLowerCase();
+    const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(want) && want.length <= 200 ? want : '';
+    if (!force) {
+      const v = await this.network.siteVersion(row.site);
+      if (!v || olderThan(v, MIN_EDIT_PLUGIN)) problems.push(`This guest site ${v ? 'runs plugin ' + v : 'has not been checked yet'}; editing a live post and changing its address need ${MIN_EDIT_PLUGIN}. Run "Check all sites" (Profile > Account > Openink Network), or update anyway.`);
+    }
     if (problems.length) throw new BadRequestException({ message: problems });
     row.metrics = m; row.seoScore = m.score;
-    let ok = false; let text = '';
+    let ok = false; let text = ''; let moved: { oldUrl: string | null; newUrl: string | null } | null = null;
     try {
-      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row), row.site);
+      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row, false, slug), row.site);
       ok = r.ok;
       const sc = fmtScreening(r.screening);
-      text = ok ? (r.message || 'The guest site updated the post.') : (((r.message || `HTTP ${r.http}`).slice(0, 200)) + (sc ? ' ' + sc : '')).slice(0, 600);
+      moved = r.slugChange || null;
+      text = ok ? ((r.message || 'The guest site updated the post.') + (moved?.newUrl ? ` New address: ${moved.newUrl}${moved.oldUrl ? ' (the old address redirects to it)' : ''}.` : '')) : (((r.message || `HTTP ${r.http}`).slice(0, 200)) + (sc ? ' ' + sc : '') + (r.keptPublished ? ' The published version stays online unchanged.' : '')).slice(0, 600);
       if (ok) {
-        row.url = row.url || r.url || null;
+        row.url = moved?.newUrl || row.url || r.url || null;
         if (row.url) { try { row.live = await checkLivePage(row.url, row.title!, host); } catch { /* informational only */ } }
       }
     } catch (e: any) {
       const msg = e?.response?.message; text = String(Array.isArray(msg) ? msg.join('; ') : msg || e.message || 'Failed').slice(0, 600);
     }
-    const sheet = { ...((row.sheet || {}) as Record<string, unknown>), lastLive: { at: new Date().toISOString(), ok, text: text.slice(0, 600) } } as Record<string, unknown>;
+    const sheet = { ...((row.sheet || {}) as Record<string, unknown>), lastLive: { at: new Date().toISOString(), ok, text: text.slice(0, 600), ...(moved?.newUrl ? { oldUrl: moved.oldUrl, newUrl: moved.newUrl } : {}) } } as Record<string, unknown>;
     if (ok) sheet.liveDirty = false;
     row.sheet = sheet;
     await this.repo.save(row);

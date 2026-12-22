@@ -1245,12 +1245,19 @@
       if (lb) {
         if (lb.disabled) return;
         var n4 = lb.getAttribute('data-no');
-        if (!window.confirm('Update live post ' + n4 + ' on the guest site?\n\nThe revised article replaces the text of the post that is already published there. Its web address and publish date stay the same.')) return;
-        lb.disabled = true; say('Blog ' + n4 + ': sending the update to the guest site…');
-        api(base + '/posts/' + n4 + '/update-live?month=' + encodeURIComponent(month), { method: 'POST', body: {} }).then(function(r){
-          if (!r || r.ok === undefined) throw new Error('The server answered with a web page instead of data.');
-          say('Blog ' + n4 + ': ' + (r.ok ? 'live post updated ✓ ' : 'the guest site refused the update ✗ ') + (r.text || '')); reload();
-        }).catch(function(e){ say('Blog ' + n4 + ' update not sent: ' + e.message); lb.disabled = false; });
+        if (!window.confirm('Update live post ' + n4 + ' on the guest site?\n\nThe revised article replaces the text of the post that is already published there. If the sheet has a Slug, the post moves to that new address and the old address redirects to it (guest site plugin 4.18.23 or newer). The publish date stays.')) return;
+        lb.disabled = true;
+        var sendLive = function(force){
+          say('Blog ' + n4 + ': sending the update to the guest site…');
+          return api(base + '/posts/' + n4 + '/update-live?month=' + encodeURIComponent(month), { method: 'POST', body: force ? { force: true } : {} }).then(function(r){
+            if (!r || r.ok === undefined) throw new Error('The server answered with a web page instead of data.');
+            say('Blog ' + n4 + ': ' + (r.ok ? 'live post updated ✓ ' : 'the guest site refused the update ✗ ') + (r.text || '')); reload();
+          }).catch(function(e){
+            if (!force && /anyway/i.test(e.message || '') && window.confirm('Blog ' + n4 + ' did not pass these checks:\n\n' + e.message + '\n\nUpdate the live post anyway?')) return sendLive(true);
+            say('Blog ' + n4 + ' update not sent: ' + e.message); lb.disabled = false;
+          });
+        };
+        sendLive(false);
         return;
       }
       var cb = ev.target && ev.target.closest ? ev.target.closest('.gp-chk') : null;
