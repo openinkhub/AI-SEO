@@ -47,11 +47,13 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
 
   private cred(): Credential | null { try { return loadCredential(); } catch { return null; } }
 
-  // Every minute: fetch queued notices; a full sweep every NETWORK_REPORTS_SWEEP_MIN minutes (default 30).
+  // Every minute: fetch queued notices. A full sweep of all sites only once a day (NETWORK_REPORTS_SWEEP_MIN minutes, default 1440): the
+  // "report ready" notices cover new articles, so the sweep is only the safety net, and it is not repeated after every restart.
   async tick() {
     if (this.status.running || !this.cred()) return;
     try {
-      const sweepMs = Math.max(5, num(process.env.NETWORK_REPORTS_SWEEP_MIN, 30)) * 60 * 1000;
+      const sweepMs = Math.max(5, num(process.env.NETWORK_REPORTS_SWEEP_MIN, 1440)) * 60 * 1000;
+      if (!this.lastSweep) { const ok = (await this.syncRepo.find()).map((x) => num(x.lastOk)); if (ok.length >= NETWORK_SITES.length / 2) this.lastSweep = Math.max(...ok) * 1000; }
       const queued = await this.notices.count();
       const due = Date.now() - this.lastSweep >= sweepMs;
       if (queued > 0 || due) await this.runSync(undefined, due);

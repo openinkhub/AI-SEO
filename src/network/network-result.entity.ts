@@ -47,6 +47,18 @@ export class NetworkResult {
   @Column({ type: 'varchar', length: 500, nullable: true })
   publishEndpoint: string | null;
 
+  // Automatic retry (hosting-level failures only: 503, database down). nextRetryAt is set while the Engine will try this site again by
+  // itself; `retries` counts the automatic attempts since the last manual run (kept after a success, to show "recovered automatically").
+  @Column({ type: 'int', default: 0 })
+  retries: number;
+
+  @Column({ type: 'datetime', nullable: true })
+  nextRetryAt: Date | null;
+
+  // The call's options (no secrets) so the retry sends the same thing: account type, consent ticks, registration date / clear-overrides.
+  @Column({ type: 'text', nullable: true })
+  retryOpts: string | null;
+
   @UpdateDateColumn()
   updatedAt: Date;
 }

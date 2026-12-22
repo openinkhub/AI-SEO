@@ -20,6 +20,8 @@ export interface SiteResult {
   // The hosting (not the plugin) refused or failed before the plugin ran: 502/503/504/429 web page, or WordPress "database connection" page.
   // Nothing was done on the site, so the same call can safely be sent again.
   transient?: boolean;
+  // Not sent at all: this hosting account answered 503 / database errors a moment ago and is being left alone for a while.
+  paused?: boolean;
 }
 
 const OK_STATUSES = ['created', 'exists', 'ok', 'removed', 'kept', 'updated', 'unpublished', 'deleted', 'unchanged'];
@@ -97,9 +99,10 @@ async function callSiteOnce(site: string, method: 'GET' | 'POST', path: string, 
 }
 
 // Sites are sent in small batches so one hosting account is never hit by many requests at once: each batch is ONE main
-// domain plus its subdomains (app. / site. first), at most 3 sites, e.g. crazyshots.in + app.crazyshots.in + site.crazyshots.in.
+// domain plus its subdomains (app. / site. first), at most BATCH_SIZE sites, e.g. crazyshots.in + app.crazyshots.in + site.crazyshots.in.
 // Batches run one after another; the 3 calls inside a batch run together.
-export const BATCH_SIZE = 3;
+// Default 2 (was 3): WordPress sites on one hosting account run out of PHP workers / database connections quickly. NETWORK_BATCH_SIZE = 1..5.
+export const BATCH_SIZE = Math.min(5, Math.max(1, Math.floor(Number(process.env.NETWORK_BATCH_SIZE)) || 2));
 const SUB_ORDER = ['app', 'site', 'web', 'blog'];
 const hostOf = (u: string) => u.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
 const familyOf = (u: string) => hostOf(u).replace(/^(app|site|web|blog)\./, '');
@@ -116,31 +119,44 @@ export function siteBatches(sites: string[], size = BATCH_SIZE): string[][] {
   return out;
 }
 
+// ---- Circuit breaker per hosting account ----
+// When a site answers with a hosting-level failure (503, database down) even after its own retries, the rest of that account (the main
+// domain and its app. / site. / web. / blog. subdomains) is left alone for NETWORK_PAUSE_MIN minutes (default 10) instead of being hit
+// again. Those sites are reported as "paused" and picked up later by the automatic retry. A run for a single batch (a test) is never held back.
+const PAUSE_MS = Math.max(1, Number(process.env.NETWORK_PAUSE_MIN) || 10) * 60 * 1000;
+const pausedUntil = new Map<string, number>();
+export const hostingFamily = familyOf;
+export function pauseHosting(site: string, now = Date.now()) { pausedUntil.set(familyOf(site), now + PAUSE_MS); }
+export function pausedUntilOf(site: string, now = Date.now()): number { const t = pausedUntil.get(familyOf(site)) || 0; return t > now ? t : 0; }
+export function pausedHostings(now = Date.now()): { host: string; until: number }[] {
+  return [...pausedUntil.entries()].filter(([, t]) => t > now).map(([host, until]) => ({ host, until }));
+}
+export function clearPauses() { pausedUntil.clear(); }
+
+const pausedResult = (site: string, until: number): SiteResult => ({
+  site, http: 0, ok: false, status: 'error', transient: true, paused: true, body: null,
+  message: `Not sent: this hosting account answered with an error a moment ago, so it is left alone until ${new Date(until).toISOString().slice(11, 16)} UTC. It is retried automatically.`,
+});
+
 // The same request to many sites, one batch at a time (see siteBatches). onResult is called as each site answers.
 export async function fanout(
   sites: string[], method: 'GET' | 'POST', path: string, body: string, cred: Credential,
-  opts: { timeoutMs?: number; pauseMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void; retryWaitMs?: number } = {},
+  opts: { timeoutMs?: number; pauseMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void } = {},
 ): Promise<SiteResult[]> {
   const out = new Map<string, SiteResult>();
   const batches = siteBatches(sites);
-  const held: string[] = []; // sites whose hosting failed (503, database down): answered again after the rest, one at a time
+  const bulk = batches.length > 1;
   for (let b = 0; b < batches.length; b++) {
+    let sent = 0;
     await Promise.all(batches[b].map(async (s) => {
-      const r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl);
+      const until = bulk ? pausedUntilOf(s) : 0;
+      let r: SiteResult;
+      if (until) r = pausedResult(s, until);
+      else { sent++; r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl); if (r.transient) pauseHosting(s); }
       out.set(s, r);
-      if (r.transient) { held.push(s); return; }
       if (opts.onResult) await opts.onResult(r);
     }));
-    if (b < batches.length - 1) await sleep(opts.pauseMs ?? 1000);
-  }
-  if (held.length) {
-    await sleep(opts.retryWaitMs ?? 20000);
-    for (const s of held) {
-      const r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl, 1);
-      out.set(s, r);
-      if (opts.onResult) await opts.onResult(r);
-      await sleep(opts.pauseMs ?? 1000);
-    }
+    if (b < batches.length - 1 && sent) await sleep(opts.pauseMs ?? 1000);
   }
   return sites.map((s) => out.get(s) as SiteResult);
 }

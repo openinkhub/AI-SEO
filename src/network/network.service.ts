@@ -6,7 +6,7 @@ import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
 import { GUEST_SITE_LISTS } from '../layers/guest-sites';
 import { Credential, loadCredential } from './network-signer';
-import { callSite, fanout, NETWORK_PATHS, SiteResult } from './network-client';
+import { BATCH_SIZE, callSite, fanout, hostingFamily, NETWORK_PATHS, pausedHostings, pausedUntilOf, SiteResult } from './network-client';
 import { ArticleInput, registeredAtProblem, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkSettings } from './network-settings.entity';
@@ -22,6 +22,14 @@ export type Scope = 'all' | 'live' | 'custom' | 'missing' | 'failed';
 interface Job { kind: NetworkKind | 'article' | 'settings'; total: number; done: number; startedAt: number; finishedAt?: number; error?: string }
 
 const GLOBAL = '_global';
+
+// Automatic retry of hosting-level failures (503, database down). Off with NETWORK_AUTO_RETRY=off.
+const AUTO_RETRY_ON = (process.env.NETWORK_AUTO_RETRY || '').toLowerCase() !== 'off';
+const AUTO_RETRY_MIN = Math.max(5, Number(process.env.NETWORK_AUTO_RETRY_MIN) || 30);   // wait before the next try; grows with each try
+const AUTO_RETRY_MAX = Math.max(1, Math.min(10, Number(process.env.NETWORK_AUTO_RETRY_MAX) || 4));
+const AUTO_KINDS = ['account', 'author', 'profile', 'keys', 'ping', 'settings'];
+
+interface SaveCtx { auto: boolean; opts?: unknown; noRetry?: boolean }
 
 @Injectable()
 export class NetworkService implements OnApplicationBootstrap {
@@ -50,6 +58,9 @@ export class NetworkService implements OnApplicationBootstrap {
       sites: NETWORK_SITES.length,
       liveSites: NETWORK_SITES.filter((s) => s.live).length,
       keyStorage: !!(process.env.API_KEYS_SECRET || process.env.JWT_SECRET),
+      batchSize: BATCH_SIZE,
+      autoRetry: { on: AUTO_RETRY_ON, everyMin: AUTO_RETRY_MIN, max: AUTO_RETRY_MAX },
+      paused: pausedHostings().map((p) => ({ host: p.host, until: p.until })),
     };
   }
 
@@ -108,7 +119,7 @@ export class NetworkService implements OnApplicationBootstrap {
     const rows = (await this.repo.find({ where: [{ customerId }, { customerId: GLOBAL }] })).filter((r) => !guest || r.customerId === GLOBAL || guest.includes(r.site));
     const shape = (r: NetworkResult) => ({
       site: r.site, status: r.status, http: r.http, message: r.message, url: r.url, mode: r.mode, verified: r.verified,
-      detail: r.detail, hasKey: !!r.keyEnc, updatedAt: r.updatedAt,
+      detail: r.detail, hasKey: !!r.keyEnc, updatedAt: r.updatedAt, retries: r.retries || 0, nextRetryAt: r.nextRetryAt || null,
     });
     const group = (cid: string, kind: string) => rows.filter((r) => r.customerId === cid && r.kind === kind).map(shape);
     const job = (key: string) => this.jobs.get(key) ?? null;
@@ -166,7 +177,7 @@ export class NetworkService implements OnApplicationBootstrap {
   }
 
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.
-  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string, resume?: NetworkJob) {
+  async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string, resume?: NetworkJob, auto = false) {
     const cred = this.credential();
     const cust = kind === 'ping' ? null : await this.customers.findOne(customerId);
     const key = kind === 'ping' ? GLOBAL : customerId;
@@ -180,8 +191,14 @@ export class NetworkService implements OnApplicationBootstrap {
     }
     if (scope === 'failed') {
       const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
-      const good = new Set((await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } })).filter((r) => r.status !== 'error').map((r) => r.site));
+      const rows = await this.repo.find({ where: { customerId: kind === 'ping' ? GLOBAL : customerId, kind: store } });
+      const good = new Set(rows.filter((r) => r.status !== 'error').map((r) => r.site));
       sites = sites.filter((s) => !good.has(s));
+      // Sites the Engine is already going to retry by itself are left out, so a manual retry and the automatic one never overlap.
+      const queued = new Map(rows.filter((r) => r.status === 'error' && r.nextRetryAt).map((r) => [r.site, r.nextRetryAt as Date]));
+      const left = sites.filter((s) => !queued.has(s));
+      if (!left.length && sites.length) throw new BadRequestException(this.autoRetryNote(sites.length, [...queued.values()]));
+      sites = left;
       if (!sites.length) throw new BadRequestException('No site is left to retry: every site has a result without an error.');
     } else if (scope === 'missing') {
       const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
@@ -215,11 +232,11 @@ export class NetworkService implements OnApplicationBootstrap {
         row = await this.jobRepo.save(this.jobRepo.create({ customerId, kind, scope, options: JSON.stringify(opts), since: new Date().toISOString(), status: 'running', resumes: 0 }));
       } catch (e: any) { this.log.warn(`could not remember the run: ${e.message}`); }
     }
-    void this.execute(key, customerId, kind, sites, built, cred, job, row?.id);
+    void this.execute(key, customerId, kind, sites, built, cred, job, row?.id, opts, auto);
     return { started: true, sites: sites.length };
   }
 
-  private async execute(jobKey: string, customerId: string, kind: NetworkKind, sites: string[], built: Built, cred: Credential, job: Job, rowId?: string) {
+  private async execute(jobKey: string, customerId: string, kind: NetworkKind, sites: string[], built: Built, cred: Credential, job: Job, rowId?: string, opts: NetworkOptions = {}, auto = false) {
     const method = kind === 'ping' ? 'GET' : 'POST';
     const path = kind === 'ping' ? NETWORK_PATHS.ping : kind === 'account' ? NETWORK_PATHS.accounts : kind === 'author' ? NETWORK_PATHS.authors : kind === 'keys' ? NETWORK_PATHS.keys : NETWORK_PATHS.profiles;
     const body = kind === 'ping' ? '' : JSON.stringify(built.payload);
@@ -229,7 +246,7 @@ export class NetworkService implements OnApplicationBootstrap {
       await fanout(sites, method, path, body, cred, {
         onResult: async (r) => {
           job.done++;
-          try { await this.save(cid, store, r); } catch (e: any) { this.log.warn(`save ${store} ${r.site}: ${e.message}`); }
+          try { await this.save(cid, store, r, { auto, opts, noRetry: kind === 'profile-remove' }); } catch (e: any) { this.log.warn(`save ${store} ${r.site}: ${e.message}`); }
         },
       });
       if (rowId) await this.jobRepo.update(rowId, { status: 'done' }).catch(() => undefined);
@@ -242,11 +259,59 @@ export class NetworkService implements OnApplicationBootstrap {
     }
   }
 
+  private autoRetryNote(n: number, due: Date[]): string {
+    const first = due.length ? new Date(Math.min(...due.map((d) => d.getTime()))) : null;
+    return `${n} failed site(s) are already being retried automatically by the Engine${first ? ` (next try ${first.toISOString().slice(11, 16)} UTC)` : ''}. Nothing to do: no manual retry is needed, and it would overlap. Use "Only the sites I list" to force a site now.`;
+  }
+
+  // ---- Automatic retry of hosting-level failures ----
+  private retryTimer: NodeJS.Timeout | null = null;
+  private retryBusy = false;
+
+  private startAutoRetry() {
+    if (!AUTO_RETRY_ON) { this.log.warn('Automatic retry of failed sites is switched off (NETWORK_AUTO_RETRY=off).'); return; }
+    this.retryTimer = setInterval(() => { void this.autoRetryTick().catch((e) => this.log.warn(`auto retry: ${e.message}`)); }, 60 * 1000);
+    this.retryTimer.unref();
+  }
+
+  // Every minute: the sites whose retry time has come, one stream (customer + call, settings, health check) at a time. A stream is
+  // skipped while one of its calls is running (that run uses the same lock as a manual one), and a site whose hosting account is
+  // paused is left for the next minute.
+  async autoRetryTick() {
+    if (this.retryBusy || !AUTO_RETRY_ON) return;
+    try { this.credential(); } catch { return; }
+    this.retryBusy = true;
+    try {
+      const due = (await this.repo.find({ where: { status: 'error' } })).filter((r) => r.nextRetryAt && r.nextRetryAt.getTime() <= Date.now());
+      const streams = new Map<string, NetworkResult[]>();
+      for (const r of due) { if (pausedUntilOf(r.site)) continue; const k = `${r.customerId}|${r.kind}`; if (!streams.has(k)) streams.set(k, []); streams.get(k)!.push(r); }
+      for (const [k, rows] of streams) {
+        const [customerId, kind] = k.split('|');
+        const key = customerId === GLOBAL && kind === 'ping' ? GLOBAL : customerId === GLOBAL ? '_settings' : customerId;
+        const running = this.jobs.get(key);
+        if (running && !running.finishedAt) continue;
+        const sites = rows.map((r) => r.site);
+        let opts: any = {}; try { opts = JSON.parse(rows[0].retryOpts || '{}'); } catch { /* defaults */ }
+        try {
+          if (customerId === GLOBAL && kind === 'settings') await this.settingsPush('custom', sites, opts.clearOverrides === true, false, true);
+          else if (customerId === GLOBAL && kind === 'ping') await this.start('', 'ping', {}, 'custom', sites, undefined, undefined, true);
+          else await this.start(customerId, kind as NetworkKind, opts as NetworkOptions, 'custom', sites, undefined, undefined, true);
+          this.log.log(`automatic retry: ${kind} for ${customerId === GLOBAL ? 'the network' : customerId} on ${sites.length} site(s)`);
+        } catch (e: any) {
+          // Cannot be sent any more (customer deleted, details now incomplete, ...): stop retrying these sites; a person must look.
+          await this.repo.update(rows.map((r) => r.id), { nextRetryAt: null });
+          this.log.warn(`automatic retry of ${kind} for ${customerId} stopped: ${e.message}`);
+        }
+      }
+    } finally { this.retryBusy = false; }
+  }
+
   // After a start: finish the runs that were cut short. Only runs begun in the last 6 hours, at most 30 continuations each, and only the
   // sites that have not answered since the run began.
   onApplicationBootstrap() {
     const t = setTimeout(() => { this.resumeJobs().catch((e) => this.log.warn(`resume: ${e.message}`)); }, 15000);
     t.unref();
+    this.startAutoRetry();
   }
 
   async resumeJobs() {
@@ -271,7 +336,7 @@ export class NetworkService implements OnApplicationBootstrap {
     }
   }
 
-  private async save(customerId: string, kind: string, r: SiteResult) {
+  private async save(customerId: string, kind: string, r: SiteResult, ctx: SaveCtx = { auto: false }) {
     let row = await this.repo.findOne({ where: { customerId, kind, site: r.site } });
     if (!row) row = this.repo.create({ customerId, kind, site: r.site, keyEnc: null, publishEndpoint: null });
     const b = r.body ?? {};
@@ -294,7 +359,17 @@ export class NetworkService implements OnApplicationBootstrap {
     }
     const { api_key: _k, ...safe } = b as Record<string, unknown>;
     row.detail = Object.keys(safe).length ? JSON.stringify(safe).slice(0, 1500) : null;
+    this.markRetry(row, kind, r, ctx);
     await this.repo.save(row);
+  }
+
+  // A hosting-level failure is tried again by the Engine itself (later, one hosting account at a time); anything else needs a person.
+  private markRetry(row: NetworkResult, kind: string, r: SiteResult, ctx: SaveCtx) {
+    row.retries = ctx.auto ? (row.retries || 0) + 1 : 0;
+    row.nextRetryAt = null; row.retryOpts = null;
+    if (r.ok || !r.transient || ctx.noRetry || !AUTO_RETRY_ON || !AUTO_KINDS.includes(kind) || row.retries >= AUTO_RETRY_MAX) return;
+    row.nextRetryAt = new Date(Date.now() + AUTO_RETRY_MIN * 60000 * (row.retries + 1));
+    row.retryOpts = JSON.stringify(ctx.opts ?? {}).slice(0, 2000);
   }
 
   private pickUrl(b: Record<string, any>): string | null {
@@ -505,7 +580,7 @@ export class NetworkService implements OnApplicationBootstrap {
         };
       }),
       ready: SETTING_FIELDS.filter((f) => f.required).every((f) => !!vals[f.name]),
-      results: rows.map((r) => ({ site: r.site, status: r.status, http: r.http, message: r.message, detail: r.detail, updatedAt: r.updatedAt })),
+      results: rows.map((r) => ({ site: r.site, status: r.status, http: r.http, message: r.message, detail: r.detail, updatedAt: r.updatedAt, retries: r.retries || 0, nextRetryAt: r.nextRetryAt || null })),
       job: this.jobs.get('_settings') ?? null,
     };
   }
@@ -540,15 +615,20 @@ export class NetworkService implements OnApplicationBootstrap {
   }
 
   // Push the saved values to the chosen sites, or (statusOnly) just read what is ready on each site.
-  async settingsPush(scope: Scope, custom: string[] | undefined, clearOverrides: boolean, statusOnly: boolean) {
+  async settingsPush(scope: Scope, custom: string[] | undefined, clearOverrides: boolean, statusOnly: boolean, auto = false) {
     const cred = this.credential();
     const running = this.jobs.get('_settings');
     if (running && !running.finishedAt) throw new BadRequestException('A settings call is already running. Wait for it to finish.');
     let sites = this.sitesFor(scope === 'failed' || scope === 'missing' ? 'all' : scope, custom);
     if (scope === 'failed' || scope === 'missing') {
       // Retry only what did not work last time: sites with no saved result, or (failed) whose last result is an error.
-      const good = new Set((await this.repo.find({ where: { customerId: GLOBAL, kind: 'settings' } })).filter((r) => scope === 'missing' || r.status !== 'error').map((r) => r.site));
+      const rows = await this.repo.find({ where: { customerId: GLOBAL, kind: 'settings' } });
+      const good = new Set(rows.filter((r) => scope === 'missing' || r.status !== 'error').map((r) => r.site));
       sites = sites.filter((s) => !good.has(s));
+      const queued = new Map(rows.filter((r) => r.status === 'error' && r.nextRetryAt).map((r) => [r.site, r.nextRetryAt as Date]));
+      const left = sites.filter((s) => !queued.has(s));
+      if (!left.length && sites.length && scope === 'failed') throw new BadRequestException(this.autoRetryNote(sites.length, [...queued.values()]));
+      if (scope === 'failed') sites = left;
       if (!sites.length) throw new BadRequestException('No site is left to retry: every site has a result without an error.');
     }
     const body: Record<string, unknown> = { settings: {} };
@@ -570,7 +650,7 @@ export class NetworkService implements OnApplicationBootstrap {
         await fanout(sites, 'POST', NETWORK_PATHS.settings, payload, cred, {
           onResult: async (r) => {
             job.done++;
-            try { await this.saveSettingsResult(r); } catch (e: any) { this.log.warn(`save settings ${r.site}: ${e.message}`); }
+            try { await this.saveSettingsResult(r, { auto, opts: { clearOverrides } }); } catch (e: any) { this.log.warn(`save settings ${r.site}: ${e.message}`); }
           },
         });
       } catch (e: any) { job.error = e.message; this.log.error(`settings job failed: ${e.message}`); } finally { job.finishedAt = Date.now(); }
@@ -579,7 +659,7 @@ export class NetworkService implements OnApplicationBootstrap {
   }
 
   // Only the readiness flags are kept (the sites never echo values, and nothing else is stored).
-  private async saveSettingsResult(r: SiteResult) {
+  private async saveSettingsResult(r: SiteResult, ctx: SaveCtx = { auto: false }) {
     let row = await this.repo.findOne({ where: { customerId: GLOBAL, kind: 'settings', site: r.site } });
     if (!row) row = this.repo.create({ customerId: GLOBAL, kind: 'settings', site: r.site, keyEnc: null, publishEndpoint: null });
     const b = r.body ?? {};
@@ -591,6 +671,7 @@ export class NetworkService implements OnApplicationBootstrap {
     if (b.ready && typeof b.ready === 'object') keep.ready = b.ready;
     if (Array.isArray(b.site_overrides)) keep.site_overrides = b.site_overrides.map((x: unknown) => String(x)).slice(0, 20);
     row.detail = Object.keys(keep).length ? JSON.stringify(keep).slice(0, 1500) : null;
+    this.markRetry(row, 'settings', r, ctx);
     await this.repo.save(row);
   }
 

@@ -126,7 +126,7 @@ var NetworkPanel = (function () {
     var warn = '';
     if (c.signing === 'none') warn = '<div class="net-warn bad">The network signing key is not set on the server' + (c.problem ? ' (' + esc(c.problem) + ')' : '') + '. Add <b>OPENINK_NETWORK_PRIVATE_KEY</b> (the private key from openink-keygen.php) to the server settings and restart. Nothing can be sent until then.</div>';
     else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + (c.guestLayer ? c.sites + ' predefined Guest Post sites of this plan (Layer ' + c.guestLayer + ') - the other network sites are not used for this customer' : c.sites + ' network sites') + ' (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
-    warn += pingHtml(st);
+    warn += pingHtml(st) + autoHtml(st);
     $('netConfig').innerHTML = warn;
     var pb = $('netPingBtn'); if (pb) pb.disabled = c.signing === 'none' || !!(st.pingJob && !st.pingJob.finishedAt);
 
@@ -366,6 +366,28 @@ var NetworkPanel = (function () {
     return h;
   }
 
+  // Automatic retry of hosting-level failures (503, database down): which sites the Engine will try again by itself, and which hosting
+  // accounts it is leaving alone for a while. Retrying those by hand is not needed (and the "failed" option skips them).
+  function hhmm(d) { try { return new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function retryBadge(r, c) {
+    var max = (c && c.autoRetry && c.autoRetry.max) || 4;
+    if (r.status === 'error' && r.nextRetryAt) return ' <span class="badge">automatic retry ' + esc(hhmm(r.nextRetryAt)) + ' (try ' + ((r.retries || 0) + 1) + ' of ' + max + ')</span>';
+    if (r.status !== 'error' && r.retries > 0) return ' <span class="badge ok">recovered by automatic retry</span>';
+    if (r.status === 'error' && r.retries >= max) return ' <span class="badge fail">gave up after ' + r.retries + ' automatic retries - retry by hand</span>';
+    return '';
+  }
+  function autoHtml(st) {
+    var c = st.config || {}, rows = [].concat(st.ping || [], st.results ? [].concat(st.results.account || [], st.results.author || [], st.results.profile || [], st.results.keys || []) : []);
+    var pend = rows.filter(function (r) { return r.status === 'error' && r.nextRetryAt; });
+    var rec = rows.filter(function (r) { return r.status !== 'error' && r.retries > 0; }).length;
+    var h = '';
+    if (c.autoRetry && !c.autoRetry.on) h += '<div class="muted" style="font-size:12px;margin:4px 0">Automatic retry is switched off on the server (NETWORK_AUTO_RETRY=off).</div>';
+    if (pend.length) h += '<div class="muted" style="font-size:12px;margin:4px 0"><span class="badge">automatic retry</span> ' + pend.length + ' site(s) failed because of their hosting (503 / database). The Engine tries them again by itself, next at ' + esc(hhmm(Math.min.apply(null, pend.map(function (r) { return +new Date(r.nextRetryAt); })))) + ' - no manual retry needed.' + (rec ? ' ' + rec + ' already recovered.' : '') + '</div>';
+    else if (rec) h += '<div class="muted" style="font-size:12px;margin:4px 0"><span class="badge ok">' + rec + ' site(s) recovered by automatic retry</span></div>';
+    if ((c.paused || []).length) h += '<div class="muted" style="font-size:12px;margin:4px 0">Hosting accounts left alone for a while (they answered with errors): ' + c.paused.map(function (p) { return esc(p.host) + ' until ' + esc(hhmm(p.until)); }).join(', ') + '.</div>';
+    return h;
+  }
+
   function siteTable(rows, kind) {
     var sorted = rows.slice().sort(function (a, b) { return (a.status === 'error' ? 0 : 1) - (b.status === 'error' ? 0 : 1) || a.site.localeCompare(b.site); });
     var h = '<table class="net-tbl"><thead><tr><th>Site</th><th>Result</th><th>HTTP</th><th>Message / link</th></tr></thead><tbody>';
@@ -375,7 +397,7 @@ var NetworkPanel = (function () {
       if (r.mode) extra += ' <span class="muted">(' + esc(r.mode) + (r.verified ? ', verified' : '') + ')</span>';
       var msg = r.message;
       if (kind === 'ping' && r.status !== 'error') { try { var d = JSON.parse(r.detail || '{}'); msg = 'v' + (d.version || d.plugin_version || '?') + (d.sms !== undefined ? ' · SMS ' + (d.sms ? 'on' : 'off') : '') + (d.smtp !== undefined ? ' · SMTP ' + (d.smtp ? 'on' : 'off') : ''); } catch (e) { /* keep message */ } }
-      h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + (r.status === 'error' ? 'fail' : 'ok') + '">' + esc(r.status) + '</span></td><td>' + (r.http || '—') + '</td><td class="msg">' + esc(msg) + extra + '</td></tr>';
+      h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + (r.status === 'error' ? 'fail' : 'ok') + '">' + esc(r.status) + '</span></td><td>' + (r.http || '—') + '</td><td class="msg">' + esc(msg) + extra + retryBadge(r, S.state && S.state.config) + '</td></tr>';
     });
     return h + '</tbody></table>';
   }

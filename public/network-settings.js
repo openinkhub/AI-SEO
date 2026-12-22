@@ -70,16 +70,27 @@ var NetworkSettings = (function () {
   // The site list opens by itself when some site failed, so the reasons are visible; the admin can still hide it.
   function isOpen(bad) { return S.open === null ? bad > 0 : S.open; }
 
+  function hhmm(d) { try { return new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function retryBadge(r) {
+    var max = (S.state && S.state.config && S.state.config.autoRetry && S.state.config.autoRetry.max) || 4;
+    if (r.status === 'error' && r.nextRetryAt) return ' <span class="badge">automatic retry ' + esc(hhmm(r.nextRetryAt)) + ' (try ' + ((r.retries || 0) + 1) + ' of ' + max + ')</span>';
+    if (r.status !== 'error' && r.retries > 0) return ' <span class="badge ok">recovered by automatic retry</span>';
+    if (r.status === 'error' && r.retries >= max) return ' <span class="badge fail">gave up after ' + r.retries + ' automatic retries - retry by hand</span>';
+    return '';
+  }
+
   function resultsHtml(rows) {
     if (!rows || !rows.length) return '';
     var ok = rows.filter(function (r) { return r.status !== 'error'; }).length, bad = rows.length - ok;
+    var pend = rows.filter(function (r) { return r.status === 'error' && r.nextRetryAt; });
     var h = '<div class="muted" style="font-size:12px;margin-top:10px"><span class="badge ok">' + ok + ' ok</span> ' + (bad ? '<span class="badge fail">' + bad + ' failed</span> ' : '') +
+      (pend.length ? '<span class="badge">' + pend.length + ' retried automatically, next ' + esc(hhmm(Math.min.apply(null, pend.map(function (r) { return +new Date(r.nextRetryAt); })))) + ' - no manual retry needed</span> ' : '') +
       '· <a href="#" id="nsToggle">' + (isOpen(bad) ? 'hide sites' : 'show sites') + '</a></div>';
     if (!isOpen(bad)) return h;
     var sorted = rows.slice().sort(function (a, b) { return (a.status === 'error' ? 0 : 1) - (b.status === 'error' ? 0 : 1) || a.site.localeCompare(b.site); });
     h += '<table class="net-tbl" style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px"><thead><tr><th style="text-align:left">Site</th><th style="text-align:left">Result</th><th style="text-align:left">What works / message</th></tr></thead><tbody>';
     sorted.forEach(function (r) {
-      h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + (r.status === 'error' ? 'fail' : 'ok') + '">' + esc(r.status) + '</span></td><td>' + (r.status === 'error' ? esc(r.message) : flags(r)) + '</td></tr>';
+      h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td><span class="badge ' + (r.status === 'error' ? 'fail' : 'ok') + '">' + esc(r.status) + '</span></td><td>' + (r.status === 'error' ? esc(r.message) : flags(r)) + retryBadge(r) + '</td></tr>';
     });
     return h + '</tbody></table>';
   }
