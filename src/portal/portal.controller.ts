@@ -11,6 +11,7 @@ import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
 import { PlanService } from './plan.service';
 import { TurnstileService } from './turnstile.service';
+import { PasswordService } from './password.service';
 
 // Admin: import / list customer sign-in accounts. The file arrives as one base64 field (Hostinger's edge limits the number of values in a body).
 @UseGuards(JwtAuthGuard)
@@ -41,6 +42,7 @@ export class PortalController {
     private readonly signup: SignupService,
     private readonly plans: PlanService,
     private readonly turnstile: TurnstileService,
+    private readonly passwords: PasswordService,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
   ) {}
 
@@ -69,6 +71,38 @@ export class PortalController {
     if (!this.fromPanel(req)) throw new ForbiddenException('Sign-up is only available through openinkhub.cloud.');
     if (this.turnstile.enabled() && !(await this.turnstile.verify(body?.cfToken, typeof body?.clientIp === 'string' ? body.clientIp.trim().slice(0, 64) : undefined))) throw new BadRequestException('The security check did not pass. Please reload the page and try again.');
     return this.signup.request(body);
+  }
+
+  private visitorIp(req: any, body: any, panel: boolean) {
+    return panel && typeof body?.clientIp === 'string' && body.clientIp.trim() ? body.clientIp.trim().slice(0, 64) : String(req.ip || '');
+  }
+
+  // Forgot password: only through the panel server (bot check + visitor address). Always the same answer, whether or not the login exists.
+  @Post('password/forgot')
+  async forgot(@Req() req: any, @Body() body: { identifier?: string; clientIp?: string; cfToken?: string }) {
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    const ip = this.visitorIp(req, body, true);
+    if (this.turnstile.enabled() && !(await this.turnstile.verify(body?.cfToken, ip))) throw new BadRequestException('The security check did not pass. Please try again.');
+    const base = (process.env.PANEL_PUBLIC_URL || 'https://openinkhub.cloud').replace(/\/+$/, '');
+    return this.passwords.forgot(String(body?.identifier ?? ''), ip, base);
+  }
+
+  @Get('password/link')
+  async link(@Req() req: any, @Query('token') token?: string) {
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    return { ok: await this.passwords.linkOk(String(token ?? '')) };
+  }
+
+  @Post('password/reset')
+  reset(@Req() req: any, @Body() body: { token?: string; password?: string; clientIp?: string }) {
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    return this.passwords.reset(String(body?.token ?? ''), String(body?.password ?? ''), this.visitorIp(req, body, true));
+  }
+
+  @UseGuards(CustomerAuthGuard)
+  @Post('password/change')
+  change(@Req() req: any, @Body() body: { current?: string; next?: string }) {
+    return this.passwords.change(req.customerId, String(body?.current ?? '').slice(0, 200), String(body?.next ?? '').slice(0, 200));
   }
 
   @UseGuards(CustomerAuthGuard)

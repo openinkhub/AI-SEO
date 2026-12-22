@@ -6,6 +6,9 @@ import { Customer } from '../customers/customer.entity';
 import { LayersModule } from '../layers/layers.module';
 import { Project } from '../projects/project.entity';
 import { CustomerAccount } from './customer-account.entity';
+import { PasswordResetToken } from './password-reset-token.entity';
+import { PasswordService } from './password.service';
+import { EmailModule } from '../email/email.module';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
 import { SignupService } from './signup.service';
@@ -17,8 +20,9 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CustomerAccount, Customer, Project]),
+    TypeOrmModule.forFeature([CustomerAccount, Customer, Project, PasswordResetToken]),
     LayersModule,
+    EmailModule,
     OnboardingModule,
     ProjectsModule,
     JwtModule.registerAsync({
@@ -31,7 +35,7 @@ import { CustomerAccountsAdminController, PortalController } from './portal.cont
       },
     }),
   ],
-  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService, PlanService, TurnstileService],
+  providers: [CustomerAccountsService, CustomerAuthGuard, SignupService, PlanService, TurnstileService, PasswordService],
   controllers: [CustomerAccountsAdminController, PortalController],
 })
 export class PortalModule {}

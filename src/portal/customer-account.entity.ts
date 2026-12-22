@@ -12,6 +12,8 @@ export class CustomerAccount {
   @Column({ type: 'varchar', length: 255 }) passwordHash: string;
   @Column({ type: 'varchar', length: 10, default: 'wp' }) hashKind: string;
   @Column({ type: 'datetime', nullable: true }) lastLoginAt: Date | null;
+  // Set (whole seconds) when the password is changed or reset: tokens issued before it stop working.
+  @Column({ type: 'datetime', nullable: true }) passwordChangedAt: Date | null;
   @CreateDateColumn() createdAt: Date;
   @UpdateDateColumn() updatedAt: Date;
 }

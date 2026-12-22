@@ -109,6 +109,7 @@ export class EmailService {
     subject: string;
     html: string;
     text: string;
+    noCc?: boolean;
   }): Promise<boolean> {
     if (!this.transporter) {
       this.logger.warn(
@@ -120,7 +121,7 @@ export class EmailService {
       await this.transporter.sendMail({
         from: this.fromAddress(),
         to: opts.to,
-        cc: this.notificationCc(),
+        cc: opts.noCc ? undefined : this.notificationCc(),
         replyTo: this.replyToAddress(),
         subject: opts.subject,
         html: opts.html,
@@ -164,6 +165,19 @@ export class EmailService {
         : resend
         ? `Hello!\n\nPlease review and complete your business profile here:\n${onboardingUrl}\n\nThe details we already have are filled in. Update anything and save. Fields marked * are mandatory, and the profile is marked complete only when all are filled.${READY_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`
         : `Welcome to Openink Hub!\n\nComplete your business profile here:\n${onboardingUrl}${READY_TEXT}\n\nThis link is unique to your account - no need to create a separate login.${loginText}`,
+    });
+  }
+
+  // Password reset link. Never copied to the notification Cc address: the link alone lets someone set the password.
+  async sendPasswordResetEmail(toEmail: string, name: string, link: string): Promise<boolean> {
+    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 0;"><tr><td align="center"><table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;"><tr><td style="background:#12264A;padding:24px 32px;"><span style="color:#ffffff;font-size:20px;font-weight:bold;">Openink Hub</span></td></tr><tr><td style="padding:32px;"><h1 style="font-size:20px;margin:0 0 16px;color:#12264A;">Reset your password</h1><p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 20px;">Hello ${esc(name || 'there')}, we received a request to reset the password of your Openink Hub account. The link works once and for one hour.</p><p style="text-align:center;margin:0 0 24px;"><a href="${esc(link)}" style="display:inline-block;background:#12264A;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:6px;font-size:15px;font-weight:bold;">Choose a new password</a></p><p style="font-size:13px;line-height:1.6;color:#6b7280;margin:0 0 12px;">If the button does not work, copy this address into your browser:<br>${esc(link)}</p><p style="font-size:13px;line-height:1.6;color:#6b7280;margin:0;">If you did not ask for this, ignore this email: your password stays as it is.</p></td></tr></table></td></tr></table></body></html>`;
+    return this.deliver({
+      to: toEmail,
+      subject: 'Openink Hub - reset your password',
+      html,
+      text: `Hello ${name || 'there'},\n\nWe received a request to reset the password of your Openink Hub account. Choose a new password here (one use, valid for one hour):\n${link}\n\nIf you did not ask for this, ignore this email: your password stays as it is.`,
+      noCc: true,
     });
   }
 
