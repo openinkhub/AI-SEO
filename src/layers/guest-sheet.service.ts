@@ -67,10 +67,12 @@ export class GuestSheetService {
   ) {}
 
   // The picture found in the Word file becomes the featured image: stored on the public image storage, its address is what the guest sites receive.
-  private async saveImage(customerId: string, no: number, img: DocxImage | null): Promise<{ url: string | null; warning: string | null }> {
+  private async saveImage(customerId: string, no: number, img: DocxImage | null, name?: string | null): Promise<{ url: string | null; warning: string | null }> {
     if (!img) return { url: null, warning: null };
     try {
-      const put = await this.storage.put(customerId, `guest-blog-${no}.${img.ext}`, img.buffer, img.contentType, 'guest-images');
+      // Descriptive file name (the audit checks it): words of the slug/keyword, then the blog number.
+      const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '');
+      const put = await this.storage.put(customerId, `${base ? base + '-' : 'guest-blog-'}${no}.${img.ext}`, img.buffer, img.contentType, 'guest-images');
       const url = put.url.startsWith('/') ? `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}${put.url}` : put.url;
       return { url: url.slice(0, 500), warning: null };
     } catch (e: any) {
@@ -193,7 +195,7 @@ export class GuestSheetService {
     const host = await this.gp.host(customerId);
     if (!row.title) row.title = (docTitle || '').slice(0, 300) || null;
     if (!row.keyword && prim >= 1 && prim <= kws.length) row.keyword = kws[prim - 1].slice(0, 120);
-    const im = await this.saveImage(customerId, no, dimg); if (im.url) row.imageUrl = im.url;
+    const im = await this.saveImage(customerId, no, dimg, String(sh.slug || row.keyword || '')); if (im.url) row.imageUrl = im.url;
     row.content = a.html.slice(0, 400000);
     row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, docImageAlt: dimg?.alt || (sh.docImageAlt as string) || null, uploadedAt: new Date().toISOString() };
     const m = this.gp.metricsOf(row, host);
@@ -309,7 +311,7 @@ export class GuestSheetService {
       if (res.problems.length) { res.result = 'blocked'; out.blocked++; continue; }
       row.title = title.slice(0, 300) || null; row.keyword = keyword.slice(0, 120) || null;
       row.seoTitle = mTxt(6).slice(0, 200) || null; row.metaDescription = mTxt(7).slice(0, 400) || null;
-      row.category = mTxt(14).slice(0, 120) || null; const im = await this.saveImage(customerId, no, dimg); if (im.warning) res.warnings.push(im.warning);
+      row.category = mTxt(14).slice(0, 120) || null; const im = await this.saveImage(customerId, no, dimg, mTxt(8) || keyword); if (im.warning) res.warnings.push(im.warning);
       row.imageUrl = im.url || row.imageUrl || mTxt(15).slice(0, 500) || null; // the picture in the Word file; the old Image URL column is only a fallback for sheets made before
       row.sheet = {
         topic: mTxt(4), slug: mTxt(8), primary: prim, secondary: mTxt(12), additional: mTxt(13), imageAlt: mTxt(16), wordTarget: parseInt(mTxt(17), 10) || null,

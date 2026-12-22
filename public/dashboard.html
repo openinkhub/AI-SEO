@@ -1106,13 +1106,27 @@
   // ---- Guest Post sheet (Layers 31-34): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
   var gpSheetState = {};
   // Word file of one blog: Upload button in its table row (the Excel sheet above the table must be uploaded first).
+  // Pre-publish audit result of one blog (button "Audit"): score line + the items that need attention, then the passed ones.
+  function gpAuditCell(x, layer) {
+    var key = ({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no;
+    var a = ((gpSheetState[layer] || {}).aud || {})[key] || x.audit; if (!a || !a.items) return '';
+    var c = a.counts || {}, todo = a.items.filter(function(k){ return k.status === 'fail' || k.status === 'warn'; }), ok = a.items.filter(function(k){ return k.status === 'pass'; }), inf = a.items.filter(function(k){ return k.status === 'info'; });
+    var col = { fail: '#b3261e', warn: '#8A5F1C', pass: '#1b6e3c', info: '#5c6b82' };
+    var li = function(k){ return '<li><b style="color:' + col[k.status] + '">' + escapeHtml(k.label) + '</b><br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; };
+    return '<br><details style="font-size:12px"><summary style="cursor:pointer;color:' + (c.fail ? '#b3261e' : (c.warn ? '#8A5F1C' : '#1b6e3c')) + '"><b>Pre-publish audit ' + a.score + '/100</b> · ' + (c.pass || 0) + ' pass · ' + (c.warn || 0) + ' to improve · ' + (c.fail || 0) + ' fail</summary>' +
+      (todo.length ? '<div style="margin-top:4px"><b>To improve</b></div><ul style="margin:2px 0 6px 16px">' + todo.map(li).join('') + '</ul>' : '<p style="margin:4px 0">Nothing to improve.</p>') +
+      '<details><summary class="muted" style="cursor:pointer">Passed (' + ok.length + ') and notes (' + inf.length + ')</summary><ul style="margin:2px 0 6px 16px">' + ok.concat(inf).map(li).join('') + '</ul></details>' +
+      '<details><summary class="muted" style="cursor:pointer">Checked by the site after publishing (' + (a.afterPublish || []).length + ')</summary><p class="muted" style="margin:4px 0">' + (a.afterPublish || []).map(escapeHtml).join(' · ') + '</p></details></details>';
+  }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady && !pub;
     var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
     return '<button type="button" class="gp-up" data-no="' + x.no + '"' + (ok ? '' : ' disabled') + ' title="' + (pub ? 'Already published' : (x.sheetReady ? 'Upload the Word file (.docx) for this blog' : 'Upload the sheet (Excel) above first')) + '">' + (x.docFile ? 'Replace' : 'Upload') + '</button>' +
       ' <button type="button" class="gp-chk" data-no="' + x.no + '"' + (x.hasContent && !pub ? '' : ' disabled') + ' title="The guest site screens the article and keeps nothing (nothing is published)">Check</button>' +
+      ' <button type="button" class="gp-aud" data-no="' + x.no + '"' + (x.hasContent && !pub ? '' : ' disabled') + ' title="Pre-publish SEO audit: the checks of the site audit list that can be measured before publishing">Audit</button>' +
       (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
       (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
+      gpAuditCell(x, layer) +
       (x.report ? '<br><span style="font-size:12px;color:' + (x.report.score >= 70 ? '#1b6e3c' : '#b3261e') + '" title="The site\'s own SEO audit of the published article">Site audit: ' + x.report.score + '/100' + (x.report.band ? ' (' + escapeHtml(x.report.band) + ')' : '') + (x.report.failed ? ', ' + x.report.failed + ' failed check(s)' : '') + (x.report.brokenLinks ? ', ' + x.report.brokenLinks + ' broken link(s)' : '') + '</span>' : '') +
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
       (!x.sheetReady && !pub ? '<br><span class="muted" style="font-size:12px">No plan details: upload the sheet first</span>' : '');
@@ -1164,6 +1178,16 @@
       st.log = st.log || {};
       var say = function(t){ st.msg = t; var m = document.getElementById('gpMsg' + layer); if (m) m.textContent = t; };
       var htmlText = function(h){ return String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); };
+      var pa = ev.target && ev.target.closest ? ev.target.closest('.gp-aud') : null;
+      if (pa) {
+        if (pa.disabled) return;
+        var n3 = pa.getAttribute('data-no'); var k3 = base + '#' + n3; st.aud = st.aud || {}; pa.disabled = true; say('Blog ' + n3 + ': auditing (links are tested, this takes a few seconds)…');
+        api(base + '/posts/' + n3 + '/audit?month=' + encodeURIComponent(month), { method: 'POST', body: {} }).then(function(r){
+          if (!r || !r.items) throw new Error('The server answered with a web page instead of data.');
+          st.aud[k3] = r; say('Blog ' + n3 + ': pre-publish audit ' + r.score + '/100 — ' + (r.counts.fail || 0) + ' fail, ' + (r.counts.warn || 0) + ' to improve.'); reload();
+        }).catch(function(e){ say('Blog ' + n3 + ': ' + e.message); pa.disabled = false; });
+        return;
+      }
       var ab = ev.target && ev.target.closest ? ev.target.closest('.gp-aud-re, .gp-aud-all') : null;
       if (ab) {
         if (ab.disabled) return;

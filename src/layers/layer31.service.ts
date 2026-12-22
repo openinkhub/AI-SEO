@@ -10,6 +10,7 @@ import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { Layer31Plan, planView, sheetOf } from './layer31-plan';
 import { Layer31Post } from './layer31.entities';
+import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
 import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 } from './guest-sites';
@@ -120,7 +121,7 @@ export class Layer31Service {
       no, site: r.site, name: siteName(r.site), ref: r.ref, title: r.title, seoTitle: r.seoTitle, metaDescription: r.metaDescription,
       keyword: r.keyword, category: r.category, imageUrl: r.imageUrl, status: r.status, url: r.url, publishedAt: r.publishedAt,
       message: r.message, attempts: r.attempts, seoScore: r.seoScore, metrics: r.metrics, live: r.live, hasContent: !!(r.content && r.content.trim()),
-      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
+      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, audit: ((r.sheet as Record<string, unknown> | null)?.lastAudit as unknown) || null, sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
       ...(withBody ? { content: r.content || '' } : {}),
     };
   }
@@ -215,6 +216,27 @@ export class Layer31Service {
     if (!row.content || row.content.trim().length < 50) problems.push('Content (HTML) is required');
     if (!row.imageUrl || !/^https:\/\/\S+$/i.test(row.imageUrl)) problems.push('Featured image is required: the guest sites reject an article without one. Put a picture inside the Word file (the first picture becomes the featured image) and upload the Word file again.');
     return problems;
+  }
+
+  // Pre-publish audit: every item of the Website Architecture audit list that can be measured before the article is live (same thresholds as the sites' own audit).
+  async audit(layer: number, customerId: string, month: string | undefined, no: number): Promise<AuditResult> {
+    await this.mustBeSelected(layer, customerId);
+    const p = await this.monthOf(customerId, month);
+    const site = await this.site(layer, no);
+    const rows = await this.ensure(layer, p);
+    const row = rows.find((r) => r.site === site)!;
+    if (!row.content || row.content.trim().length < 50) throw new BadRequestException('Upload the Word file of this blog first: there is nothing to audit yet.');
+    const sh = (row.sheet || {}) as Record<string, any>;
+    const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '' }));
+    const input = {
+      title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
+      targetHost: await this.host(customerId), targetUrl: sh.targetUrl, outboundUrl: sh.outboundUrl, sourceName: sh.sourceName, imageUrl: row.imageUrl,
+      imageAlt: String(sh.docImageAlt || sh.imageAlt || ''), aeo: sh.aeo, faq: Array.isArray(sh.faq) ? sh.faq : [], wordTarget: Number(sh.wordTarget) || null, others,
+    };
+    const items = [...prePublishChecks(input), ...(await linkAndImageChecks(input))];
+    const res = summarize(items);
+    if (row.sheet) { row.sheet = { ...(row.sheet as Record<string, unknown>), lastAudit: res }; await this.repo.save(row); }
+    return res;
   }
 
   // "Check with the guest site": the site screens the article (rules, score, counts) and keeps nothing. Needs plugin 4.18.21 on the site.
