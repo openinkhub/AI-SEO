@@ -47,6 +47,8 @@ export class Layer31Controller {
   // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
   @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(31, id, month, files || [], body || {}); }
   @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(31, id); }
+  // Moves every blog that points to one Target Website Page over to another page (article link, Word text, sheet and plan values). Nothing is sent to a guest site.
+  @Post('retarget') retarget(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.retarget(31, id, month, body || {}); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -94,6 +96,8 @@ export class Layer32Controller {
   // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
   @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(32, id, month, files || [], body || {}); }
   @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(32, id); }
+  // Moves every blog that points to one Target Website Page over to another page (article link, Word text, sheet and plan values). Nothing is sent to a guest site.
+  @Post('retarget') retarget(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.retarget(32, id, month, body || {}); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -141,6 +145,8 @@ export class Layer33Controller {
   // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
   @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(33, id, month, files || [], body || {}); }
   @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(33, id); }
+  // Moves every blog that points to one Target Website Page over to another page (article link, Word text, sheet and plan values). Nothing is sent to a guest site.
+  @Post('retarget') retarget(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.retarget(33, id, month, body || {}); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
@@ -188,6 +194,8 @@ export class Layer34Controller {
   // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
   @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(34, id, month, files || [], body || {}); }
   @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(34, id); }
+  // Moves every blog that points to one Target Website Page over to another page (article link, Word text, sheet and plan values). Nothing is sent to a guest site.
+  @Post('retarget') retarget(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.retarget(34, id, month, body || {}); }
 }
 
 // Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.

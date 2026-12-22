@@ -165,6 +165,35 @@ export class GuestSheetService {
     } catch { /* the post itself is saved; the table is a second copy */ }
   }
 
+  // Moves the Target Website Page of the blogs that point to `from` over to `to`: the link in the article and in the saved Word text, the sheet value and the plan table.
+  // A blog that is already live is marked "changed, not on the guest site yet" and its sign-off is cleared (the text changed); nothing is sent to a guest site here.
+  async retarget(layer: number, customerId: string, month: string | undefined, body: { from?: string; to?: string }) {
+    const from = String(body?.from || '').trim(); const to = String(body?.to || '').trim();
+    if (!/^https?:\/\/[^\s"<>]+$/i.test(from) || !/^https?:\/\/[^\s"<>]+$/i.test(to)) throw new BadRequestException('Give the old and the new page as full https addresses.');
+    await this.gp.mustBeSelected(layer, customerId);
+    const p = await this.gp.monthOf(customerId, month);
+    const rows = await this.gp.ensure(layer, p);
+    const host = await this.gp.host(customerId);
+    const n = (u: string) => u.trim().replace(/&amp;/g, '&').replace(/\/+$/, '').toLowerCase();
+    const swap = (html: string): { out: string; c: number } => { let c = 0; const out = html.replace(/(<a\b[^>]*href=")([^"]*)(")/gi, (m, a1: string, u: string, b1: string) => (n(u) === n(from) ? (c++, a1 + to.replace(/&/g, '&amp;') + b1) : m)); return { out, c }; };
+    const changed: { no: number; links: number; live: boolean }[] = [];
+    for (const row of rows) {
+      const sh = (row.sheet || {}) as Record<string, any>;
+      if (!row.sheet || n(String(sh.targetUrl || '')) !== n(from)) continue;
+      const no = GUEST_LAYERS[layer].sites.indexOf(row.site) + 1;
+      const a1 = row.content ? swap(row.content) : { out: row.content, c: 0 };
+      const d1 = typeof sh.docHtml === 'string' ? swap(sh.docHtml) : { out: sh.docHtml, c: 0 };
+      row.content = a1.out || null;
+      const live = row.status === 'published';
+      row.sheet = { ...sh, targetUrl: to, docHtml: d1.out ?? null, editorial: null, lastAudit: null, lastCheck: null, ...(live ? { liveDirty: true } : {}) };
+      const m = this.gp.metricsOf(row, host); row.metrics = m; row.seoScore = m.score;
+      await this.repo.save(row);
+      await this.savePlan(row, no);
+      changed.push({ no, links: a1.c, live });
+    }
+    return { changed: changed.length, posts: changed };
+  }
+
   // One Word file for one blog (the Upload button in its table row): uses the plan details already saved from the sheet.
   async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }, live = false): Promise<SheetRowResult> {
     await this.gp.mustBeSelected(layer, customerId);
