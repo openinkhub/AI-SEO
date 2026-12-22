@@ -45,7 +45,7 @@ export class NetworkController {
 
   @Post('settings/push')
   pushSettings(@Body() body: { scope?: Scope; sites?: string | string[]; clearOverrides?: boolean; statusOnly?: boolean }) {
-    const scope: Scope = body?.scope === 'live' || body?.scope === 'custom' ? body.scope : 'all';
+    const scope: Scope = body?.scope === 'live' || body?.scope === 'custom' || body?.scope === 'failed' || body?.scope === 'missing' ? body.scope : 'all';
     return this.service.settingsPush(scope, siteList(body?.sites), body?.clearOverrides === true, body?.statusOnly === true);
   }
 

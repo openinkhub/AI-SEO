@@ -83,7 +83,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     const batches = siteBatches([...bodies.keys()]);
     for (let b = 0; b < batches.length; b++) {
       await Promise.all(batches[b].map(async (s) => { out.set(s, await callSite(s, 'POST', REPORTS_PATH, bodies.get(s)!, cred, timeoutMs)); }));
-      if (b < batches.length - 1) await new Promise((r) => setTimeout(r, 250));
+      if (b < batches.length - 1) await new Promise((r) => setTimeout(r, 1000));
     }
     return out;
   }

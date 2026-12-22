@@ -544,7 +544,13 @@ export class NetworkService implements OnApplicationBootstrap {
     const cred = this.credential();
     const running = this.jobs.get('_settings');
     if (running && !running.finishedAt) throw new BadRequestException('A settings call is already running. Wait for it to finish.');
-    const sites = this.sitesFor(scope, custom);
+    let sites = this.sitesFor(scope === 'failed' || scope === 'missing' ? 'all' : scope, custom);
+    if (scope === 'failed' || scope === 'missing') {
+      // Retry only what did not work last time: sites with no saved result, or (failed) whose last result is an error.
+      const good = new Set((await this.repo.find({ where: { customerId: GLOBAL, kind: 'settings' } })).filter((r) => scope === 'missing' || r.status !== 'error').map((r) => r.site));
+      sites = sites.filter((s) => !good.has(s));
+      if (!sites.length) throw new BadRequestException('No site is left to retry: every site has a result without an error.');
+    }
     const body: Record<string, unknown> = { settings: {} };
     if (!statusOnly) {
       const vals = await this.settingValues();

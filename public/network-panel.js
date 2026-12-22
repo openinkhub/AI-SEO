@@ -142,6 +142,7 @@ var NetworkPanel = (function () {
       h += '<div class="net-row"><button type="button" class="primary" data-net-run="' + s.kind + '"' + (c.signing === 'none' || anyRunning || S.busy[s.kind] ? ' disabled' : '') + '>' + esc(s.btn) + '</button>';
       if (s.kind === 'profile') h += '<button type="button" data-net-run="profile-remove"' + (c.signing === 'none' || anyRunning ? ' disabled' : '') + ' title="Takes an unverified business link offline (a verified one is kept)">Remove unverified link</button>';
       if (s.kind === 'keys') h += '<button type="button" id="netDlKeys"' + (rows.some(function (r) { return r.hasKey; }) ? '' : ' disabled') + '>Download keys (JSON)</button>';
+      if (cn.err && S.open[s.kind] === undefined) S.open[s.kind] = true; // failures open by themselves so the reasons are visible
       if (rows.length) h += '<span class="muted" style="font-size:12px">' + (cn.ok ? '<span class="badge ok">' + cn.ok + ' ok</span> ' : '') + (cn.err ? '<span class="badge fail">' + cn.err + ' failed</span> ' : '') + 'last run ' + esc(when(cn.last)) + ' · <a href="#" data-net-toggle="' + s.kind + '">' + (S.open[s.kind] ? 'hide sites' : 'show sites') + '</a></span>';
       else h += '<span class="muted" style="font-size:12px">Not run yet</span>';
       h += '</div>';
@@ -358,6 +359,7 @@ var NetworkPanel = (function () {
       ok++;
       try { var d = JSON.parse(r.detail || '{}'); var v = d.version || d.plugin_version || '?'; ver[v] = (ver[v] || 0) + 1; } catch (e) { ver['?'] = (ver['?'] || 0) + 1; }
     });
+    if (bad.length && S.open.ping === undefined) S.open.ping = true;
     var h = '<div class="muted" style="font-size:12px;margin:4px 0">Last health check: <span class="badge ok">' + ok + ' answering</span> ' + (bad.length ? '<span class="badge fail">' + bad.length + ' not answering</span> ' : '') +
       'plugin versions: ' + Object.keys(ver).map(function (v) { return esc(v) + ' × ' + ver[v]; }).join(', ') + ' · <a href="#" data-net-toggle="ping">' + (S.open.ping ? 'hide' : 'show sites') + '</a></div>';
     if (S.open.ping) h += siteTable(rows, 'ping');

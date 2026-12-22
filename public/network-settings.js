@@ -10,7 +10,7 @@ var NetworkSettings = (function () {
 
   function render(box, api) {
     stop();
-    S = { state: null, timer: null, msg: '', api: api, open: false, box: box };
+    S = { state: null, timer: null, msg: '', api: api, open: null, box: box };
     box.innerHTML = '<section class="card" id="nsCard"><h2><span class="layer-tag">Openink Network</span>Email, SMS &amp; WhatsApp settings for all sites</h2>' +
       '<p class="lead">Admin only. Saved once here and pushed to every network site over the signed network API (plugin 4.18.14 or later). Values are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one; you can change and push again at any time.</p>' +
       '<div id="nsBody"><p class="muted">Loading…</p></div></section>';
@@ -43,7 +43,7 @@ var NetworkSettings = (function () {
       '<span id="nsMsg" class="muted" style="font-size:12px">' + S.msg + '</span></div>';
     var running = st.job && !st.job.finishedAt;
     h += '<div class="net-step" style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:14px 0 0"><h3 style="margin:0 0 6px;font-size:15px">Send to the network sites</h3>' +
-      '<div class="net-row" style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><label>Sites <select id="nsScope"><option value="all">All ' + c.sites + ' sites</option><option value="live">Only live sites (' + c.liveSites + ')</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
+      '<div class="net-row" style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><label>Sites <select id="nsScope"><option value="all">All ' + c.sites + ' sites</option><option value="live">Only live sites (' + c.liveSites + ')</option><option value="failed">Only sites that failed or have no result (retry)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="nsSites" rows="3" placeholder="One site per line" style="display:none;margin-top:4px;width:100%"></textarea></div>' +
       '<label style="font-size:13px;max-width:360px"><input type="checkbox" id="nsClear"> Make these values win over anything saved by hand on a site\'s own Settings page</label></div>' +
       '<div class="net-row" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="primary" id="nsPush"' + (c.signing === 'none' || !st.ready || running ? ' disabled' : '') + '>Push settings to sites</button>' +
@@ -56,7 +56,7 @@ var NetworkSettings = (function () {
     $('nsSave').addEventListener('click', save);
     $('nsPush').addEventListener('click', function () { push(false); });
     $('nsStatus').addEventListener('click', function () { push(true); });
-    var t = $('nsToggle'); if (t) t.addEventListener('click', function (e) { e.preventDefault(); S.open = !S.open; draw(); });
+    var t = $('nsToggle'); if (t) t.addEventListener('click', function (e) { e.preventDefault(); S.open = !isOpen(((S.state && S.state.results) || []).filter(function (r) { return r.status === 'error'; }).length); draw(); });
   }
 
   function flags(r) {
@@ -67,12 +67,15 @@ var NetworkSettings = (function () {
       ((d.site_overrides || []).length ? '<br><span class="muted">site-own values: ' + esc(d.site_overrides.join(', ')) + '</span>' : '');
   }
 
+  // The site list opens by itself when some site failed, so the reasons are visible; the admin can still hide it.
+  function isOpen(bad) { return S.open === null ? bad > 0 : S.open; }
+
   function resultsHtml(rows) {
     if (!rows || !rows.length) return '';
     var ok = rows.filter(function (r) { return r.status !== 'error'; }).length, bad = rows.length - ok;
     var h = '<div class="muted" style="font-size:12px;margin-top:10px"><span class="badge ok">' + ok + ' ok</span> ' + (bad ? '<span class="badge fail">' + bad + ' failed</span> ' : '') +
-      '· <a href="#" id="nsToggle">' + (S.open ? 'hide sites' : 'show sites') + '</a></div>';
-    if (!S.open) return h;
+      '· <a href="#" id="nsToggle">' + (isOpen(bad) ? 'hide sites' : 'show sites') + '</a></div>';
+    if (!isOpen(bad)) return h;
     var sorted = rows.slice().sort(function (a, b) { return (a.status === 'error' ? 0 : 1) - (b.status === 'error' ? 0 : 1) || a.site.localeCompare(b.site); });
     h += '<table class="net-tbl" style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px"><thead><tr><th style="text-align:left">Site</th><th style="text-align:left">Result</th><th style="text-align:left">What works / message</th></tr></thead><tbody>';
     sorted.forEach(function (r) {
@@ -96,7 +99,7 @@ var NetworkSettings = (function () {
   function push(statusOnly) {
     var scope = $('nsScope').value, sites = scope === 'custom' ? $('nsSites').value : '';
     if (scope === 'custom' && !sites.trim()) { $('nsMsg').textContent = 'List the sites to use.'; return; }
-    if (!statusOnly && scope !== 'custom' && !window.confirm('Push the email, SMS and WhatsApp settings to ' + (scope === 'live' ? S.state.config.liveSites + ' live' : 'all ' + S.state.config.sites) + ' sites?')) return;
+    if (!statusOnly && scope !== 'custom' && !window.confirm('Push the email, SMS and WhatsApp settings to ' + (scope === 'failed' ? 'the sites that failed or have no result' : scope === 'live' ? S.state.config.liveSites + ' live' : 'all ' + S.state.config.sites) + ' sites?')) return;
     S.api('/network/settings/push', { method: 'POST', body: { scope: scope, sites: sites, clearOverrides: $('nsClear').checked, statusOnly: statusOnly } })
       .then(function () { S.msg = ''; stop(); return load(); })
       .catch(function (err) { var x = err.message; $('nsMsg').textContent = Array.isArray(x) ? x.join('; ') : x; $('nsMsg').style.color = 'var(--fail)'; });

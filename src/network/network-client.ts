@@ -17,9 +17,25 @@ export interface SiteResult {
   status: string; // created | exists | ok | removed | kept | error
   message: string;
   body: Record<string, any> | null;
+  // The hosting (not the plugin) refused or failed before the plugin ran: 502/503/504/429 web page, or WordPress "database connection" page.
+  // Nothing was done on the site, so the same call can safely be sent again.
+  transient?: boolean;
 }
 
 const OK_STATUSES = ['created', 'exists', 'ok', 'removed', 'kept', 'updated', 'unpublished', 'deleted', 'unchanged'];
+
+const plainText = (raw: string) => raw.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+// A web page instead of the plugin's JSON answer: say what it means, in one line, instead of pasting the page.
+export function hostingProblem(http: number, raw: string): { message: string; transient: boolean } | null {
+  if (!raw || !/<\s*(!doctype|html|body|h1)\b/i.test(raw)) return null;
+  const t = plainText(raw);
+  if (/error establishing a database connection/i.test(t)) return { message: 'The site\'s database is not answering ("Error establishing a database connection"). Try again later.', transient: true };
+  if (http === 503) return { message: 'The hosting answered 503 Service Unavailable (the site is overloaded or restarting). Try again later.', transient: true };
+  if (http === 502 || http === 504) return { message: `The hosting answered ${http} ${http === 502 ? 'Bad Gateway' : 'Gateway Timeout'} (the site is overloaded or restarting). Try again later.`, transient: true };
+  if (http === 429) return { message: 'The hosting answered 429 Too Many Requests (it is limiting calls). Try again later.', transient: true };
+  return { message: `The site answered with a web page instead of data (HTTP ${http}): ${t.slice(0, 120)}`, transient: false };
+}
 
 function pickMessage(json: any, http: number, raw: string): string {
   if (json && typeof json === 'object') {
@@ -30,11 +46,25 @@ function pickMessage(json: any, http: number, raw: string): string {
   }
   // A JSON answer without a message is never echoed (it can carry a publishing key); only a non-JSON body is.
   if (json && typeof json === 'object') return typeof json.status === 'string' && json.status ? json.status : `HTTP ${http}`;
-  return raw ? raw.slice(0, 200) : `HTTP ${http}`;
+  const hp = hostingProblem(http, raw);
+  if (hp) return hp.message;
+  return raw ? plainText(raw).slice(0, 200) : `HTTP ${http}`;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 // One signed request to one site. A fresh signature per site (its own timestamp).
-export async function callSite(site: string, method: 'GET' | 'POST', path: string, body: string, cred: Credential, timeoutMs = 45000, fetchImpl: typeof fetch = fetch): Promise<SiteResult> {
+// A hosting-level failure (see SiteResult.transient) is sent again up to `retries` times, waiting a little longer each time.
+export async function callSite(site: string, method: 'GET' | 'POST', path: string, body: string, cred: Credential, timeoutMs = 45000, fetchImpl: typeof fetch = fetch, retries = 2): Promise<SiteResult> {
+  let r = await callSiteOnce(site, method, path, body, cred, timeoutMs, fetchImpl);
+  for (let i = 0; i < retries && r.transient; i++) {
+    await sleep(3000 * (i + 1));
+    r = await callSiteOnce(site, method, path, body, cred, timeoutMs, fetchImpl);
+  }
+  return r;
+}
+
+async function callSiteOnce(site: string, method: 'GET' | 'POST', path: string, body: string, cred: Credential, timeoutMs: number, fetchImpl: typeof fetch): Promise<SiteResult> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -50,11 +80,13 @@ export async function callSite(site: string, method: 'GET' | 'POST', path: strin
     try { json = raw ? JSON.parse(raw) : null; } catch { /* not JSON */ }
     const ok = res.status >= 200 && res.status < 300;
     const st = json && typeof json.status === 'string' ? json.status : '';
+    const hp = json ? null : hostingProblem(res.status, raw);
     return {
       site, http: res.status, ok,
       status: ok ? (OK_STATUSES.includes(st) ? st : 'ok') : 'error',
       message: pickMessage(json, res.status, raw),
       body: json && typeof json === 'object' ? json : null,
+      transient: !!(hp && hp.transient),
     };
   } catch (e: any) {
     const msg = e && e.name === 'AbortError' ? 'Timed out' : (e && e.cause && e.cause.code) || (e && e.message) || 'No response';
@@ -87,17 +119,28 @@ export function siteBatches(sites: string[], size = BATCH_SIZE): string[][] {
 // The same request to many sites, one batch at a time (see siteBatches). onResult is called as each site answers.
 export async function fanout(
   sites: string[], method: 'GET' | 'POST', path: string, body: string, cred: Credential,
-  opts: { timeoutMs?: number; pauseMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void } = {},
+  opts: { timeoutMs?: number; pauseMs?: number; fetchImpl?: typeof fetch; onResult?: (r: SiteResult) => Promise<void> | void; retryWaitMs?: number } = {},
 ): Promise<SiteResult[]> {
   const out = new Map<string, SiteResult>();
   const batches = siteBatches(sites);
+  const held: string[] = []; // sites whose hosting failed (503, database down): answered again after the rest, one at a time
   for (let b = 0; b < batches.length; b++) {
     await Promise.all(batches[b].map(async (s) => {
       const r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl);
       out.set(s, r);
+      if (r.transient) { held.push(s); return; }
       if (opts.onResult) await opts.onResult(r);
     }));
-    if (b < batches.length - 1) await new Promise((r) => setTimeout(r, opts.pauseMs ?? 250));
+    if (b < batches.length - 1) await sleep(opts.pauseMs ?? 1000);
+  }
+  if (held.length) {
+    await sleep(opts.retryWaitMs ?? 20000);
+    for (const s of held) {
+      const r = await callSite(s, method, path, body, cred, opts.timeoutMs, opts.fetchImpl, 1);
+      out.set(s, r);
+      if (opts.onResult) await opts.onResult(r);
+      await sleep(opts.pauseMs ?? 1000);
+    }
   }
   return sites.map((s) => out.get(s) as SiteResult);
 }
