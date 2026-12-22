@@ -1355,6 +1355,7 @@
     var box = document.getElementById('l31Box'); if (!box) return;
     if (l31.timer) { clearTimeout(l31.timer); l31.timer = null; }
     api(l31Base() + '?month=' + encodeURIComponent(l31.month)).then(function(d){
+      if (!d || d.__html !== undefined || !d.posts) { box.innerHTML = '<section class="card"><p class="muted">The Engine is restarting or busy (HTTP ' + ((d && d.status) || '?') + '). Layer 31 will reload by itself in a few seconds…</p></section>'; if (l31.timer) clearTimeout(l31.timer); l31.timer = setTimeout(loadLayer31, 8000); return; }
       if (l31.cid !== state.cid) return;
       l31.data = d; (gpSheetState[31] = gpSheetState[31] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer31();
       if (d.publishing) l31.timer = setTimeout(loadLayer31, 6000);
@@ -1459,6 +1460,7 @@
     var box = document.getElementById('l32Box'); if (!box) return;
     if (l32.timer) { clearTimeout(l32.timer); l32.timer = null; }
     api(l32Base() + '?month=' + encodeURIComponent(l32.month)).then(function(d){
+      if (!d || d.__html !== undefined || !d.posts) { box.innerHTML = '<section class="card"><p class="muted">The Engine is restarting or busy (HTTP ' + ((d && d.status) || '?') + '). Layer 32 will reload by itself in a few seconds…</p></section>'; if (l32.timer) clearTimeout(l32.timer); l32.timer = setTimeout(loadLayer32, 8000); return; }
       if (l32.cid !== state.cid) return;
       l32.data = d; (gpSheetState[32] = gpSheetState[32] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer32();
       if (d.publishing) l32.timer = setTimeout(loadLayer32, 6000);
@@ -1563,6 +1565,7 @@
     var box = document.getElementById('l33Box'); if (!box) return;
     if (l33.timer) { clearTimeout(l33.timer); l33.timer = null; }
     api(l33Base() + '?month=' + encodeURIComponent(l33.month)).then(function(d){
+      if (!d || d.__html !== undefined || !d.posts) { box.innerHTML = '<section class="card"><p class="muted">The Engine is restarting or busy (HTTP ' + ((d && d.status) || '?') + '). Layer 33 will reload by itself in a few seconds…</p></section>'; if (l33.timer) clearTimeout(l33.timer); l33.timer = setTimeout(loadLayer33, 8000); return; }
       if (l33.cid !== state.cid) return;
       l33.data = d; (gpSheetState[33] = gpSheetState[33] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer33();
       if (d.publishing) l33.timer = setTimeout(loadLayer33, 6000);
@@ -1667,6 +1670,7 @@
     var box = document.getElementById('l34Box'); if (!box) return;
     if (l34.timer) { clearTimeout(l34.timer); l34.timer = null; }
     api(l34Base() + '?month=' + encodeURIComponent(l34.month)).then(function(d){
+      if (!d || d.__html !== undefined || !d.posts) { box.innerHTML = '<section class="card"><p class="muted">The Engine is restarting or busy (HTTP ' + ((d && d.status) || '?') + '). Layer 34 will reload by itself in a few seconds…</p></section>'; if (l34.timer) clearTimeout(l34.timer); l34.timer = setTimeout(loadLayer34, 8000); return; }
       if (l34.cid !== state.cid) return;
       l34.data = d; (gpSheetState[34] = gpSheetState[34] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer34();
       if (d.publishing) l34.timer = setTimeout(loadLayer34, 6000);
