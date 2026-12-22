@@ -122,7 +122,7 @@ export class Layer31Service {
       no, site: r.site, name: siteName(r.site), ref: r.ref, title: r.title, seoTitle: r.seoTitle, metaDescription: r.metaDescription,
       keyword: r.keyword, category: r.category, imageUrl: r.imageUrl, status: r.status, url: r.url, publishedAt: r.publishedAt,
       message: r.message, attempts: r.attempts, seoScore: r.seoScore, metrics: r.metrics, live: r.live, hasContent: !!(r.content && r.content.trim()),
-      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, audit: ((r.sheet as Record<string, unknown> | null)?.lastAudit as unknown) || null, review: reviewState(r.sheet), sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
+      check: ((r.sheet as Record<string, unknown> | null)?.lastCheck as unknown) || null, audit: ((r.sheet as Record<string, unknown> | null)?.lastAudit as unknown) || null, review: reviewState(r.sheet), lastLive: ((r.sheet as Record<string, unknown> | null)?.lastLive as unknown) || null, liveDirty: !!(r.sheet as Record<string, unknown> | null)?.liveDirty, sheetReady: !!r.sheet, docFile: ((r.sheet as Record<string, unknown> | null)?.docFile as string) || null,
       ...(withBody ? { content: r.content || '' } : {}),
     };
   }
@@ -245,7 +245,7 @@ export class Layer31Service {
     const row = rows.find((r) => r.site === site)!;
     if (!row.content || row.content.trim().length < 50) throw new BadRequestException('Upload the Word file of this blog first: there is nothing to audit yet.');
     const sh = (row.sheet || {}) as Record<string, any>;
-    const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '', keyword: r.keyword }));
+    const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '', keyword: r.keyword, secondary: String(((r.sheet as Record<string, unknown> | null)?.secondary as string) || '') }));
     const input = {
       type: 'guest_post', excerpt: sh.excerpt, nofollow: !!sh.nofollow, title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
       targetHost: await this.host(customerId), targetUrl: sh.targetUrl, outboundUrl: sh.outboundUrl, sourceName: sh.sourceName, imageUrl: row.imageUrl,
@@ -280,6 +280,42 @@ export class Layer31Service {
     const last = { at: new Date().toISOString(), pass, text: text.slice(0, 700), version, warning };
     if (row.sheet) { row.sheet = { ...(row.sheet as Record<string, unknown>), lastCheck: last }; await this.repo.save(row); }
     return { no, ...last };
+  }
+
+  // "Update live post": the revised article goes to the guest site again with the SAME ref, which the site treats as an edit of the post already there
+  // (title, text, meta, keywords, FAQ, link target and a changed picture are updated; the web address, slug and publish date stay). It is screened again
+  // like a new article. Status, address and publish date of the row are never changed here, even when the site refuses the edit.
+  async updateLive(layer: number, customerId: string, month: string | undefined, no: number, force = false) {
+    await this.mustBeSelected(layer, customerId);
+    const p = await this.monthOf(customerId, month);
+    const site = await this.site(layer, no);
+    const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    if (row.status !== 'published') throw new BadRequestException(`Blog ${no} is not published yet: use Publish.`);
+    const host = await this.host(row.customerId);
+    const m = this.metricsOf(row, host);
+    const problems = this.basicProblems(row);
+    if (!force) { const rv = reviewState(row.sheet); if (!rv.complete) problems.push(`Internal review is not signed off (${rv.done} of ${rv.total} items). Open Audit > Internal review and sign it off, or update anyway.`); }
+    if (!force && m.score < PASS_SCORE) problems.push(`SEO score ${m.score} is below ${PASS_SCORE}. Fix the checks marked red, or update anyway.`);
+    if (problems.length) throw new BadRequestException({ message: problems });
+    row.metrics = m; row.seoScore = m.score;
+    let ok = false; let text = '';
+    try {
+      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row), row.site);
+      ok = r.ok;
+      const sc = fmtScreening(r.screening);
+      text = ok ? (r.message || 'The guest site updated the post.') : (((r.message || `HTTP ${r.http}`).slice(0, 200)) + (sc ? ' ' + sc : '')).slice(0, 600);
+      if (ok) {
+        row.url = row.url || r.url || null;
+        if (row.url) { try { row.live = await checkLivePage(row.url, row.title!, host); } catch { /* informational only */ } }
+      }
+    } catch (e: any) {
+      const msg = e?.response?.message; text = String(Array.isArray(msg) ? msg.join('; ') : msg || e.message || 'Failed').slice(0, 600);
+    }
+    const sheet = { ...((row.sheet || {}) as Record<string, unknown>), lastLive: { at: new Date().toISOString(), ok, text: text.slice(0, 600) } } as Record<string, unknown>;
+    if (ok) sheet.liveDirty = false;
+    row.sheet = sheet;
+    await this.repo.save(row);
+    return { no, ok, text, ...this.shape(row, no, false) };
   }
 
   async checkAll(layer: number, customerId: string, month?: string) {

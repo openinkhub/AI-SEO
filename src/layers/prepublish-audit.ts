@@ -17,17 +17,17 @@ export interface AuditInput {
   title: string; seoTitle?: string | null; metaDescription?: string | null; excerpt?: string | null; keyword?: string | null; secondary?: string | null; content: string;
   targetHost?: string | null; targetUrl?: string | null; outboundUrl?: string | null; sourceName?: string | null; nofollow?: boolean | null;
   imageUrl?: string | null; imageAlt?: string | null; aeo?: string | null; faq?: { q: string; a: string }[] | null; wordTarget?: number | null;
-  others?: { site: string; title: string; metaDescription: string; content: string; keyword?: string | null }[];
+  others?: { site: string; title: string; metaDescription: string; content: string; keyword?: string | null; secondary?: string | null }[];
 }
 
-const text = (html: string) => html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#?\w+;/g, ' ').replace(/\s+/g, ' ').trim();
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ').replace(/\s+/g, ' ').trim();
+export const text = (html: string) => html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#?\w+;/g, ' ').replace(/\s+/g, ' ').trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const host = (u: string) => u.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
-const wc = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+export const wc = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const STOP = new Set(['a', 'an', 'the', 'in', 'of', 'to', 'for', 'and', 'or', 'on', 'at', 'with', 'is', 'are', 'how', 'what', 'why', 'when', 'your', 'you']);
 const tokens = (s: string) => norm(s).split(' ').filter((w) => w && !STOP.has(w));
 
-function syllables(w: string): number {
+export function syllables(w: string): number {
   const s = w.toLowerCase().replace(/[^a-z]/g, '');
   if (!s) return 0;
   if (s.length <= 3) return 1;
@@ -39,13 +39,13 @@ const TRANSITIONS = ['also', 'but', 'because', 'so', 'then', 'first', 'second', 
   'additionally', 'consequently', 'meanwhile', 'instead', 'otherwise', 'similarly', 'likewise', 'besides', 'overall', 'although', 'though', 'while', 'whereas', 'for example', 'for instance',
   'in addition', 'as a result', 'in fact', 'in short', 'in contrast', 'on the other hand', 'in other words', 'for this reason', 'that is why', 'in conclusion', 'above all', 'even though',
   'as well as', 'of course', 'specifically', 'especially', 'particularly', 'generally', 'usually', 'typically', 'most importantly', 'at the same time', 'not only', 'rather'];
-const TRANS_RE = new RegExp(`(?:^|[^a-z])(?:${TRANSITIONS.map((t) => t.replace(/ /g, '\\s+')).join('|')})(?![a-z])`, 'i');
-const PASSIVE_RE = /\b(?:is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(?:\w{3,}ed|known|made|done|given|seen|shown|taken|found|built|held|kept|set|put|cut|left|told|called|based|born|chosen|written|broken|driven|worn|hidden|begun|spoken)\b/i;
+export const TRANS_RE = new RegExp(`(?:^|[^a-z])(?:${TRANSITIONS.map((t) => t.replace(/ /g, '\\s+')).join('|')})(?![a-z])`, 'i');
+export const PASSIVE_RE = /\b(?:is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(?:\w{3,}ed|known|made|done|given|seen|shown|taken|found|built|held|kept|set|put|cut|left|told|called|based|born|chosen|written|broken|driven|worn|hidden|begun|spoken)\b/i;
 const CTA_RE = /\b(book|call|contact|visit|schedule|consult|enquire|inquire|appointment|speak to|talk to|get in touch|learn more|find out|reach out|check|explore|start|ask your|see a|meet)\b/i;
 const GENERIC_ANCHOR = /^(click here|here|read more|learn more|link|this link|this page|website|more|this)$/i;
 const AUTH_HOST = /(\.gov(\.[a-z]{2})?|\.edu(\.[a-z]{2})?|\.ac\.[a-z]{2}|\.nic\.in|\.org(\.[a-z]{2})?|who\.int|nih\.gov|wikipedia\.org|nhs\.uk|mayoclinic|clevelandclinic|medlineplus|cdc\.gov|iso\.org|bis\.gov\.in)$/i;
 
-function sentencesOf(plain: string): string[] { return plain.split(/(?<=[.!?])\s+(?=[A-Z0-9“"'])/).map((s) => s.trim()).filter((s) => wc(s) > 2); }
+export function sentencesOf(plain: string): string[] { return plain.split(/(?<=[.!?])\s+(?=[A-Z0-9“"'])/).map((s) => s.trim()).filter((s) => wc(s) > 2); }
 
 const NON_INCLUSIVE: [RegExp, string][] = [[/\bmanpower\b/i, 'manpower: use workforce'], [/\bchairman\b/i, 'chairman: use chairperson'], [/\bwhitelist\b/i, 'whitelist: use allowlist'], [/\bblacklist\b/i, 'blacklist: use blocklist'],
   [/\bmankind\b/i, 'mankind: use humankind'], [/\bman-?hours?\b/i, 'man-hours: use work hours'], [/\bhandicapped\b/i, 'handicapped: use person with a disability'], [/\bcrippled?\b/i, 'cripple: use person with a disability'],
@@ -70,7 +70,8 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const hs = (n: number) => [...html.matchAll(new RegExp(`<h${n}[^>]*>([\\s\\S]*?)</h${n}>`, 'gi'))].map((m) => text(m[1]));
   const h1b = hs(1), h2 = hs(2), h3 = hs(3);
   const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
-  const sentences = sentencesOf(plain);
+  // Sentences are counted from the body text: headings are not sentences, and each paragraph or list item ends a sentence.
+  const sentences = sentencesOf(text(html.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ').replace(/([^.!?\s])\s*<\/(li|p)>/gi, '$1.</$2>')));
   const wordsArr = plain.split(/\s+/).filter(Boolean);
   const nPlain = norm(plain);
   const slug = t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-');
@@ -156,7 +157,7 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   add('KPI-337', 'promo', 'Content', 'No hard-sell or promotional wording', promo ? 'fail' : 'pass', promo ? `Found "${promo[0]}": keep an editorial tone.` : 'Editorial tone.');
   const ftok = tokens(firstP), half = Math.ceil(kwTok.length / 2);
   add('KPI-032', 'answer_first', 'Content', 'Answer-first opening (short first paragraph on the topic)', wc(firstP) > 0 && wc(firstP) <= S.answerFirstWords && (!kwTok.length || kwTok.filter((w) => ftok.includes(w)).length >= half) ? 'pass' : 'warn', `First paragraph: ${wc(firstP)} words${has(firstP) ? ', has the keyphrase' : ''}.`);
-  const tail = norm(plain.split(/\s+/).slice(-S.ctaTailWords).join(' '));
+  const tail = norm(plain.split(/Frequently Asked Questions/i)[0].split(/\s+/).slice(-S.ctaTailWords).join(' '));
   add('KPI-046', 'cta', 'Content', 'Call to action near the end', CTA_RE.test(tail) ? 'pass' : 'warn', 'Close with a clear next step (book, call, visit, contact ...).');
   const nums = (plain.match(/\b\d[\d,.]*\s?(%|percent|years?|months?|days?|cm|mm|kg|mg|ml|lakh|crore|rs|₹)?/gi) || []).length;
   add('KPI-174', 'evidence', 'Content', 'Concrete facts, figures or examples included', nums >= 3 || /\b(for example|for instance|such as|case)\b/i.test(plain) ? 'pass' : 'warn', `${nums} figures found.`);
@@ -231,8 +232,13 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
     const p = Math.round((same / Math.min(mine.size, other.size)) * 100); if (p > best) { best = p; bestSite = o.site; }
   }
   add('KPI-024', 'duplicate', 'Uniqueness', `Not a duplicate of ${P.duplicateOf} (under ${S.dupWarnPct}% shared phrasing)`, best >= S.dupFailPct ? 'fail' : best >= S.dupWarnPct ? 'warn' : 'pass', best ? `Closest match shares ${best}% of its phrasing (${bestSite.replace(/^https?:\/\//, '')}).` : 'No overlap found.');
-  const same = kw ? (i.others || []).find((o) => o.keyword && norm(o.keyword) === kw) : undefined;
-  add('KPI-045', 'cannibal', 'Uniqueness', 'No other article targets the same primary keyphrase', same ? 'warn' : 'pass', same ? `The blog on ${same.site.replace(/^https?:\/\//, '')} uses the same keyphrase.` : 'Unique keyphrase.');
+  // Guest posts and backlinks of one customer share the seed keyphrase on purpose: there the blog's own secondary keyword is what must be unique.
+  const sec1 = norm((i.secondary || '').split(/[,;\n|]+/)[0] || '');
+  const same = P.sharedSeed
+    ? (sec1 ? (i.others || []).find((o) => o.secondary && norm(o.secondary.split(/[,;\n|]+/)[0] || '') === sec1) : undefined)
+    : (kw ? (i.others || []).find((o) => o.keyword && norm(o.keyword) === kw) : undefined);
+  const what = P.sharedSeed ? 'secondary keyphrase' : 'primary keyphrase';
+  add('KPI-045', 'cannibal', 'Uniqueness', `No other article targets the same ${what}`, same ? 'warn' : 'pass', same ? `The blog on ${same.site.replace(/^https?:\/\//, '')} uses the same ${what}.` : `Unique ${what}.`);
   add('KPI-024', 'original', 'Uniqueness', 'Originality against the web', 'info', 'Not measurable here. The site compares it with its own articles after publishing.');
   return out.filter((x) => !P.skip.includes(x.key));
 }

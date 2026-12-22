@@ -166,7 +166,7 @@ export class GuestSheetService {
   }
 
   // One Word file for one blog (the Upload button in its table row): uses the plan details already saved from the sheet.
-  async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }): Promise<SheetRowResult> {
+  async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }, live = false): Promise<SheetRowResult> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
     const sites = GUEST_LAYERS[layer].sites;
@@ -174,7 +174,7 @@ export class GuestSheetService {
     const { kws, pages } = await this.onboarding(layer, customerId);
     const existing = await this.gp.ensure(layer, p);
     const row = existing.find((r) => r.site === sites[no - 1])!;
-    if (row.status === 'published') throw new BadRequestException(`Blog ${no} is already published; it is not changed.`);
+    if (row.status === 'published' && !live) throw new BadRequestException(`Blog ${no} is already published; it is not changed. To replace the text of a live post, use "Replace (update live)" and then "Update live post".`);
     const sh = row.sheet as Record<string, any> | null;
     if (!sh) throw new BadRequestException(`Blog ${no} has no plan details yet. Upload the sheet (Excel) above first, then upload the Word file here.`);
     if (!/\.docx$/i.test(file.originalname)) throw new BadRequestException('Choose a Word file (.docx).');
@@ -193,25 +193,26 @@ export class GuestSheetService {
     const a = assemble(html, plan);
     if (a.problems.length) throw new BadRequestException(`Blog ${no}: ${a.problems.join(' ')}`);
     const host = await this.gp.host(customerId);
-    if (!row.title) row.title = (docTitle || '').slice(0, 300) || null;
+    if (!row.title || (live && row.status === 'published' && docTitle)) row.title = (docTitle || '').slice(0, 300) || null; // a live post takes the title of the revised Word file
     if (!row.keyword && prim >= 1 && prim <= kws.length) row.keyword = kws[prim - 1].slice(0, 120);
     const im = await this.saveImage(customerId, no, dimg, String(sh.slug || row.keyword || '')); if (im.url) row.imageUrl = im.url;
     row.content = a.html.slice(0, 400000);
-    row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, docImageAlt: dimg?.alt || (sh.docImageAlt as string) || null, uploadedAt: new Date().toISOString(), editorial: null, lastAudit: null }; // new text: it is reviewed again
+    row.sheet = { ...sh, docFile: file.originalname, docHtml: html.slice(0, 400000), docTitle, docImageAlt: dimg?.alt || (sh.docImageAlt as string) || null, uploadedAt: new Date().toISOString(), editorial: null, lastAudit: null, ...(row.status === 'published' ? { liveDirty: true } : {}) }; // new text: it is reviewed again; a live post waits for "Update live post"
     const m = this.gp.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
     row.message = null; if (row.status === 'error') row.status = 'draft';
     await this.repo.save(row);
     await this.savePlan(row, no);
-    await this.layers.markInProgress(customerId, p.monthIndex, layer);
+    if (row.status !== 'published') await this.layers.markInProgress(customerId, p.monthIndex, layer);
     const res: SheetRowResult = { no, site: row.site, result: 'saved', score: m.score, words: m.words, problems: [], warnings: [...a.warnings] };
+    if (row.status === 'published') res.warnings.push('Saved, but not on the guest site yet: sign off the internal review, then press "Update live post".');
     if (im.warning) res.warnings.push(im.warning);
     if (!row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
     if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
     return res;
   }
 
-  async importFiles(layer: number, customerId: string, month: string | undefined, files: { originalname: string; buffer: Buffer }[]): Promise<SheetImportResult> {
+  async importFiles(layer: number, customerId: string, month: string | undefined, files: { originalname: string; buffer: Buffer }[], live = false): Promise<SheetImportResult> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
     const { kws, pages } = await this.onboarding(layer, customerId);
@@ -261,6 +262,7 @@ export class GuestSheetService {
     for (const k of docByNo.keys()) if (k < 1 || k > sites.length) notes.push(`A Word file starts with ${k}, but this plan has blogs 1-${sites.length}. Not used.`);
     const existing = await this.gp.ensure(layer, p);
     const out: SheetImportResult = { saved: 0, partial: 0, blocked: 0, skipped: 0, rows: [], notes };
+    let touchedDraft = false;
     const host = await this.gp.host(customerId);
     for (let no = 1; no <= sites.length; no++) {
       const site = sites[no - 1];
@@ -277,7 +279,8 @@ export class GuestSheetService {
       if (!title0 && !dlist.length && !stored) continue; // nothing prepared for this blog yet
       const res: SheetRowResult = { no, site, result: 'saved', problems: [], warnings: [] };
       out.rows.push(res);
-      if (row.status === 'published') { res.result = 'skipped'; res.warnings.push('Already published, left unchanged.'); out.skipped++; continue; }
+      if (row.status === 'published' && !live) { res.result = 'skipped'; res.warnings.push('Already published, left unchanged.'); out.skipped++; continue; }
+      const wasLive = row.status === 'published';
       const prim = parseInt(mTxt(9), 10);
       if (!prim || prim < 1 || prim > kws.length) res.problems.push(`Primary # must be 1-${kws.length}.`);
       if (dlist.length > 1) res.problems.push(`More than one Word file starts with ${no}: ${dlist.map((d) => d.originalname).join(', ')}.`);
@@ -319,7 +322,9 @@ export class GuestSheetService {
         targetUrl, outboundUrl: plan.outboundUrl, outboundAnchor: plan.outboundAnchor, sourceUrl: plan.sourceUrl, sourceName: plan.sourceName,
         page2Url: plan.page2Url, anchor2: plan.anchor2, faq: plan.faq, docFile: dlist[0]?.originalname || (row.sheet?.docFile as string) || null,
         editorial: haveDoc ? null : (row.sheet?.editorial ?? null), docHtml: haveDoc ? rawHtml.slice(0, 400000) : null, docTitle: haveDoc ? docTitle : null, docImageAlt: dimg?.alt || (row.sheet?.docImageAlt as string) || null, uploadedAt: new Date().toISOString(),
+        ...(wasLive ? { liveDirty: true, lastLive: row.sheet?.lastLive ?? null } : {}),
       };
+      if (wasLive) res.warnings.push('Saved, but not on the guest site yet: sign off the internal review, then press "Update live post".');
       if (!mTxt(12)) res.warnings.push('Secondary Keyword is empty.');
       if (haveDoc && !row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
       if (haveDoc) row.content = html.slice(0, 400000);
@@ -333,8 +338,9 @@ export class GuestSheetService {
       row.message = null; if (row.status === 'error') row.status = 'draft';
       await this.repo.save(row);
       await this.savePlan(row, no);
+      if (!wasLive) touchedDraft = true;
     }
-    if (out.saved + out.partial) await this.layers.markInProgress(customerId, p.monthIndex, layer);
+    if (touchedDraft) await this.layers.markInProgress(customerId, p.monthIndex, layer);
     if (!out.rows.length) notes.push('No blog with a title or a Word file was found in the sheet.');
     return out;
   }

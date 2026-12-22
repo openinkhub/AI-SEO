@@ -35,11 +35,13 @@ export interface AuditProfile {
   duplicateOf: string;
   /** true: exactly targetLinks links to the customer's page and externalLinks outside references (guest posts / backlinks). false: the blog's own site, links are free (internal links + at least one external). */
   strictLinks: boolean;
+  /** true: the posts of one customer share the seed keyphrase on purpose (guest posts / backlinks), so the cannibalization check compares the secondary keyword. */
+  sharedSeed?: boolean;
 }
 
 export const AUDIT_PROFILES: Record<ArticleType, AuditProfile> = {
-  guest_post: { label: 'Guest post', skip: [], duplicateOf: "this customer's other guest posts", strictLinks: true },
-  backlink_1000: { label: 'Backlinks 1000', skip: [], duplicateOf: "this customer's other backlink posts", strictLinks: true },
+  guest_post: { label: 'Guest post', skip: [], duplicateOf: "this customer's other guest posts", strictLinks: true, sharedSeed: true },
+  backlink_1000: { label: 'Backlinks 1000', skip: [], duplicateOf: "this customer's other backlink posts", strictLinks: true, sharedSeed: true },
   website_blog: { label: 'Website blog', skip: [], duplicateOf: "this customer's other blogs", strictLinks: false },
   seo_blog: { label: 'SEO blog', skip: [], duplicateOf: 'the other SEO blogs', strictLinks: false },
   article: { label: 'Article', skip: [], duplicateOf: 'the other articles', strictLinks: false },
