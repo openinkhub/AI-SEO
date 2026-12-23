@@ -12,11 +12,14 @@ import { NetworkService } from './network.service';
 import { NetworkReportsService } from './network-reports.service';
 import { NetworkReport, NetworkReportNotice, NetworkReportSync } from './network-report.entity';
 import { NetworkNoticeController } from './network-notice.controller';
+import { SiteMetricRow } from './site-metric.entity';
+import { SiteMetricsService } from './site-metrics.service';
+import { SiteMetricsController } from './site-metrics.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkCall, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync]), forwardRef(() => CustomersModule)],
-  providers: [NetworkService, NetworkReportsService, CallLimitService],
-  controllers: [NetworkController, NetworkNoticeController],
-  exports: [NetworkService, NetworkReportsService, CallLimitService],
+  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkCall, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync, SiteMetricRow]), forwardRef(() => CustomersModule)],
+  providers: [NetworkService, NetworkReportsService, CallLimitService, SiteMetricsService],
+  controllers: [NetworkController, NetworkNoticeController, SiteMetricsController],
+  exports: [NetworkService, NetworkReportsService, CallLimitService, SiteMetricsService],
 })
 export class NetworkModule {}

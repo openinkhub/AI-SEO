@@ -7,8 +7,9 @@ import { LayersService } from './layers.service';
 import { Layer31Service } from './layer31.service';
 import { LAYER_REGISTRY } from './layers.registry';
 import { Bl1000Slot } from './backlinks1000.entity';
-import { B1000_BLOGS, B1000_DAYS, blogsPerLayer, B1000_FIRST_LAYER, B1000_LAST_LAYER, B1000_LINES, B1000_SITE_TOTAL, B1000_TIERS, B1000Slot, checkSlots, pairProblems, planSlots, tierOfLayer } from './backlinks1000';
-import { checkB1000Sites, siteOf } from './b1000-sites';
+import { B1000_BLOGS, B1000_DAYS, blogsPerLayer, B1000_FIRST_LAYER, B1000_LAST_LAYER, B1000_LINES, B1000_MASTER_LAYER, B1000_SITE_TOTAL, B1000_TIERS, B1000Slot, checkSlots, pairProblems, planSlots, tierOfLayer } from './backlinks1000';
+import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
+import { SiteMetricsService } from '../network/site-metrics.service';
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim()).filter(Boolean);
 const asPlan = (r: Bl1000Slot): B1000Slot => ({
@@ -25,6 +26,7 @@ export class Backlinks1000Service {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly layers: LayersService,
     private readonly gp: Layer31Service,
+    private readonly metrics: SiteMetricsService,
   ) {}
 
   private async customer(customerId: string): Promise<Customer> {
@@ -41,6 +43,13 @@ export class Backlinks1000Service {
     return { keywords, pages, problems: [...new Set(problems)] };
   }
 
+  // Average DA / PA / SS of the sites loaded for a tier (SS only over the sites that have one).
+  private tierMetrics(tier: number) {
+    const ms = (B1000_SITES[tier as 1 | 2 | 3 | 4] || []).map((u) => this.metrics.of(u)).filter((m) => !!m && m.da !== null);
+    const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
+    return { avgDa: avg(ms.map((m) => m!.da)), avgPa: avg(ms.map((m) => m!.pa)), avgSs: avg(ms.map((m) => m!.ss)), measured: ms.length };
+  }
+
   async overview(customerId: string, month?: string) {
     const c = await this.customer(customerId);
     const selected = await this.layers.layerSelected(customerId, B1000_FIRST_LAYER);
@@ -51,12 +60,12 @@ export class Backlinks1000Service {
     const done = (r: Bl1000Slot) => (r.status === 'published' ? 'published' : r.status === 'written' ? 'written' : 'planned');
     const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= B1000_FIRST_LAYER && d.layer <= B1000_LAST_LAYER).map((d) => {
       const t = tierOfLayer(d.layer); const mine = rows.filter((r) => r.layerNo === d.layer);
-      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: t ? t.label : 'Master blogs', words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
+      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (d.layer < 54 ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === B1000_MASTER_LAYER ? ' + 10 master blogs' : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
     });
     const stored = checkSlots(rows.map(asPlan));
     return {
       selected, month: p.monthIndex, days: B1000_DAYS, expectedBlogs: B1000_BLOGS, siteTotal: B1000_SITE_TOTAL,
-      tiers: B1000_TIERS.map((t) => ({ tier: t.tier, label: t.label, sites: t.sites, blogs: t.sites * B1000_LINES, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
+      tiers: B1000_TIERS.map((t) => ({ tier: t.tier, label: t.label, publish: t.publish, ...this.tierMetrics(t.tier), sites: t.sites, blogs: t.sites * B1000_LINES, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
       registration: { keywords: reg.keywords, pages: reg.pages, problems: reg.problems.slice(0, 12), ok: reg.problems.length === 0 },
       sites, generated: rows.length, planProblems: rows.length ? stored : [], perLayer,
       ready: selected && reg.problems.length === 0,
@@ -104,6 +113,6 @@ export class Backlinks1000Service {
     if (!Number.isInteger(layer) || layer < B1000_FIRST_LAYER || layer > B1000_LAST_LAYER) throw new BadRequestException(`Layer must be ${B1000_FIRST_LAYER}-${B1000_LAST_LAYER}.`);
     const p = await this.gp.monthOf(customerId, month);
     const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer }, order: { blogNo: 'ASC' } });
-    return { month: p.monthIndex, layer, rows };
+    return { month: p.monthIndex, layer, rows: rows.map((r) => ({ ...r, ...this.metrics.brief(r.site) })) };
   }
 }

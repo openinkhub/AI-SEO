@@ -48,12 +48,12 @@ var NetworkReports = (function () {
       '<input id="nrMax" type="number" min="0" max="100" placeholder="Score up to" value="' + esc(S.filter.max) + '" style="width:110px">' +
       '<button type="button" id="nrGo">Filter</button><button type="button" id="nrCsv">Download CSV</button><span id="nrMsg" class="muted" style="font-size:12px">' + esc(S.msg) + '</span></div>';
     if (S.rows.length) {
-      h += '<div style="overflow:auto"><table class="net-tbl" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left">Site</th><th style="text-align:left">Item</th><th>Score</th><th>Failed</th><th>Broken links</th><th style="text-align:left">Business link</th><th style="text-align:left">Checked</th><th></th></tr></thead><tbody>';
+      h += '<div style="overflow:auto"><table class="net-tbl" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left">Site</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th style="text-align:left">Item</th><th>Score</th><th>Failed</th><th>Broken links</th><th style="text-align:left">Business link</th><th style="text-align:left">Checked</th><th></th></tr></thead><tbody>';
       S.rows.forEach(function (r, i) {
-        h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td>' + esc(KINDS[r.kind] || r.kind) + '<br>' + (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc((r.title || r.url).slice(0, 70)) + '</a>' : esc((r.title || '').slice(0, 70))) + (r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' : '') + '</td>' +
+        h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td style="text-align:center">' + nv(r.da) + '</td><td style="text-align:center">' + nv(r.pa) + '</td><td style="text-align:center">' + nv(r.ss) + '</td><td>' + esc(KINDS[r.kind] || r.kind) + '<br>' + (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc((r.title || r.url).slice(0, 70)) + '</a>' : esc((r.title || '').slice(0, 70))) + (r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' : '') + '</td>' +
           '<td style="text-align:center"><span class="badge ' + band(r.score) + '">' + r.score + '</span> ' + esc(r.band) + '</td><td style="text-align:center">' + r.failed + '</td><td style="text-align:center">' + (r.brokenLinks || 0) + '</td><td>' + esc(r.businessLink) + '</td><td>' + esc(when(r.checkedAt)) + '</td>' +
           '<td style="white-space:nowrap"><button type="button" class="nr-view" data-i="' + i + '">Details</button> <button type="button" class="nr-re" data-i="' + i + '">Re-check</button></td></tr>';
-        if (S.open === i) h += '<tr><td colspan="8" id="nrDetail' + i + '" style="background:var(--bg-soft,#f7f7f7);padding:8px 12px">Loading…</td></tr>';
+        if (S.open === i) h += '<tr><td colspan="11" id="nrDetail' + i + '" style="background:var(--bg-soft,#f7f7f7);padding:8px 12px">Loading…</td></tr>';
       });
       h += '</tbody></table></div>';
     }
@@ -101,10 +101,11 @@ var NetworkReports = (function () {
     }).catch(function (e) { var el = $('nrDetail' + i); if (el) el.textContent = e.message; });
   }
 
+  function nv(n) { return n === null || n === undefined ? '-' : n; }
   function csv() {
     var q = function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var lines = [['site', 'kind', 'source', 'ref', 'title', 'url', 'email', 'score', 'band', 'failed_checks', 'broken_links', 'business_link', 'indexnow', 'in_sitemap', 'checked_at'].join(',')];
-    S.rows.forEach(function (r) { lines.push([r.site, r.kind, r.source, r.ref, r.title, r.url, r.email, r.score, r.band, r.failed, r.brokenLinks, r.businessLink, r.indexnow, r.sitemap, r.checkedAt ? new Date(r.checkedAt * 1000).toISOString() : ''].map(q).join(',')); });
+    var lines = [['site', 'da', 'pa', 'ss', 'kind', 'source', 'ref', 'title', 'url', 'email', 'score', 'band', 'failed_checks', 'broken_links', 'business_link', 'indexnow', 'in_sitemap', 'checked_at'].join(',')];
+    S.rows.forEach(function (r) { lines.push([r.site, r.da, r.pa, r.ss, r.kind, r.source, r.ref, r.title, r.url, r.email, r.score, r.band, r.failed, r.brokenLinks, r.businessLink, r.indexnow, r.sitemap, r.checkedAt ? new Date(r.checkedAt * 1000).toISOString() : ''].map(q).join(',')); });
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'openink-seo-reports.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
 

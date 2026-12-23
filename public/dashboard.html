@@ -156,7 +156,7 @@
 <script src="profile-fields.js?v=20261223a"></script>
 <script src="network-panel.js?v=20261222d"></script>
 <script src="network-settings.js?v=20261222d"></script>
-<script src="network-reports.js?v=20261222b"></script>
+<script src="network-reports.js?v=20261223b"></script>
 <script>
 (function(){
   var token = null, userRaw = null;
@@ -943,9 +943,9 @@
     var h = '<section class="card"><h2><span class="layer-tag">' + cfg.tag + '</span>' + cfg.name + '</h2><p class="muted" style="margin:4px 0 8px">' + escapeHtml(d.month) + ' · ' + d.total + '/' + d.expected + ' articles · ' + (d.complete ? '<b>complete</b>' : (d.copied ? 'copied from the WP plugin as it is' : d.total ? 'built from a partial Layer 12; customers see it once Layer 12 is complete' : (d.needsPages ? 'waiting for the 6 target pages (Layer 15)' : 'not built yet'))) + '</p>' + (d.copied ? '' : '<p class="muted" style="margin:0 0 8px">' + cfg.note + ' Planned URLs are shown for the Admin\'s own domains; platforms such as Medium assign the URL when the article is published.</p>');
     if (d.mapping) { var c = d.mapping.counts || {}; h += '<p class="muted" style="margin:0 0 8px">Check: ' + (d.mapping.ok ? '<b>all passed</b>' : '<b>problems</b> (' + escapeHtml((d.mapping.problems || []).slice(0, 3).join('; ')) + ')') + ' · Tier 1 ' + c.tier1Sites + ' sites · Tier 2 ' + c.tier2Sites + ' sites · Tier 3 ' + c.tier3Sites + ' sites</p>'; }
     if (!d.records.length) return h + (d.copy ? '<h3 style="margin:8px 0">Copied plugin grid</h3>' + wpCopyTable(d.copy) : '<p class="muted">Not copied or built yet for ' + escapeHtml(d.month) + '.</p>') + '</section>';
-    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto"><table class="tbl"><thead><tr><th>ID</th><th>Publishing site</th>' + (n === 20 ? '<th>Sub-site</th>' : '') + '<th>Article</th><th>Links to</th><th>Links to (site)</th><th>Anchor</th><th>Primary keyword</th><th>Title</th><th>Planned URL</th><th>Publish</th><th>Status</th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto"><table class="tbl"><thead><tr><th>ID</th><th>Publishing site</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th>' + (n === 20 ? '<th>Sub-site</th>' : '') + '<th>Article</th><th>Links to</th><th>Links to (site)</th><th>Anchor</th><th>Primary keyword</th><th>Title</th><th>Planned URL</th><th>Publish</th><th>Status</th></tr></thead><tbody>';
     d.records.forEach(function(r){
-      h += '<tr><td><b>' + escapeHtml(r.code) + '</b></td><td style="min-width:150px">' + escapeHtml(r.platform || '') + '<br><span class="muted">' + escapeHtml(r.siteUrl || '') + '</span></td>' + (n === 20 ? biCell('B' + r.subSite) : '') + biCell('A' + r.articleNo) + biCell(r.parentCode) + biCell(r.parentPlatform, 130) + biCell(r.anchorText, 140) + biCell(r.primaryKeyword, 160) + biCell(r.title, 220) + biCell(r.plannedUrl || (r.siteKind === 'public' ? 'set when published' : ''), 220) + biCell(r.publishDate) + biCell(r.status) + '</tr>';
+      h += '<tr><td><b>' + escapeHtml(r.code) + '</b></td><td style="min-width:150px">' + escapeHtml(r.platform || '') + '<br><span class="muted">' + escapeHtml(r.siteUrl || '') + '</span></td>' + metricCells(r) + (n === 20 ? biCell('B' + r.subSite) : '') + biCell('A' + r.articleNo) + biCell(r.parentCode) + biCell(r.parentPlatform, 130) + biCell(r.anchorText, 140) + biCell(r.primaryKeyword, 160) + biCell(r.title, 220) + biCell(r.plannedUrl || (r.siteKind === 'public' ? 'set when published' : ''), 220) + biCell(r.publishDate) + biCell(r.status) + '</tr>';
     });
     return h + '</tbody></table></div></section>';
   }
@@ -997,10 +997,10 @@
         (o.registration.ok ? '<p class="muted">6 different keywords and 6 different pages: ' + o.registration.keywords.map(function(k, i){ return (i + 1) + '. ' + e(k); }).join(' · ') + '</p>'
           : '<ul>' + o.registration.problems.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul><p class="muted">Fix these in Layer 1 (Registration) or ask the customer to update with "Send again".</p>') +
         '<h3 style="margin:14px 0 4px">Publishing sites ' + tick(o.sites.complete) + '</h3>' +
-        '<table><thead><tr><th>Tier</th><th>Blogs</th><th>Words</th><th>Layers</th><th>Anchor keyword</th><th>Links to</th><th>Sites loaded</th></tr></thead><tbody>' +
+        '<table><thead><tr><th>Tier</th><th>Blogs</th><th>Words</th><th>Layers</th><th>Anchor keyword</th><th>Links to</th><th>Published by</th><th>Sites loaded</th><th title="Average over the sites that are measured">DA / PA / SS (avg)</th></tr></thead><tbody>' +
         o.tiers.map(function(t){ var st = o.sites.tiers.filter(function(x){ return x.tier === t.tier; })[0] || { have: 0, need: t.sites };
-          return '<tr><td><b>' + e(t.label) + '</b></td><td>' + t.blogs + ' (' + t.sites + ' sites x 6)</td><td>' + t.words + '</td><td>' + t.layers[0] + '-' + t.layers[t.layers.length - 1] + '</td><td>' + e(t.role) + '</td><td>' + e(t.links) + '</td><td>' + st.have + ' of ' + st.need + '</td></tr>'; }).join('') +
-        '<tr><td><b>Master</b></td><td>10</td><td>1000</td><td>59</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>customer\'s website</td></tr></tbody></table>' +
+          return '<tr><td><b>' + e(t.label) + '</b></td><td>' + t.blogs + ' (' + t.sites + ' sites x 6)</td><td>' + t.words + '</td><td>' + t.layers[0] + '-' + t.layers[t.layers.length - 1] + '</td><td>' + e(t.role) + '</td><td>' + e(t.links) + '</td><td>' + (t.publish === 'manual' ? 'the team (public platforms)' : 'network API') + '</td><td>' + st.have + ' of ' + st.need + '</td><td>' + (t.measured ? [t.avgDa, t.avgPa, t.avgSs === null ? '-' : t.avgSs].join(' / ') : '-') + '</td></tr>'; }).join('') +
+        '<tr><td><b>Master</b></td><td>10</td><td>1000</td><td>59</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>-</td><td>customer\'s website</td><td>-</td></tr></tbody></table>' +
         (o.sites.problems.length ? '<ul>' + o.sites.problems.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') +
         '<p style="margin:12px 0 4px"><button type="button" id="b1000Gen"' + (o.ready ? '' : ' disabled') + '>' + (o.generated ? 'Refresh the plan of the month' : 'Create the plan of the month') + '</button> <span class="muted" id="b1000Msg">' +
         (o.generated ? o.generated + ' of ' + o.expectedBlogs + ' blogs planned.' : (o.ready ? 'Creates the ' + o.expectedBlogs + ' blogs with their site, line, Layer, day, word target and the blog each one links to.' : 'Complete the registration first.')) + '</span></p>' +
@@ -1187,6 +1187,12 @@
       '<p style="margin:2px 0 6px"><button type="button" class="gp-rv-all" data-no="' + x.no + '">Sign off all (I have checked every item)</button> <button type="button" class="gp-rv-clear" data-no="' + x.no + '">Clear</button></p>' +
       '<ul style="margin:2px 0 6px 16px;padding:0">' + rows + '</ul></details>';
   }
+  // DA / PA / SS columns of a publishing site (numbers come from the Master sheet in Global API Settings; "-" = not measured or no data).
+  function metricCells(x) {
+    var v = function(n){ return (n === null || n === undefined) ? '-' : n; };
+    var t = x.metricsFrom ? ' title="Numbers of the main domain ' + escapeHtml(x.metricsFrom) + '"' : '';
+    return '<td' + t + '>' + v(x.da) + '</td><td' + t + '>' + v(x.pa) + '</td><td' + t + '>' + v(x.ss) + '</td>';
+  }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady;
     var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
@@ -1211,12 +1217,12 @@
     if (!posts.length) return h + '<p class="muted">No blog is published yet. The sites audit each article after it is published.</p></details>';
     h += '<p class="muted" style="margin:6px 0">The site where a blog is published audits it and sends the report to the Engine (collected automatically; it can take a few minutes). The customer sees the same score and the list of checks to improve.</p>' +
       '<p style="margin:0 0 8px"><button type="button" class="gp-aud-all" ' + (a.audited ? '' : 'disabled') + '>Re-check all audits</button> <span class="muted gp-aud-msg"></span></p>' +
-      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th>Score</th><th>Result</th><th>Passed / warn / fail</th><th>Broken links</th><th>Checked</th><th>Checks to improve</th><th></th></tr></thead><tbody>';
+      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Score</th><th>Result</th><th>Passed / warn / fail</th><th>Broken links</th><th>Checked</th><th>Checks to improve</th><th></th></tr></thead><tbody>';
     posts.forEach(function(x){
       var r = x.report, c = r ? (r.counts || {}) : {};
-      if (!r) { h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td><td colspan="7" class="muted">Waiting for the site’s audit report…</td></tr>'; return; }
+      if (!r) { h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td>' + metricCells(x) + '<td colspan="7" class="muted">Waiting for the site’s audit report…</td></tr>'; return; }
       var todo = (r.checks || []).filter(function(k){ return k.status === 'fail' || k.status === 'warn'; });
-      h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td><td><b style="color:' + (r.score >= 70 ? '#1b6e3c' : '#b3261e') + '">' + r.score + '</b>/100</td><td>' + escapeHtml(r.band || '') + '</td>' +
+      h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td>' + metricCells(x) + '<td><b style="color:' + (r.score >= 70 ? '#1b6e3c' : '#b3261e') + '">' + r.score + '</b>/100</td><td>' + escapeHtml(r.band || '') + '</td>' +
         '<td>' + (c.pass != null ? c.pass : '') + ' / ' + (c.warn != null ? c.warn : '') + ' / ' + (c.fail != null ? c.fail : '') + '</td><td>' + (r.brokenLinks || 0) + '</td>' +
         '<td class="muted">' + (r.checkedAt ? escapeHtml(fmtDate(new Date(r.checkedAt * 1000).toISOString())) : '') + '</td>' +
         '<td>' + (todo.length ? '<details><summary>' + todo.length + ' to improve</summary><ul style="margin:6px 0 0 16px">' + todo.map(function(k){ return '<li><b>' + escapeHtml(k.label) + '</b> <span class="muted">(' + escapeHtml(k.status) + ')</span><br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; }).join('') + '</ul></details>' : '<span class="muted">Nothing to fix</span>') + '</td>' +
@@ -1486,17 +1492,17 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet31"></div><div id="gpBulk31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
         '<td>' + gpRowCell(x, 31) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
         '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
@@ -1595,17 +1601,17 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet32"></div><div id="gpBulk32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
         '<td>' + gpRowCell(x, 32) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
         '<td><button type="button" class="l32-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
@@ -1704,17 +1710,17 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet33"></div><div id="gpBulk33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
         '<td>' + gpRowCell(x, 33) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
         '<td><button type="button" class="l33-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
@@ -1813,17 +1819,17 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet34"></div><div id="gpBulk34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
-      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' +
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
         '<td>' + gpRowCell(x, 34) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
         '<td><button type="button" class="l34-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="7" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
@@ -2130,9 +2136,9 @@
       h += '<p class="muted">Nothing imported yet. Press <b>Import blog inputs</b> to bring in the ' + d.expected + ' articles of this month.</p></section><div id="tb' + L + 'Ed"></div>';
       box.innerHTML = h; wireTierBlogs(cust, L, box); return;
     }
-    h += '<div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Platform</th><th>Title</th><th>Links to</th><th>Words</th><th>Date</th><th>Published URL</th><th>Status</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Platform</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Title</th><th>Links to</th><th>Words</th><th>Date</th><th>Published URL</th><th>Status</th><th></th></tr></thead><tbody>';
     d.rows.forEach(function(b){
-      h += '<tr data-code="' + escapeHtml(b.code) + '"><td><b>' + escapeHtml(b.code) + '</b></td><td>' + escapeHtml(b.platform || '') + '</td><td style="min-width:240px">' + escapeHtml(b.title || '—') + '</td>' +
+      h += '<tr data-code="' + escapeHtml(b.code) + '"><td><b>' + escapeHtml(b.code) + '</b></td><td>' + escapeHtml(b.platform || '') + '</td>' + metricCells(b) + '<td style="min-width:240px">' + escapeHtml(b.title || '—') + '</td>' +
         '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeHtml(b.targetPageUrl || '') + '</td>' +
         '<td style="color:' + (TB_WORD[b.wordState] || 'inherit') + '">' + (b.wordCount || '') + '</td>' +
         '<td><input type="date" data-f="publishDate" value="' + escapeHtml(b.publishDate ? String(b.publishDate).slice(0, 10) : '') + '"></td>' +
@@ -4426,12 +4432,81 @@
   function renderGlobalApis() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('Global API Settings', 'All customers · admin only') +
-      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div><div id="netReportsBox"></div><div id="custLoginBox"></div>';
+      '<div class="card"><p class="lead">These keys are shared by every customer (they are not stored per customer). Secrets are encrypted and never shown again (last 4 characters only). Leave a secret blank to keep the saved one.</p><div id="globalBody"><p class="muted">Loading…</p></div></div><div id="netSettingsBox"></div><div id="netReportsBox"></div><div id="masterBox"></div><div id="custLoginBox"></div>';
     NetworkSettings.render(document.getElementById('netSettingsBox'), api);
     NetworkReports.render(document.getElementById('netReportsBox'), api);
+    mountMasterSheet();
     mountCustomerLogins();
     api('/global-api-settings').then(function(items){ globalState.items = items; drawGlobalApis(); })
       .catch(function(err){ var b = document.getElementById('globalBody'); if (b) b.innerHTML = '<p class="muted">Failed to load: ' + escapeHtml(err.message) + '</p>'; });
+  }
+
+  // ---- Master sheet: every publishing site with DA / PA / SS and the Layers that use it; monthly update from the Bulk DA/PA Excel sheet (admin only) ----
+  var masterState = { data: null, group: '', q: '', msg: '' };
+  function mountMasterSheet() {
+    var box = document.getElementById('masterBox'); if (!box) return;
+    box.innerHTML = '<section class="card"><p class="muted">Loading the Master sheet…</p></section>';
+    api('/site-metrics/master').then(function(d){ masterState.data = d; drawMasterSheet(); })
+      .catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">Master sheet: ' + escapeHtml(err.message) + '</p></section>'; });
+  }
+  function masterGroupOf(x) {
+    var g = masterState.group; if (!g) return true;
+    var has = function(a, b){ return x.layers.some(function(l){ return l >= a && l <= b; }); };
+    if (g === 'gp') return has(31, 34); if (g === 'cluster') return has(18, 20); if (g === 'b1000') return has(35, 59);
+    if (g === 'network') return x.network; if (g === 'public') return !x.network; if (g === 'missing') return x.da === null; if (g === 'stale') return x.stale;
+    return true;
+  }
+  function drawMasterSheet() {
+    var box = document.getElementById('masterBox'); if (!box || !masterState.data) return;
+    var d = masterState.data, e = escapeHtml, v = function(n){ return n === null || n === undefined ? '-' : n; };
+    var q = masterState.q.toLowerCase();
+    var rows = d.items.filter(function(x){ return masterGroupOf(x) && (!q || x.host.indexOf(q) >= 0 || x.name.toLowerCase().indexOf(q) >= 0); });
+    var cur = new Date().toISOString().slice(0, 7);
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2>Master sheet · publishing sites</h2></div>' +
+      '<p class="lead">Every site the Engine publishes on, with its DA / PA / SS and the Layers that use it. The same numbers appear next to the site in the Guest Post, Backlinks 1000 and cluster tables, the customer panel and the reports. Update them once a month.</p>' +
+      '<p style="margin:0 0 8px">' + (d.due ? '<b style="color:#9a2a2a">Monthly update due</b> · ' : '<b style="color:#1d6b3a">Up to date</b> · ') + 'last update: ' + e(d.lastUpdate || 'never') + ' · ' + d.summary.sites + ' sites (' + d.summary.network + ' network + ' + (d.summary.sites - d.summary.network) + ' public platforms) · ' +
+      d.summary.measured + ' measured · ' + d.summary.missing + ' without numbers · ' + d.summary.stale + ' from an earlier month</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0"><input type="file" id="msFile" accept=".xlsx"> <label class="muted">Month <input type="month" id="msMonth" value="' + cur + '" max="' + cur + '"></label>' +
+      '<button type="button" id="msGo" disabled>Update DA / PA / SS</button><button type="button" id="msDl">Download Master sheet (.xlsx)</button><span class="muted" id="msMsg">' + e(masterState.msg) + '</span></div>' +
+      '<p class="muted" style="margin:0 0 8px">Upload the Bulk DA/PA sheet (columns No., URLs, DA, PA, SS, TB, QB; SS -1 = no data). Sites that are not in the sheet keep their earlier numbers. A sheet row for an app. / site. / web. / blog. site gives that site its own numbers; without one it shows its main domain\'s.</p>' +
+      '<div id="msReport"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><select id="msGroup">' +
+      [['', 'All sites'], ['gp', 'Guest Post (L31-34)'], ['b1000', 'Backlinks 1000 (L35-59)'], ['cluster', 'Cluster (L18-20)'], ['network', 'Network sites (150)'], ['public', 'Public platforms'], ['missing', 'Without numbers'], ['stale', 'From an earlier month']].map(function(o){ return '<option value="' + o[0] + '"' + (masterState.group === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select><input type="text" id="msQ" placeholder="Search site" value="' + e(masterState.q) + '" style="min-width:200px"><span class="muted">' + rows.length + ' shown</span></div>' +
+      '<div style="overflow:auto;max-height:560px"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Type</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>TB</th><th>QB</th><th>Month</th><th>Layers</th></tr></thead><tbody>' +
+      rows.map(function(x){ return '<tr><td>' + x.no + '</td><td><b>' + e(x.host) + '</b>' + (x.via ? '<br><span class="muted">numbers of ' + e(x.via) + '</span>' : '') + '</td><td>' + e(x.kind) + '</td><td>' + v(x.da) + '</td><td>' + v(x.pa) + '</td><td>' + v(x.ss) + '</td><td>' + e(x.tb || '-') + '</td><td>' + e(x.qb || '-') + '</td><td' + (x.stale && x.da !== null ? ' style="color:#9a2a2a"' : '') + '>' + e(x.month || '-') + '</td><td title="' + e(x.use.join(' | ')) + '">' + e(x.layersText || '-') + '</td></tr>'; }).join('') +
+      '</tbody></table></div></section>';
+    box.innerHTML = h;
+    var f = document.getElementById('msFile'), go = document.getElementById('msGo'), msg = document.getElementById('msMsg');
+    f.addEventListener('change', function(){ go.disabled = !f.files.length; });
+    go.addEventListener('click', function(){
+      var fd = new FormData(); fd.append('files', f.files[0], f.files[0].name);
+      var mo = document.getElementById('msMonth').value;
+      msg.textContent = 'Updating…'; go.disabled = true;
+      api('/site-metrics/import' + (mo ? '?month=' + encodeURIComponent(mo) : ''), { method: 'POST', body: fd }).then(function(r){
+        if (!r || r.rows === undefined) throw new Error('Unexpected answer from the server' + (r && r.status ? ' (HTTP ' + r.status + ')' : '') + '.');
+        masterState.msg = r.rows + ' site(s) read for ' + r.month + ' · ' + r.updated + ' updated · ' + r.added + ' new';
+        return api('/site-metrics/master').then(function(m){
+          masterState.data = m; drawMasterSheet();
+          var rep = document.getElementById('msReport'); if (!rep) return;
+          rep.innerHTML = (r.skipped.length ? '<p style="color:#9a2a2a;margin:4px 0">Skipped:</p><ul>' + r.skipped.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>' : '') +
+            (r.notInMaster.length ? '<p class="muted">Not used by any Layer (kept anyway): ' + r.notInMaster.map(escapeHtml).join(', ') + '</p>' : '') +
+            '<p class="muted">' + r.sitesNotInThisSheet + ' of the ' + m.summary.sites + ' sites are not in this month\'s sheet (they keep their earlier numbers).</p>';
+        });
+      }).catch(function(err){ msg.textContent = err.message; go.disabled = false; });
+    });
+    document.getElementById('msDl').addEventListener('click', function(){
+      msg.textContent = 'Preparing…';
+      fetch('/api/v1/site-metrics/master.xlsx', { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || 'Master-sites.xlsx';
+        return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Downloaded ' + fn; });
+      }).catch(function(err){ msg.textContent = err.message; });
+    });
+    document.getElementById('msGroup').addEventListener('change', function(){ masterState.group = this.value; drawMasterSheet(); });
+    document.getElementById('msQ').addEventListener('input', function(){
+      masterState.q = this.value; var pos = this.selectionStart; drawMasterSheet(); var n = document.getElementById('msQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {}
+    });
   }
 
   // ---- Customer logins: import login, email and password hash from the WordPress wp_users export (admin only) ----

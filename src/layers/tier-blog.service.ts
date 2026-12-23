@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { LAYER_REGISTRY } from './layers.registry';
+import { SiteMetricsService } from '../network/site-metrics.service';
 import { LayersService } from './layers.service';
 import { ClusterArticle } from './layer15.entities';
 import { countWords, sanitizeBlogHtml } from './blog-html';
@@ -33,6 +34,7 @@ export class TierBlogService implements OnModuleInit {
     @InjectRepository(ClusterArticle) private readonly articles: Repository<ClusterArticle>,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     private readonly layers: LayersService,
+    private readonly metrics: SiteMetricsService,
   ) {}
 
   // The tier blogs were first numbered 22-24 (now 23-25). The article code says the tier, so rows are put on the right Layer once, idempotently.
@@ -67,7 +69,7 @@ export class TierBlogService implements OnModuleInit {
   private row(b: TierBlog, full: boolean) {
     const r = WORD_RANGES[b.layerNo];
     return {
-      code: b.code, seq: b.seq, siteNo: b.siteNo, subSite: b.subSite, parentCode: b.parentCode, platform: b.platform, siteUrl: b.siteUrl, targetPageUrl: b.targetPageUrl,
+      code: b.code, seq: b.seq, siteNo: b.siteNo, subSite: b.subSite, parentCode: b.parentCode, platform: b.platform, siteUrl: b.siteUrl, ...this.metrics.brief(b.siteUrl), targetPageUrl: b.targetPageUrl,
       title: b.title, slug: b.slug, wordCount: b.wordCount, wordState: wordState(b.layerNo, b.wordCount), wordRange: r ? { min: r.min, max: r.max, label: r.label } : null,
       publishDate: b.publishDate, publishedUrl: b.publishedUrl, status: b.status,
       ...(full ? {
@@ -188,7 +190,7 @@ export class TierBlogService implements OnModuleInit {
     const pub = all.filter((b) => b.status === 'published');
     const complete = expected > 0 && pub.length === expected;
     const rows = complete ? pub.map((b) => ({ date: b.publishDate, code: b.code, platform: b.platform, siteUrl: b.siteUrl, title: b.title, words: b.wordCount, targetPage: b.targetPageUrl, publishedUrl: b.publishedUrl })) : [];
-    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows) : '', platforms: [], rows };
+    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows, (u) => this.metrics.cells(u)) : '', platforms: [], rows };
   }
 
   private async syncLayer(customerId: string, p: Project, layerNo: number) {
@@ -202,8 +204,8 @@ export class TierBlogService implements OnModuleInit {
   async removeByCustomer(customerId: string) { await this.repo.delete({ customerId }); }
 }
 
-export function finalTableHtml(layerNo: number, rows: Array<{ date: string | null; code: string; platform: string | null; siteUrl: string | null; title: string | null; words: number; targetPage: string | null; publishedUrl: string | null }>): string {
-  const cols = ['Date', 'Code', 'Platform', 'Blog title', 'Words', 'Links to', 'Published blog URL'];
-  const body = rows.map((r) => `<tr><td>${esc(r.date || '')}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.platform || '')}</td><td>${esc(r.title || '')}</td><td>${r.words || ''}</td><td>${r.targetPage ? `<a href="${esc(r.targetPage)}">${esc(r.targetPage)}</a>` : '—'}</td><td>${r.publishedUrl ? `<a href="${esc(r.publishedUrl)}">${esc(r.publishedUrl)}</a>` : '—'}</td></tr>`).join('');
+export function finalTableHtml(layerNo: number, rows: Array<{ date: string | null; code: string; platform: string | null; siteUrl: string | null; title: string | null; words: number; targetPage: string | null; publishedUrl: string | null }>, metrics?: (siteUrl: string | null) => { da: string; pa: string; ss: string }): string {
+  const cols = ['Date', 'Code', 'Platform', ...(metrics ? ['DA', 'PA', 'SS'] : []), 'Blog title', 'Words', 'Links to', 'Published blog URL'];
+  const body = rows.map((r) => `<tr><td>${esc(r.date || '')}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.platform || '')}</td>${metrics ? (() => { const x = metrics(r.siteUrl); return `<td>${x.da}</td><td>${x.pa}</td><td>${x.ss}</td>`; })() : ''}<td>${esc(r.title || '')}</td><td>${r.words || ''}</td><td>${r.targetPage ? `<a href="${esc(r.targetPage)}">${esc(r.targetPage)}</a>` : '—'}</td><td>${r.publishedUrl ? `<a href="${esc(r.publishedUrl)}">${esc(r.publishedUrl)}</a>` : '—'}</td></tr>`).join('');
   return `<table class="kp21-l11 kp21-l${layerNo}"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
 }

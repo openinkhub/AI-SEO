@@ -1,3 +1,4 @@
+import { SiteMetricsService } from './site-metrics.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -34,6 +35,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     @InjectRepository(NetworkReport) private readonly repo: Repository<NetworkReport>,
     @InjectRepository(NetworkReportNotice) private readonly notices: Repository<NetworkReportNotice>,
     @InjectRepository(NetworkReportSync) private readonly syncRepo: Repository<NetworkReportSync>,
+    private readonly metrics: SiteMetricsService,
   ) {}
 
   onModuleInit() {
@@ -226,7 +228,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     if (Number.isFinite(opts.maxScore)) qb.andWhere('r.score <= :m', { m: opts.maxScore });
     if (opts.q) qb.andWhere('(r.url LIKE :q OR r.title LIKE :q OR r.ref LIKE :q OR r.email LIKE :q)', { q: `%${opts.q.replace(/[%_]/g, '')}%` });
     const rows = await qb.orderBy('r.checkedAt', 'DESC').take(Math.min(2000, Math.max(1, opts.limit || 500))).getMany();
-    return rows.map((r) => ({ ...r, checkedAt: num(r.checkedAt) }));
+    return rows.map((r) => { const m = this.metrics.brief(r.site); return { ...r, da: m.da, pa: m.pa, ss: m.ss, checkedAt: num(r.checkedAt) }; });
   }
 
   async item(site: string, type: string, id: number) {

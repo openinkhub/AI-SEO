@@ -5,6 +5,7 @@ import { Project } from '../projects/project.entity';
 import { Customer } from '../customers/customer.entity';
 import { WebsitePage } from '../page-images/website-page.entity';
 import { todayInTz } from '../projects/month-cycle';
+import { SiteMetricsService } from '../network/site-metrics.service';
 import { LayersService } from './layers.service';
 import { WpLayerCopyService } from './wp-layer-copy.service';
 import { ConsolidatedRecord } from './consolidation.entities';
@@ -46,6 +47,7 @@ export class Layer15Service implements OnModuleInit {
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     private readonly layers: LayersService,
     private readonly copies: WpLayerCopyService,
+    private readonly metrics: SiteMetricsService,
   ) {}
 
   onModuleInit() {
@@ -263,7 +265,7 @@ export class Layer15Service implements OnModuleInit {
     const site = siteFor(r.tier, r.siteNo, r.subSite);
     const parent = this.parentSite(r);
     return {
-      platform: site?.name ?? r.platform, siteUrl: site?.url ?? r.siteUrl, siteKind: site?.kind || null, plannedUrl: plannedUrl(site, r.slug), parentPlatform: parent?.name || null, parentSiteUrl: parent?.url || null,
+      platform: site?.name ?? r.platform, siteUrl: site?.url ?? r.siteUrl, ...this.metrics.brief(site?.url ?? r.siteUrl), siteKind: site?.kind || null, plannedUrl: plannedUrl(site, r.slug), parentPlatform: parent?.name || null, parentSiteUrl: parent?.url || null,
       code: r.code, tier: r.tier, blogNo: r.blogNo, pageSlot: r.pageSlot, articleInPage: r.articleInPage, siteNo: r.siteNo, subSite: r.subSite, articleNo: r.articleNo, parentCode: r.parentCode,
       targetPageUrl: r.targetPageUrl, h1: r.h1, h2: r.h2, h3: r.h3, h4: r.h4, paa: r.paa, similar: r.similar, faq: r.faq, quora: r.quora, aiKeyword: r.aiKeyword, primaryKeyword: r.primaryKeyword, hierarchy: r.hierarchy,
       secondaryKeywords: r.secondaryKeywords, role: r.role, title: r.title, slug: r.slug, metaTitle: r.metaTitle, metaDescription: r.metaDescription, metaTags: r.metaTags,
@@ -288,7 +290,7 @@ export class Layer15Service implements OnModuleInit {
     const [rows, l12] = await Promise.all([this.ar.find({ where: where(project.id, layerNo), order: { seq: 'ASC' } }), this.l12Complete(project.id)]);
     if (!rows.length && (await this.copies.has(customerId, project.monthCode, layerNo))) return this.copies.customerTable(customerId, project.monthCode, layerNo);
     const complete = rows.length === expected && l12;
-    return { layer: layerNo, complete, month: project.monthCode, total: rows.length, expected, html: complete ? (layerNo >= 18 ? renderPlatformHtml(layerNo, rows) : renderClusterHtml(layerNo, rows)) : '', platforms: [] };
+    return { layer: layerNo, complete, month: project.monthCode, total: rows.length, expected, html: complete ? (layerNo >= 18 ? renderPlatformHtml(layerNo, rows, (u) => this.metrics.cells(u)) : renderClusterHtml(layerNo, rows)) : '', platforms: [] };
   }
 
   async removeByCustomer(customerId: string) {
@@ -318,14 +320,15 @@ export function renderClusterHtml(layerNo: number, rows: ClusterArticle[]): stri
 }
 
 // Layers 18-20 customer grid: which site publishes each article, what it links to and when.
-export function renderPlatformHtml(layerNo: number, rows: ClusterArticle[]): string {
+export function renderPlatformHtml(layerNo: number, rows: ClusterArticle[], metrics?: (siteUrl: string | null) => { da: string; pa: string; ss: string }): string {
   const tier3 = layerNo === 20;
-  const head = ['ID', 'Publishing Site', 'Site URL', tier3 ? 'Sub-site' : null, 'Article', 'Links To', 'Links To (site)', 'Anchor Text', 'Target Page', 'Primary Keyword', 'Title', 'Slug', 'Planned URL', 'Publish Date', 'Status'].filter((h): h is string => !!h);
+  const head = ['ID', 'Publishing Site', 'Site URL', metrics ? 'DA' : null, metrics ? 'PA' : null, metrics ? 'SS' : null, tier3 ? 'Sub-site' : null, 'Article', 'Links To', 'Links To (site)', 'Anchor Text', 'Target Page', 'Primary Keyword', 'Title', 'Slug', 'Planned URL', 'Publish Date', 'Status'].filter((h): h is string => !!h);
   const body = rows.map((r) => {
     const site = siteFor(r.tier, r.siteNo, r.subSite);
     const m = /^T([12])-S(\d+)/.exec(r.parentCode || '');
     const ps = m ? siteFor(parseInt(m[1], 10), parseInt(m[2], 10)) : null;
     const cells: unknown[] = [r.code, site?.name ?? r.platform, site?.url ?? r.siteUrl];
+    if (metrics) { const x = metrics(site?.url ?? r.siteUrl); cells.push(x.da, x.pa, x.ss); }
     if (tier3) cells.push(`B${r.subSite}`);
     cells.push(`A${r.articleNo}`, r.parentCode, ps ? ps.name : `Website blog ${r.parentCode || ''}`, r.anchorText, r.targetPageUrl, r.primaryKeyword, r.title, r.slug, plannedUrl(site, r.slug), r.publishDate, r.status);
     return '<tr>' + cells.map((c, i) => (i === 0 ? `<td><b>${esc(c)}</b></td>` : `<td>${dash(c)}</td>`)).join('') + '</tr>';
