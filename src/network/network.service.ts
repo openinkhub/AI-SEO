@@ -6,6 +6,7 @@ import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
 import { GUEST_SITE_LISTS } from '../layers/guest-sites';
 import { Credential, loadCredential } from './network-signer';
+import { getCallGate } from './call-limit';
 import { BATCH_SIZE, callSite, fanout, hostingFamily, NETWORK_PATHS, pausedHostings, pausedUntilOf, SiteResult } from './network-client';
 import { ArticleInput, registeredAtProblem, buildAccount, buildArticle, buildAuthor, buildBusiness, buildKeys, buildRemove, Built, loginEmail, NetworkOptions, REF_RE } from './network-map';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
@@ -338,6 +339,12 @@ export class NetworkService implements OnApplicationBootstrap {
 
   private async save(customerId: string, kind: string, r: SiteResult, ctx: SaveCtx = { auto: false }) {
     let row = await this.repo.findOne({ where: { customerId, kind, site: r.site } });
+    // Not sent because of the one-call-a-day limit: the last real answer of this site stays as it is (a created account stays "created", a
+    // rejection keeps its reason). Only a failed row is set to be tried again just after midnight. A site with no answer yet shows the limit message.
+    if (r.limited && row) {
+      if (row.status === 'error' && r.retryAt && !ctx.noRetry && AUTO_RETRY_ON && AUTO_KINDS.includes(kind)) { row.nextRetryAt = new Date(r.retryAt); await this.repo.save(row); }
+      return;
+    }
     if (!row) row = this.repo.create({ customerId, kind, site: r.site, keyEnc: null, publishEndpoint: null });
     const b = r.body ?? {};
     row.status = r.status;
@@ -367,6 +374,12 @@ export class NetworkService implements OnApplicationBootstrap {
   private markRetry(row: NetworkResult, kind: string, r: SiteResult, ctx: SaveCtx) {
     row.retries = ctx.auto ? (row.retries || 0) + 1 : 0;
     row.nextRetryAt = null; row.retryOpts = null;
+    // The daily limit held the call back: try again just after midnight (does not use up one of the automatic tries).
+    if (r.limited && r.retryAt && !ctx.noRetry && AUTO_RETRY_ON && AUTO_KINDS.includes(kind)) {
+      row.retries = ctx.auto ? Math.max(0, (row.retries || 1) - 1) : 0;
+      row.nextRetryAt = new Date(r.retryAt); row.retryOpts = JSON.stringify(ctx.opts ?? {}).slice(0, 2000);
+      return;
+    }
     if (r.ok || !r.transient || ctx.noRetry || !AUTO_RETRY_ON || !AUTO_KINDS.includes(kind) || row.retries >= AUTO_RETRY_MAX) return;
     row.nextRetryAt = new Date(Date.now() + AUTO_RETRY_MIN * 60000 * (row.retries + 1));
     row.retryOpts = JSON.stringify(ctx.opts ?? {}).slice(0, 2000);
@@ -388,6 +401,15 @@ export class NetworkService implements OnApplicationBootstrap {
 
   // One article to one site with its stored key. Used by the "send a test draft" button and, later, by the production layers.
   async publish(customerId: string, site: string, article: { title: string; content: string; status?: string }) {
+    // Same one-call-a-day rule as every other network call (type key-publish, per customer and site).
+    const gate = getCallGate();
+    if (gate) { const d = await gate.check(site, 'key-publish', customerId).catch(() => ({ block: false } as { block: boolean; reason?: string })); if (d.block) return { ok: false, http: 0, message: d.reason || 'Daily limit.', url: null }; }
+    const out = await this.publishWithKey(customerId, site, article);
+    if (gate) await gate.record(site, 'key-publish', customerId, out.http > 0 && out.http < 500 && out.http !== 429 ? 'done' : 'failed', out.http).catch(() => undefined);
+    return out;
+  }
+
+  private async publishWithKey(customerId: string, site: string, article: { title: string; content: string; status?: string }) {
     const row = await this.repo.findOne({ where: { customerId, kind: 'keys', site } });
     if (!row || !row.keyEnc || !row.publishEndpoint) throw new NotFoundException('This customer has no publishing key for that site yet.');
     const key = decryptJson<{ api_key: string }>(row.keyEnc)?.api_key;

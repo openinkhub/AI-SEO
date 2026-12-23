@@ -4,6 +4,8 @@ import { CustomersModule } from '../customers/customers.module';
 import { NetworkController } from './network.controller';
 import { NetworkArticle, NetworkArticleDoc } from './network-article.entity';
 import { NetworkResult } from './network-result.entity';
+import { NetworkCall } from './network-call.entity';
+import { CallLimitService } from './call-limit.service';
 import { NetworkJob } from './network-job.entity';
 import { NetworkSettings } from './network-settings.entity';
 import { NetworkService } from './network.service';
@@ -12,9 +14,9 @@ import { NetworkReport, NetworkReportNotice, NetworkReportSync } from './network
 import { NetworkNoticeController } from './network-notice.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync]), forwardRef(() => CustomersModule)],
-  providers: [NetworkService, NetworkReportsService],
+  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkCall, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync]), forwardRef(() => CustomersModule)],
+  providers: [NetworkService, NetworkReportsService, CallLimitService],
   controllers: [NetworkController, NetworkNoticeController],
-  exports: [NetworkService, NetworkReportsService],
+  exports: [NetworkService, NetworkReportsService, CallLimitService],
 })
 export class NetworkModule {}

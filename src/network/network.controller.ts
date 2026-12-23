@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NetworkReportsService } from './network-reports.service';
+import { CallLimitService } from './call-limit.service';
 import { NetworkKind, NetworkService, Scope } from './network.service';
 import { ArticleInput, NetworkOptions } from './network-map';
 
@@ -21,7 +22,11 @@ const KINDS: NetworkKind[] = ['account', 'author', 'profile', 'profile-remove', 
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/network')
 export class NetworkController {
-  constructor(private readonly service: NetworkService, private readonly reports: NetworkReportsService) {}
+  constructor(private readonly service: NetworkService, private readonly reports: NetworkReportsService, private readonly limit: CallLimitService) {}
+
+  // The one-call-a-day rule: today's counts per call type.
+  @Get('call-limit')
+  callLimit() { return this.limit.today(); }
 
   @Get('config')
   config() { return this.service.config(); }

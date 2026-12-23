@@ -1,14 +1,8 @@
 import { Credential, signedHeaders } from './network-signer';
+import { NETWORK_PATHS } from './network-paths';
+import { classify, getCallGate, outcomeOf } from './call-limit';
 
-export const NETWORK_PATHS = {
-  accounts: '/openink/v1/accounts',
-  ping: '/openink/v1/ping',
-  profiles: '/openink/v1/business-profiles',
-  authors: '/openink/v1/authors',
-  keys: '/openink/v1/api-keys',
-  articles: '/openink/v1/articles',
-  settings: '/openink/v1/settings',
-};
+export { NETWORK_PATHS };
 
 export interface SiteResult {
   site: string;
@@ -22,6 +16,9 @@ export interface SiteResult {
   transient?: boolean;
   // Not sent at all: this hosting account answered 503 / database errors a moment ago and is being left alone for a while.
   paused?: boolean;
+  // Not sent at all: the one-call-a-day limit (call-limit.ts). retryAt = when the next call is allowed (ms since 1970).
+  limited?: boolean;
+  retryAt?: number;
 }
 
 const OK_STATUSES = ['created', 'exists', 'ok', 'removed', 'kept', 'updated', 'unpublished', 'deleted', 'unchanged'];
@@ -58,11 +55,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // One signed request to one site. A fresh signature per site (its own timestamp).
 // A hosting-level failure (see SiteResult.transient) is sent again up to `retries` times, waiting a little longer each time.
 export async function callSite(site: string, method: 'GET' | 'POST', path: string, body: string, cred: Credential, timeoutMs = 45000, fetchImpl: typeof fetch = fetch, retries = 2): Promise<SiteResult> {
+  // One call a day per site, call type and subject (see call-limit.ts). A failure of the limit store never stops a call.
+  const gate = getCallGate();
+  const kind = gate ? classify(method, path, body) : null;
+  if (gate && kind) {
+    try {
+      const d = await gate.check(site, kind.type, kind.subject);
+      if (d.block) return { site, http: 0, ok: false, status: 'error', message: d.reason || 'Daily limit.', body: null, limited: true, retryAt: d.retryAt };
+    } catch { /* fail open */ }
+  }
   let r = await callSiteOnce(site, method, path, body, cred, timeoutMs, fetchImpl);
   for (let i = 0; i < retries && r.transient; i++) {
     await sleep(3000 * (i + 1));
     r = await callSiteOnce(site, method, path, body, cred, timeoutMs, fetchImpl);
   }
+  if (gate && kind) { try { await gate.record(site, kind.type, kind.subject, outcomeOf(r), r.http); } catch { /* ignore */ } }
   return r;
 }
 

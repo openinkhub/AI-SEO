@@ -146,7 +146,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
           const n = meta.get(s)!; st.done++;
           if (r.http === 200 && (r.body as any)?.status === 'ready') { try { await this.store(s, (r.body as any).report); st.stored++; } catch (e: any) { st.errors.push(`${s}: ${e.message}`); } }
           if (r.http === 200 || r.http === 404) await this.notices.delete({ id: n.id });
-          else if (r.http !== 202) st.errors.push(`${s} notice ${n.type} ${n.itemId}: ${r.message}`);
+          else if (r.http !== 202 && !r.limited) st.errors.push(`${s} notice ${n.type} ${n.itemId}: ${r.message}`); // limited = already fetched today; the notice stays queued for tomorrow
         }
       }
       // 2) sweep: everything checked since the last successful sweep of each site (pages of 200)
@@ -163,6 +163,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
             if (!sync) sync = this.syncRepo.create({ site: s, since: '0', lastOk: '0', lastError: '' });
             const list = (r.body as any)?.reports;
             if (r.http !== 200 || !Array.isArray(list)) {
+              if (r.limited) { if (!finished.has(s)) { finished.add(s); st.done++; } continue; } // the sweep of this site was already made today
               sync.lastError = txt(`HTTP ${r.http} ${r.message}`, 400); await this.syncRepo.save(sync);
               st.errors.push(`${s} list: ${sync.lastError}`); if (!finished.has(s)) { finished.add(s); st.done++; } continue;
             }
