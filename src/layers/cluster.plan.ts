@@ -93,6 +93,20 @@ export function slugOf(s: string, max = 60): string {
   const base = norm(s).split(' ').filter(Boolean).join('-');
   return cutWords(base.replace(/-/g, ' '), max).replace(/ /g, '-');
 }
+// URL slug = the whole primary keyphrase + up to 3 distinguishing words of the title (the SEO check wants the keyphrase in the slug; max 70 characters).
+const SLUG_SKIP = new Set(['a', 'an', 'the', 'of', 'to', 'for', 'and', 'or', 'in', 'on', 'at', 'is', 'are', 'it', 'your', 'you', 'how', 'what', 'why', 'see', 'with', 'by', 'this', 'that']);
+export function slugWithKeyphrase(title: string, kw: string, max = 70): string {
+  const kwSlug = slugOf(kw || title, max);
+  if (!kw) return kwSlug;
+  const have = new Set(kwSlug.split('-'));
+  let out = kwSlug; let added = 0;
+  for (const w of norm(title).split(' ')) {
+    if (!w || have.has(w) || SLUG_SKIP.has(w)) continue;
+    if (added >= 3 || (out + '-' + w).length > max) break;
+    out += '-' + w; have.add(w); added++;
+  }
+  return out;
+}
 const addDays = (iso: string, n: number): string => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   const base = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : Date.now();
@@ -271,6 +285,15 @@ const FORMS: Record<string, FormSpec> = {
     introRest: 'This article shares what we see locally, the results customers get and what to ask before you decide.',
     outline: ['2|Why local experience matters', '2|What customers ask us', '3|{quora}', '2|Results and proof', '3|{h4}', '2|How {brand} can help', '2|Frequently asked questions', '3|{faq}'],
   },
+  review: {
+    role: 'review', angle: 'Costs, options and what to expect, for readers ready to choose', objective: 'Support the buying decision and send readers to the target page', words: 1100, schema: 'Article', intent: 'Commercial',
+    hooks: ['{Kw}: Costs, Options and What to Expect', '{Kw}: Reviews, Prices and Our Verdict', '{Kw}: What You Pay and What You Get'],
+    lead: ['Comparing {kw}? See the costs, the options and what you get for the price.', 'Weighing up {kw}: costs, options and our verdict.'],
+    value: 'An honest review from {brand}.', cta: 'See the options.',
+    intro: ['Choosing {kw} is a big decision, and the price is only part of it.', 'Before you choose {kw}, it helps to see what each option costs and delivers.'],
+    introRest: 'This review from {brand} sets out the costs, the options and what past customers say, then gives a clear verdict on who each option suits.',
+    outline: ['2|What {kw} costs', '2|The main options: {h2}', '3|{similar}', '2|What you get for the price', '3|{h4}', '2|Reviews and results', '2|Who each option suits', '2|Frequently asked questions', '3|{faq}', '3|{paa}', '2|Our verdict'],
+  },
   explainer: {
     role: 'explainer', angle: 'Clear explanation of the topic as an AI-answer style article', objective: 'Earn citations in AI answers and pass authority to the parent article', words: 0, schema: 'Article',
     hooks: ['{Kw}: A Clear Explanation', '{Kw} Explained Simply', '{Kw}: What You Need to Know'],
@@ -327,6 +350,12 @@ const FORMS: Record<string, FormSpec> = {
   },
 };
 const BLOG_FORMS = ['pillar', 'howto', 'comparison', 'faq', 'local'];
+// Validate the intent of the keyphrase first, then give the article a form of the same intent: a Commercial or Transactional keyphrase
+// ("best ...", "cost of ...", "book ...") never gets the step-by-step how-to form (guest sites flag "reads as How-to, keyphrase suggests Commercial").
+export function formFor(form: string, kw: string): string {
+  const i = intentOf(kw);
+  return form === 'howto' && (i === 'Commercial' || i === 'Transactional') ? 'review' : form;
+}
 // article N of a site: keyword | AI search prompt | long-tail | similar product/service | People Also Ask | FAQ
 const TIER_FORMS = ['explainer', 'question', 'longtail', 'alternatives', 'community', 'faqround'];
 // Blog length rules: Website Blog 1000-1200, Tier 1 800-1000, Tier 2 600-800, Tier 3 600 (targets are the middle of each range).
@@ -438,7 +467,7 @@ export function planCluster(input: ClusterInput): { articles: ArticleDraft[]; ch
       const blogNo = p * CLUSTER.perPage + a;
       const h1 = fallbackKw(p);
       const primary = a === 1 ? h1 : m.h2?.text || h1;
-      const form = BLOG_FORMS[a - 1];
+      const form = formFor(BLOG_FORMS[a - 1], primary);
       const map = { h2: m.h2?.text || '', h3: m.h3?.text || '', h4: m.h4?.text || '', paa: m.paa?.text || '', similar: m.similar?.text || '', faq: m.faq?.text || '', quora: '' };
       const page = input.pages[p];
       const b = writeBrief({ form, kw: primary, root: h1, brand, page: page.name || page.h1 || '', map, variant: blogNo, audience, secondary: [h1, map.h2, map.h3], tier: 0 });
@@ -453,7 +482,7 @@ export function planCluster(input: ClusterInput): { articles: ArticleDraft[]; ch
         h1, h2: map.h2 || null, h3: map.h3 || null, h4: map.h4 || null, paa: map.paa || null, similar: map.similar || null, faq: map.faq || null, quora: null, aiKeyword: null,
         primaryKeyword: primary, hierarchy: a === 1 ? 'H1' : m.h2?.tag === 'M' ? 'L11' : m.h2?.tag || 'H2', secondaryKeywords: [h1, map.h2, map.h3].filter((x) => x && norm(x) !== norm(primary)),
         sources: src,
-        role: b.f.role, title: b.title, slug: slugOf(b.title), metaTitle: b.metaTitle, metaDescription: b.metaDescription, metaTags: b.tags,
+        role: b.f.role, title: b.title, slug: slugWithKeyphrase(b.title, primary), metaTitle: b.metaTitle, metaDescription: b.metaDescription, metaTags: b.tags,
         intentType: intent, journeyStage: journeyOf(intent), objective: b.f.objective, angle: b.f.angle, audience, tone: TONE, intro: b.intro, outline: b.outline,
         wordTarget: b.f.words, placementRules: PLACEMENT, anchorText: null,
         linkPlan: [
@@ -501,7 +530,7 @@ export function planCluster(input: ClusterInput): { articles: ArticleDraft[]; ch
       h1: null, h2: map.h2 || null, h3: map.h3 || null, h4: map.h4 || null, paa: map.paa || null, similar: map.similar || null, faq: map.faq || null, quora: map.quora || null, aiKeyword: m.l4?.text || null,
       primaryKeyword: kw, hierarchy: typeKey === 'h2' ? (sup?.tag === 'M' ? 'L11' : 'L14') : FIELD_TAG[typeKey], secondaryKeywords: [root.primaryKeyword, parent.primaryKeyword].filter((x, i, a) => norm(x) !== norm(kw) && a.findIndex((y) => norm(y) === norm(x)) === i),
       sources: src,
-      role: b.f.role, title: b.title, slug: slugOf(b.title), metaTitle: b.metaTitle, metaDescription: b.metaDescription, metaTags: b.tags,
+      role: b.f.role, title: b.title, slug: slugWithKeyphrase(b.title, kw), metaTitle: b.metaTitle, metaDescription: b.metaDescription, metaTags: b.tags,
       intentType: intent, journeyStage: journeyOf(intent), objective: b.f.objective, angle: b.f.angle, audience, tone: TONE, intro: b.intro, outline: b.outline,
       wordTarget: TIER_WORDS[tier], placementRules: PLACEMENT, anchorText: anchor,
       linkPlan: [{ role: 'parent', toCode: parent.code, targetUrl: null, anchor, rel: 'dofollow', position: tier === 1 ? 'paragraph 2' : 'paragraph 3' }],
