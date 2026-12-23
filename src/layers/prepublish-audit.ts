@@ -150,7 +150,8 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   add('KPI-210', 'consecutive', 'Content', `No ${S.sameStartMax} sentences in a row start with the same word`, worst < S.sameStartMax ? 'pass' : 'warn', worst >= S.sameStartMax ? `${worst} sentences in a row start with "${runWord}".` : 'Good variety.');
   const nImgAll = imgs.length + (i.imageUrl ? 1 : 0);
   const per = nImgAll ? Math.round(words / nImgAll) : words;
-  add('KPI-213', 'img_ratio', 'Images', `About one image per 300-${S.imageWordsPer} words`, per <= S.imageWordsPer ? 'pass' : 'warn', `${nImgAll} image(s), one per ${per} words.`);
+  // Each guest blog carries ONE image (its featured image): that is the rule for these blogs, so one image per blog passes whatever the length.
+  add('KPI-213', 'img_ratio', 'Images', 'One image per blog (the featured image)', nImgAll >= 1 ? 'pass' : 'warn', nImgAll >= 1 ? `${nImgAll} image(s) in the blog.` : `No image: add the featured image (${per} words without one).`);
   const bad = NON_INCLUSIVE.filter(([re]) => re.test(plain));
   add('KPI-043', 'inclusive', 'Content', 'Inclusive language (no non-inclusive terms)', bad.length ? 'warn' : 'pass', bad.length ? bad.map(([, s]) => s).join('; ') : 'None found.');
   const promo = plain.match(PROMO_RE);
