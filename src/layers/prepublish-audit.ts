@@ -14,6 +14,7 @@ export interface AuditResult {
 
 export interface AuditInput {
   type?: string | null; // ArticleType: guest_post (default), backlink_1000, website_blog, seo_blog, article
+  slug?: string | null; // the address chosen in the sheet (guest posts move the post to it); without it the site builds the address from the title
   title: string; seoTitle?: string | null; metaDescription?: string | null; excerpt?: string | null; keyword?: string | null; secondary?: string | null; content: string;
   targetHost?: string | null; targetUrl?: string | null; outboundUrl?: string | null; sourceName?: string | null; nofollow?: boolean | null;
   imageUrl?: string | null; imageAlt?: string | null; aeo?: string | null; faq?: { q: string; a: string }[] | null; wordTarget?: number | null;
@@ -74,7 +75,8 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const sentences = sentencesOf(text(html.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ').replace(/([^.!?\s])\s*<\/(li|p)>/gi, '$1.</$2>')));
   const wordsArr = plain.split(/\s+/).filter(Boolean);
   const nPlain = norm(plain);
-  const slug = t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-');
+  const titleSlug = t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s-]/g, '').trim().replace(/[\s-]+/g, '-');
+  const slug = (i.slug || '').trim().toLowerCase() || titleSlug;
   const firstP = text((html.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i) || [])[1] || '');
   const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
 
@@ -89,7 +91,7 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   add('KPI-011', 'title_h1', 'Title & meta', 'SEO title and H1 name the same subject', align >= 50 ? 'pass' : 'warn', align >= 50 ? 'Same subject.' : `Only ${align}% of the H1 words are in the SEO title.`);
   add('KPI-008', 'kw_set', 'Title & meta', 'One clear primary keyphrase', kw ? 'pass' : 'fail', kw ? `"${i.keyword}".` : 'No target keyword in the sheet.');
   const slugOk = slug.length <= S.slugMax && kwTok.length > 0 && kwTok.every((w) => slug.includes(w));
-  add('KPI-006', 'slug', 'URL', `Address is short and has the keyphrase (up to ${S.slugMax} characters)`, slugOk ? 'pass' : 'warn', `/${slug}/ (${slug.length} characters${kwTok.length && !kwTok.every((w) => slug.includes(w)) ? ', keyphrase not fully in it' : ''}). The site builds the address from the title: a shorter title gives a shorter address.`);
+  add('KPI-006', 'slug', 'URL', `Address is short and has the keyphrase (up to ${S.slugMax} characters)`, slugOk ? 'pass' : 'warn', `/${slug}/ (${slug.length} characters${kwTok.length && !kwTok.every((w) => slug.includes(w)) ? ', keyphrase not fully in it' : ''}). ${i.slug ? 'This is the address from the sheet (Slug column).' : 'The site builds the address from the title: a shorter title gives a shorter address.'}`);
   add('KPI-006', 'slug_chars', 'URL', 'Address is lowercase with hyphens', /^[a-z0-9-]+$/.test(slug) ? 'pass' : 'warn', 'The site writes it in lowercase with hyphens.');
   const ex = (i.excerpt || '').trim();
   add('KPI-037', 'excerpt', 'Title & meta', `Excerpt after the H1 (${S.excerptMin}-${S.excerptMax} characters)`, ex.length >= S.excerptMin && ex.length <= S.excerptMax ? 'pass' : 'warn', ex ? `${ex.length} characters.` : 'No excerpt in the sheet.');

@@ -1,5 +1,25 @@
 exec(open('/home/claude/tpl/helpers.py').read())
 
+PUNCT = [',', '.', '?', '!', ':', ';', '(', ')', '-', '"', "'", '/', '&']
+def clean(expr):
+    # the text in lower case with punctuation turned into spaces, padded, so whole words can be searched like the Engine does
+    e = f'LOWER({expr})'
+    for ch in PUNCT: e = f'SUBSTITUTE({e},"{ch.replace(chr(34), chr(34) * 2)}"," ")'
+    return f'" "&{e}&" "'
+def anyword(words, expr):
+    arr = '{' + ','.join('"' + w + '"' for w in words) + '}'
+    return f'SUMPRODUCT(--ISNUMBER(SEARCH({arr},{expr})))>0'
+INTENT_LOCAL = [' near me ', ' nearby ', ' open now ']
+INTENT_TRANS = [' buy ', ' book ', ' booking ', ' hire ', ' order ', ' appointment ', ' quote ', ' get a ', ' call ', ' contact ', ' enquire ', ' enquiry ']
+INTENT_COMM = [' best ', ' top ', ' vs ', ' versus ', ' compare ', ' comparison ', ' review ', ' reviews ', ' price ', ' prices ', ' pricing ', ' cost ', ' costs ', ' cheap ', ' affordable ',
+               ' package ', ' packages ', ' service ', ' services ', ' company ', ' companies ', ' agency ', ' agencies ', ' alternative ', ' alternatives ',
+               ' hospital ', ' doctor ', ' clinic ', ' surgeon ', ' specialist ']
+CTA_WORDS = [' book ', ' call ', ' contact ', ' visit ', ' schedule ', ' consult ', ' enquire ', ' inquire ', ' appointment ', ' learn ', ' find out ', ' reach out ', ' check ', ' explore ', ' start ',
+             ' discover ', ' read ', ' know ', ' understand ', ' see ', ' meet ', ' get in touch ']
+GENERIC_ANCHORS = '{"click here","here","read more","learn more","link","this link","this page","website","more","this"}'
+AUTH_PARTS = ['.gov', '.edu', '.org', '.ac.', '.nic.in', 'who.int', 'wikipedia.org', 'nhs.uk', 'mayoclinic', 'clevelandclinic', 'medlineplus', 'iso.org']
+NCH = 29   # number of pre-publishing checks on the tracker
+
 def build(N):
     P = PLANS[N]['pages']; LAY = PLANS[N]['layer']; PFX = f'gp{N}'
     PER = N // P                       # blogs per primary keyword
@@ -26,6 +46,7 @@ def build(N):
         'G': ('Status', ['Pending', 'Outline', 'Draft', 'SEO review', 'Ready to upload', 'Uploaded', 'Published']),
         'H': ('Priority', ['Highest', 'High', 'Medium', 'Low']),
         'I': ('Yes / No', ['Yes', 'No']),
+        'K': ('Article form', ['Review / best-of', 'Comparison', 'Pillar guide', 'Local guide', 'FAQ round-up', 'Explainer', 'How-to guide']),
         'J': ('Category (suggestions)', ['Pillar', 'Product / Model', 'Comparison', 'Location', 'Destination Guide', 'How-to Guide', 'Pricing / Cost', 'Safety', 'Community', 'FAQ']),
     }
     for col, (h, vals) in lists.items():
@@ -61,7 +82,7 @@ def build(N):
         ('Target URLs entered', f"=COUNTA({PGS}!$D${PG0}:$D${PGL})", None),
         ('Secondary keywords entered (up to ' + str(N) + ')', f"=COUNTA({K}!$B${SK0}:$B${SKL})", None),
         ('Blogs with a title', f"=COUNTA({M}!$E${MR0}:$E${MRL})", None),
-        ('Blogs ready to upload (all 15 checks passed)', f'=COUNTIF({TK}!$Y${R0}:$Y${RL},"Ready")', None),
+        (f'Blogs ready to upload (all {NCH} checks passed)', f'=COUNTIF({TK}!${L(10 + NCH)}${R0}:${L(10 + NCH)}${RL},"Ready")', None),
         ('Blogs uploaded', f'=COUNTIF({TK}!$E${R0}:$E${RL},"Uploaded")', None),
         ('Blogs published', f'=COUNTIF({TK}!$E${R0}:$E${RL},"Published")', None),
         ('Estimated total words', f"=SUM({M}!$Q${MR0}:$Q${MRL})", None),
@@ -137,9 +158,10 @@ def build(N):
         cell(ms, r, 3, f'=COUNTIF($I${MR0}:$I${MRL},A{r})', 'auto', align=center); cell(ms, r, 4, PER, 'auto', align=center)
         cell(ms, r, 5, f'=IF({PGS}!D{PG0 + i - 1}="","(enter in 02 Website Pages)",{PGS}!D{PG0 + i - 1})', 'auto')
     heads = [('Blog #', 7), ('Guest-post site (fixed)', 30), ('Post Ref (auto)', 30), ('Blog Topic', 34), ('Blog Title (H1 / post title)', 52), ('SEO Title (30-60 chars)', 44), ('Meta Description (120-160 chars)', 56),
-             ('URL Slug', 34), (f'Primary # (1-{P})', 10), ('Primary Keyword (auto)', 32), ('Target Web URL (auto)', 46), ('Secondary Keyword (from list)', 32), ('Additional keywords (optional)', 30), ('Category', 20), ('Featured Image URL', 38),
-             ('Image Alt Text', 30), ('Word Count Target (min 600)', 12), ('AEO Direct Answer (1-2 sentences)', 52), ('Excerpt / Key Takeaway', 46), ('Priority', 11), ('Word file name (auto)', 40)]
-    header(ms, MH, heads, auto_cols=(3, 10, 11, 21))
+             ('URL Slug', 34), (f'Primary # (1-{P})', 10), ('Primary Keyword (auto)', 32), ('Target Web URL (auto)', 46), ('Secondary Keyword (from list)', 32), ('Additional keywords (optional)', 30), ('Category', 20), ('Featured Image URL (not used: the picture is in the Word file)', 20),
+             ('Image Alt Text (10-125 chars, describe the picture)', 30), ('Word Count Target (min 600)', 12), ('AEO Direct Answer (30-80 words)', 52), ('Excerpt / Key Takeaway (50-300 chars)', 46), ('Priority', 11), ('Word file name (auto)', 40),
+             ('Search intent (auto, from keyphrase + title)', 18), ('Article form (must fit the intent)', 22)]
+    header(ms, MH, heads, auto_cols=(3, 10, 11, 21, 22))
     for i, site in enumerate(SITES[:N], 1):
         r = mrow(i)
         slug = re.sub(r'[^a-z0-9]+', '-', site.replace('https://', '').lower()).rstrip('-')
@@ -151,9 +173,14 @@ def build(N):
         for c in range(12, 21): cell(ms, r, c)
         cell(ms, r, 17, 1000, fmt='#,##0')
         cell(ms, r, 21, f'=IF(H{r}="","",TEXT(A{r},"00")&"-"&H{r}&".docx")', 'auto')
+        kt = clean(f'J{r}&" "&E{r}')
+        cell(ms, r, 22, f'=IF(J{r}="","",IF({anyword(INTENT_LOCAL, kt)},"Local",IF({anyword(INTENT_TRANS, kt)},"Transactional",IF({anyword(INTENT_COMM, kt)},"Commercial","Informational"))))', 'auto', align=center)
+        cell(ms, r, 23)
     dv_list(ms, f'I{MR0}:I{MRL}', pgl)
     dv_list(ms, f'L{MR0}:L{MRL}', f"={K}!$B${SK0}:$B${SKL}", strict=False)
     dv_list(ms, f'N{MR0}:N{MRL}', ref('J'), strict=False); dv_list(ms, f'T{MR0}:T{MRL}', ref('H'))
+    dv_list(ms, f'W{MR0}:W{MRL}', ref('K'))
+    ms.column_dimensions['O'].hidden = True
     dn = DataValidation(type='whole', operator='greaterThanOrEqual', formula1='600', allow_blank=True, showErrorMessage=True, errorTitle='Word count', error='At least 600 words.'); ms.add_data_validation(dn); dn.add(f'Q{MR0}:Q{MRL}')
     for col, lo, hi in (('F', 30, 60), ('G', 120, 160)):
         ms.conditional_formatting.add(f'{col}{MR0}:{col}{MRL}', FormulaRule(formula=[f'AND({col}{MR0}<>"",OR(LEN({col}{MR0})>{hi},LEN({col}{MR0})<{lo}))'], fill=PatternFill('solid', start_color='F8D7DA')))
@@ -163,7 +190,7 @@ def build(N):
     lp = wb.create_sheet('04 Link Plan')
     title(lp, 'Link Plan - anchor text, target URL, outbound and source links (one row per blog)', 'Anchor Text + Target Web URL is the backlink to the customer. Outbound Link and Preferred Source Link point to other trusted sites. The backlink must be DoFollow.')
     heads = [('Blog #', 7), ('Guest-post site (auto)', 28), ('Primary Keyword (auto)', 30), ('Target Page # (auto)', 9), ('Target Web URL (auto)', 46), ('Anchor Text', 30), ('Anchor Type', 14), ('Link Type', 11), ('Placement', 15),
-             ('Outbound Link URL (other site)', 46), ('Outbound Anchor Text', 28), ('Preferred Source Link (https://...)', 46), ('Source Name / Publisher', 26), ('2nd Page # (optional)', 9), ('2nd Target URL (auto)', 40), ('2nd Anchor Text', 28)]
+             ('Outbound Link URL (the ONLY external link)', 46), ('Outbound Anchor Text', 28), ('(not used)', 9), ('Source Name / Publisher (plain text, not linked)', 26), ('(not used)', 9), ('(not used)', 9), ('(not used)', 9)]
     header(lp, 3, heads, auto_cols=(2, 3, 4, 5, 15))
     for i in range(1, N + 1):
         r = R0 + i - 1; m = mrow(i)
@@ -176,6 +203,7 @@ def build(N):
     dv_list(lp, f'N{R0}:N{RL}', pgl); dv_list(lp, f'G{R0}:G{RL}', ref('D')); dv_list(lp, f'H{R0}:H{RL}', ref('E')); dv_list(lp, f'I{R0}:I{RL}', ref('F'))
     for col in ('J', 'L'):
         d = DataValidation(type='custom', formula1=f'=LEFT({col}{R0},4)="http"', allow_blank=True, showErrorMessage=True, errorTitle='Link', error='Start the address with https://'); lp.add_data_validation(d); d.add(f'{col}{R0}:{col}{RL}')
+    for c_ in 'LNOP': lp.column_dimensions[c_].hidden = True
     lp.freeze_panes = 'C4'
 
     # ---------------- 05 FAQ ----------------
@@ -205,41 +233,60 @@ def build(N):
 
     # ---------------- 07 Tracker & Checks ----------------
     tk = wb.create_sheet('07 Tracker & Checks')
-    title(tk, 'Content Tracker and Pre-publishing Checks', 'Fill Writer, Status and the published details. The grey check columns turn into a tick when the matching field is complete. A blog is "Ready" when all 15 checks pass.')
-    heads = [('Blog #', 7), ('Guest-post site (auto)', 28), ('Blog Title (auto)', 44), ('Writer', 16), ('Status', 15), ('Draft Date', 12), ('Published URL', 40), ('Published Date', 12),
-             ('Title set', 8), ('SEO title 30-60', 9), ('Meta 120-160', 9), ('Primary keyword in SEO title', 10), ('Primary keyword in meta', 10), ('Secondary keyword set', 10), ('Anchor + Target URL', 10), ('Link is DoFollow', 9),
-             ('Target URL on customer site', 11), ('Outbound link', 9), ('Source link', 9), ('FAQ 5+ answered', 9), ('Image URL + alt', 9), ('Word target 600+', 9), ('Slug valid', 8), ('Checks passed (of 15)', 10), ('Ready?', 10)]
-    # columns: I..W are the 15 checks (9..23), X passed (24), Y ready (25)
-    header(tk, 3, heads, auto_cols=tuple([2, 3] + list(range(9, 26))))
+    title(tk, 'Content Tracker and Pre-publishing Checks', f'Fill Writer, Status and the published details. The grey check columns turn into a tick when the matching field passes the same rule the Engine audit uses. A blog is "Ready" when all {NCH} checks pass.')
+    wcount = lambda x: f'(LEN(TRIM({x}))-LEN(SUBSTITUTE(TRIM({x})," ",""))+1)'
+    hostc = 'Dashboard!$B$11'
+    faqA, faqE, faqD, faqF = f"'05 FAQ'!$A$4:$A${fq_last}", f"'05 FAQ'!$E$4:$E${fq_last}", f"'05 FAQ'!$D$4:$D${fq_last}", f"'05 FAQ'!$F$4:$F${fq_last}"
+    def checks_of(i, r, m):
+        kw = f'LOWER(TRIM({M}!J{m}))'
+        return [
+            ('Title set', 8, f'{M}!E{m}<>""'),
+            ('SEO title 30-60', 9, f'AND(LEN({M}!F{m})>=30,LEN({M}!F{m})<=60)'),
+            ('Keyphrase in SEO title', 10, f'AND({M}!J{m}<>"",ISNUMBER(SEARCH({kw},LOWER({M}!F{m}))))'),
+            ('Meta 120-160', 9, f'AND(LEN({M}!G{m})>=120,LEN({M}!G{m})<=160)'),
+            ('Keyphrase in meta', 10, f'AND({M}!J{m}<>"",ISNUMBER(SEARCH({kw},LOWER({M}!G{m}))))'),
+            ('Meta has an action word', 10, f'AND({M}!G{m}<>"",{anyword(CTA_WORDS, clean(f"{M}!G{m}"))})'),
+            ('Keyphrase in blog title', 10, f'AND({M}!J{m}<>"",ISNUMBER(SEARCH({kw},LOWER({M}!E{m}))))'),
+            ('Slug: lowercase, hyphens, up to 75', 11, f'AND({M}!H{m}<>"",{M}!H{m}=LOWER({M}!H{m}),ISERROR(SEARCH(" ",{M}!H{m})),ISERROR(SEARCH("_",{M}!H{m})),LEN({M}!H{m})<=75)'),
+            ('Slug holds the whole keyphrase', 11, f'AND({M}!J{m}<>"",{M}!H{m}<>"",ISNUMBER(SEARCH(SUBSTITUTE({kw}," ","-"),{M}!H{m})))'),
+            ('Excerpt 50-300 chars', 9, f'AND(LEN({M}!S{m})>=50,LEN({M}!S{m})<=300)'),
+            ('AEO answer 30-80 words', 9, f'AND({M}!R{m}<>"",{wcount(f"{M}!R{m}")}>=30,{wcount(f"{M}!R{m}")}<=80)'),
+            ('Word target 600+', 9, f'AND(ISNUMBER({M}!Q{m}),{M}!Q{m}>=600)'),
+            ('Secondary keyword set', 10, f'{M}!L{m}<>""'),
+            ('Secondary keyword used once', 10, f'AND({M}!L{m}<>"",COUNTIF({M}!$L${MR0}:$L${MRL},{M}!L{m})=1)'),
+            ('SEO title and meta unique', 10, f'AND({M}!F{m}<>"",COUNTIF({M}!$F${MR0}:$F${MRL},{M}!F{m})=1,COUNTIF({M}!$G${MR0}:$G${MRL},{M}!G{m})=1)'),
+            ('Article form fits the intent', 11, f'AND({M}!W{m}<>"",IF(OR({M}!V{m}="Commercial",{M}!V{m}="Transactional",{M}!V{m}="Local"),AND({M}!W{m}<>"How-to guide",ISERROR(SEARCH("how to",{M}!E{m}))),TRUE))'),
+            ('Anchor text descriptive (1-8 words)', 11, f'AND({LP}!F{r}<>"",LEFT({LP}!E{r},4)="http",{wcount(f"{LP}!F{r}")}<=8,ISERROR(MATCH(LOWER(TRIM({LP}!F{r})),{GENERIC_ANCHORS},0)))'),
+            ('Link is DoFollow', 9, f'{LP}!H{r}="DoFollow"'),
+            ('Target URL on customer site', 11, f'AND({hostc}<>"",LEFT({LP}!E{r},4)="http",ISNUMBER(SEARCH({hostc},LOWER({LP}!E{r}))))'),
+            ('Only ONE link to the customer', 11, f'AND({LP}!L{r}="",{LP}!N{r}="",{LP}!P{r}="")'),
+            ('Outbound link on another site', 11, f'AND(LEFT({LP}!J{r},5)="https",{hostc}<>"",ISERROR(SEARCH({hostc},LOWER({LP}!J{r}))))'),
+            ('Outbound source is authoritative', 11, f'AND({LP}!J{r}<>"",{anyword(AUTH_PARTS, f"LOWER({LP}!J{r})")})'),
+            ('Source name written', 9, f'LEN(TRIM({LP}!M{r}))>=3'),
+            ('Image alt 10-125, not just the keyphrase', 11, f'AND(LEN({M}!P{m})>=10,LEN({M}!P{m})<=125,LOWER(TRIM({M}!P{m}))<>{kw})'),
+            ('FAQ 5+ answered', 9, f'COUNTIFS({faqA},A{r},{faqE},"<>")>=5'),
+            ('FAQ answers 40-60 words', 10, f'COUNTIFS({faqA},A{r},{faqF},">=40",{faqF},"<=60")=COUNTIFS({faqA},A{r},{faqE},"<>")'),
+            ('FAQ questions end with ?', 10, f'COUNTIFS({faqA},A{r},{faqD},"*~?")>=COUNTIFS({faqA},A{r},{faqE},"<>")'),
+            ('Anchor text differs from outbound anchor', 11, f'LOWER(TRIM({LP}!F{r}))<>LOWER(TRIM({LP}!K{r}))'),
+            ('Primary # valid', 8, f'AND(ISNUMBER({M}!I{m}),{M}!I{m}>=1,{M}!I{m}<={P})'),
+        ]
+    probe = checks_of(1, R0, mrow(1)); assert len(probe) == NCH, len(probe)
+    heads = [('Blog #', 7), ('Guest-post site (auto)', 28), ('Blog Title (auto)', 44), ('Writer', 16), ('Status', 15), ('Draft Date', 12), ('Published URL', 40), ('Published Date', 12)] + \
+            [(h, w) for h, w, _ in probe] + [(f'Checks passed (of {NCH})', 10), ('Ready?', 10)]
+    header(tk, 3, heads, auto_cols=tuple([2, 3] + list(range(9, 11 + NCH))))
+    c1, cN = L(9), L(8 + NCH); cP, cR = L(9 + NCH), L(10 + NCH)
     for i in range(1, N + 1):
         r = R0 + i - 1; m = mrow(i)
         cell(tk, r, 1, i, 'auto', align=center); cell(tk, r, 2, f'={M}!B{m}', 'auto'); cell(tk, r, 3, f'=IF({M}!E{m}="","",{M}!E{m})', 'auto')
         cell(tk, r, 4); cell(tk, r, 5, 'Pending'); cell(tk, r, 6, fmt='dd-mmm-yyyy'); cell(tk, r, 7); cell(tk, r, 8, fmt='dd-mmm-yyyy')
-        checks = [
-            f'{M}!E{m}<>""',
-            f'AND(LEN({M}!F{m})>=30,LEN({M}!F{m})<=60)',
-            f'AND(LEN({M}!G{m})>=120,LEN({M}!G{m})<=160)',
-            f'AND({M}!J{m}<>"",ISNUMBER(SEARCH(LOWER({M}!J{m}),LOWER({M}!F{m}))))',
-            f'AND({M}!J{m}<>"",ISNUMBER(SEARCH(LOWER({M}!J{m}),LOWER({M}!G{m}))))',
-            f'{M}!L{m}<>""',
-            f'AND({LP}!F{r}<>"",LEFT({LP}!E{r},4)="http")',
-            f'{LP}!H{r}="DoFollow"',
-            f'AND(Dashboard!$B$11<>"",LEFT({LP}!E{r},4)="http",ISNUMBER(SEARCH(Dashboard!$B$11,LOWER({LP}!E{r}))))',
-            f'LEFT({LP}!J{r},4)="http"',
-            f'LEFT({LP}!L{r},4)="http"',
-            f"COUNTIFS('05 FAQ'!$A$4:$A${fq_last},A{r},'05 FAQ'!$E$4:$E${fq_last},\"<>\")>=5",
-            f'AND(LEFT({M}!O{m},4)="http",{M}!P{m}<>"")',
-            f'AND(ISNUMBER({M}!Q{m}),{M}!Q{m}>=600)',
-            f'AND({M}!H{m}<>"",{M}!H{m}=LOWER({M}!H{m}),ISERROR(SEARCH(" ",{M}!H{m})))',
-        ]
-        for j, cnd in enumerate(checks):
+        for j, (_, _, cnd) in enumerate(checks_of(i, r, m)):
             cell(tk, r, 9 + j, f'=IF({cnd},"✔","✘")', 'auto', align=center)
-        cell(tk, r, 24, f'=COUNTIF(I{r}:W{r},"✔")', 'auto', align=center)
-        cell(tk, r, 25, f'=IF(X{r}=15,"Ready",X{r}&" / 15")', 'auto', align=center)
+        cell(tk, r, 9 + NCH, f'=COUNTIF({c1}{r}:{cN}{r},"✔")', 'auto', align=center)
+        cell(tk, r, 10 + NCH, f'=IF({cP}{r}={NCH},"Ready",{cP}{r}&" / {NCH}")', 'auto', align=center)
     dv_list(tk, f'E4:E{RL}', ref('G'))
-    tk.conditional_formatting.add(f'I4:W{RL}', CellIsRule(operator='equal', formula=['"✔"'], font=Font(name=F, color='1F7A3D', bold=True)))
-    tk.conditional_formatting.add(f'I4:W{RL}', CellIsRule(operator='equal', formula=['"✘"'], font=Font(name=F, color='B3261E', bold=True)))
-    tk.conditional_formatting.add(f'Y4:Y{RL}', CellIsRule(operator='equal', formula=['"Ready"'], fill=PatternFill('solid', start_color='CFEBD6'), font=Font(name=F, bold=True, color='1F7A3D')))
+    tk.conditional_formatting.add(f'{c1}4:{cN}{RL}', CellIsRule(operator='equal', formula=['"✔"'], font=Font(name=F, color='1F7A3D', bold=True)))
+    tk.conditional_formatting.add(f'{c1}4:{cN}{RL}', CellIsRule(operator='equal', formula=['"✘"'], font=Font(name=F, color='B3261E', bold=True)))
+    tk.conditional_formatting.add(f'{cR}4:{cR}{RL}', CellIsRule(operator='equal', formula=['"Ready"'], fill=PatternFill('solid', start_color='CFEBD6'), font=Font(name=F, bold=True, color='1F7A3D')))
     tk.freeze_panes = 'D4'
 
     # ---------------- 08 Keyword Coverage (secondary keywords x blogs) ----------------
@@ -259,6 +306,62 @@ def build(N):
     cv.freeze_panes = 'C4'
     cv.conditional_formatting.add(f'C4:{L(2 + N)}{3 + N}', CellIsRule(operator='equal', formula=['"✔"'], font=Font(name=F, color='1F7A3D', bold=True)))
 
+    # ---------------- 09 Writer Brief (rules + one brief per blog) ----------------
+    wbf = wb.create_sheet('09 Writer Brief')
+    title(wbf, 'Writer Brief - what every article must contain to pass the Engine audit', 'Part 1: the rules (same numbers as the Engine pre-publish audit). Part 2: one brief per blog, filled from the other tabs. Write the Word file by this brief, then upload it.')
+    for col, w in zip('ABCDE', (34, 62, 22, 18, 18)): wbf.column_dimensions[col].width = w
+    for i, hd in enumerate(['Area', 'Rule', 'Engine check', 'Limit', '']):
+        if hd: c = wbf.cell(4, 1 + i, hd); c.font = f_head; c.fill = fill_head; c.border = box; c.alignment = center
+    rules = [
+        ('Headings', 'The post title is the only H1. Do not put an H1 in the body. Start the body with H2; never skip a level (H2 then H4).', 'KPI-017/018', 'no H1 in body'),
+        ('Headings', 'A subheading at least every 300 words (over 400 fails).', 'KPI-211', '300 words'),
+        ('Keyphrase', 'The whole primary keyphrase is in the SEO title, meta description, address (slug), blog title, first paragraph and one H2/H3.', 'KPI-021', '5 places'),
+        ('Keyphrase', 'The keyphrase is in 0.5-3% of the sentences (over 4% fails). No word repeated unnaturally (12+ times or 4.5%+ of the words).', 'KPI-022/338', '0.5-3%'),
+        ('Keyphrase', 'Use the blog\'s secondary keyword and related terms (60%+). Name the main topic 2+ times and discuss 80%+ of the title and keyphrase terms.', 'KPI-019/020', '60% / 80%'),
+        ('Length', 'At least 600 words for an in-depth topic (the audit fails under 300). Paragraphs up to 150 words.', 'KPI-023/039', '600+ words'),
+        ('Readability', 'Up to 25% of sentences over 20 words. Flesch reading ease 60+ (40-59 acceptable). Up to 15% of words with 3+ syllables.', 'KPI-040/212/208', 'Flesch 60+'),
+        ('Readability', 'Transition words in 30%+ of the sentences. Passive voice up to 10%. Never 3 sentences in a row starting with the same word.', 'KPI-042/209/210', '30% / 10%'),
+        ('Opening', 'Answer first: a short first paragraph (up to 80 words) that answers the topic and holds the keyphrase.', 'KPI-032', '80 words'),
+        ('Tone', 'Editorial, not salesy: no hard-sell wording ("best price guaranteed", "limited offer"). Inclusive language. 3+ concrete facts, figures or examples.', 'KPI-337/043/174', '3+ facts'),
+        ('Ending', 'Close with a clear next step (book, call, contact, visit ...) before the FAQ.', 'KPI-046', 'CTA'),
+        ('Links', 'EXACTLY ONE link to the customer page (the Target Web URL of the blog) and EXACTLY ONE external editorial link. No other links.', 'KPI-339', '1 + 1'),
+        ('Links', 'Descriptive anchors (1-8 words, never "click here"), a different anchor for each link, inside the text (not in a heading), real https addresses, DoFollow.', 'KPI-049/050/052/206', ''),
+        ('Links', 'The external link goes to an authoritative source (government, university, WHO, recognised body) and its name is written in the text (plain text).', 'KPI-027/157', ''),
+        ('Image', 'ONE image per blog: the featured image, placed inside the Word file. Alt text 10-125 characters, not just the keyphrase; the file name carries a keyphrase word.', 'KPI-213/335/063/062', '1 image'),
+        ('FAQ', 'A visible "Frequently Asked Questions" heading with 5 questions (each ends with ?) and 40-60 word answers. Question-style H2/H3 where they fit real questions.', 'KPI-036/163/152', '5 x 40-60'),
+        ('AI answers', 'A direct answer of 30-80 words to quote (column AEO in 03 Blog Master) and a list, steps or table that makes answers easy to extract.', 'KPI-033/155', '30-80 words'),
+        ('Search intent', 'A Commercial / Transactional / Local keyphrase gets a review, best-of, comparison, guide or FAQ article: never a How-to. Informational may be an explainer or how-to.', 'KPI-009', 'see col V, W'),
+        ('Uniqueness', 'Not a copy of another blog of this customer (under 30% shared phrasing, 50% fails). Each blog has its own secondary keyword, SEO title and meta description.', 'KPI-024/045/005', '<30%'),
+        ('Address', 'Slug: lowercase letters, digits and hyphens, up to 75 characters, holding the whole primary keyphrase (e.g. best-urologist-in-patna-kidney-stones).', 'KPI-006', '75 chars'),
+        ('Before publishing', 'The Engine\'s 29-item internal review is signed off by a person (Layers 31-34), then Publish / Update live.', 'Internal review', '29 items'),
+    ]
+    r = 5
+    for a_, b_, c_, d_ in rules:
+        for j, v in enumerate((a_, b_, c_, d_)):
+            x = wbf.cell(r, 1 + j, v); x.font = f_bold if j == 0 else f_base; x.border = box; x.alignment = wrap
+        wbf.row_dimensions[r].height = 30 if len(b_) < 110 else 44
+        r += 1
+    r += 1
+    wbf.cell(r, 1, 'Part 2 - brief per blog (automatic: fill the other tabs first)').font = f_bold; r += 1
+    for i, hd in enumerate(['Blog #  /  site', 'Brief (auto)']):
+        c = wbf.cell(r, 1 + i, hd); c.font = f_head; c.fill = fill_auto_head; c.border = box; c.alignment = center
+    wbf.column_dimensions['B'].width = 120
+    r += 1
+    for i in range(1, N + 1):
+        m = mrow(i); lr = R0 + i - 1
+        cell(wbf, r, 1, f'=A{r - 0}' if False else f'={i}&"  /  "&{M}!B{m}', 'auto')
+        txt = (f'="Primary keyphrase: "&{M}!J{m}&"   |   Search intent: "&{M}!V{m}&"   |   Article form: "&IF({M}!W{m}="","(choose in 03 Blog Master)",{M}!W{m})'
+               f'&CHAR(10)&"Title (H1): "&{M}!E{m}&CHAR(10)&"SEO title: "&{M}!F{m}&CHAR(10)&"Slug: "&{M}!H{m}&"   |   Words: "&{M}!Q{m}&"   |   Secondary keyword: "&{M}!L{m}'
+               f'&CHAR(10)&"Link to the customer (ONE, in the first 100 words): anchor ["&{LP}!F{lr}&"] -> "&{LP}!E{lr}'
+               f'&CHAR(10)&"External editorial link (ONE): anchor ["&{LP}!K{lr}&"] -> "&{LP}!J{lr}&"   |   name the source in the text: "&{LP}!M{lr}'
+               f'&CHAR(10)&"Image: ONE featured image in the Word file, alt text: "&{M}!P{m}'
+               f'&CHAR(10)&"Direct answer (30-80 words): "&{M}!R{m}'
+               f'&CHAR(10)&"Keyphrase must also be in: first paragraph, one H2/H3. FAQ: 5 questions with 40-60 word answers (tab 05 FAQ). No H1 in the body. Close with a next step."')
+        cell(wbf, r, 2, txt, 'auto')
+        wbf.row_dimensions[r].height = 150
+        r += 1
+    wbf.freeze_panes = 'A5'
+
     # ---------------- Start Here ----------------
     st = wb.create_sheet('Start Here', 0)
     for col, w in zip('ABCDE', (30, 26, 14, 78, 24)): st.column_dimensions[col].width = w
@@ -277,10 +380,11 @@ def build(N):
     steps = ['1. Dashboard: enter the customer, website URL and month. Business Details shows the registration details (industry, sector, model, location).',
              f'2. 02 Website Pages: enter the {P} target URL{"s" if P > 1 else ""} (https://, on the customer website).',
              f'3. 01 Keywords: enter the {P} seed keyword{"s" if P > 1 else ""} (top table), then up to {N} secondary keywords (second table).',
-             '4. 03 Blog Master: for each guest-post site fill title, SEO title, meta description, slug, secondary keyword, category, image, word target, direct answer and excerpt.',
-             '5. 04 Link Plan: write the anchor text, the outbound link and the preferred source link. Keep the backlink DoFollow.',
+             '4. 03 Blog Master: for each guest-post site fill title, SEO title, meta description, slug (holds the whole keyphrase), secondary keyword, category, image alt text, word target, direct answer, excerpt and the Article form.',
+             '5. 04 Link Plan: write the anchor text for the ONE link to the customer, the ONE outbound link (an authoritative source) and the source name. Keep the backlink DoFollow.',
              '6. 05 FAQ: five question-and-answer pairs per blog.   7. 06 Schema Plan: confirm structured data.',
-             '8. 07 Tracker & Checks: set writer and status. "Ready" means all 15 checks passed.   9. 08 Keyword Coverage fills itself.']
+             f'8. 07 Tracker & Checks: set writer and status. "Ready" means all {NCH} checks passed (the same rules as the Engine audit).   9. 08 Keyword Coverage fills itself.',
+             '10. 09 Writer Brief: the rules and a brief for each blog. Write the Word file by it. Choose the Article form in 03 Blog Master (a Commercial keyphrase must not be a How-to).']
     for s_ in steps:
         c = st.cell(r, 1, s_); c.font = f_base; st.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5); r += 1
     r += 1
@@ -302,15 +406,16 @@ def build(N):
         ('Blog Title (H1)', '03 Blog Master', 'Yes', 'The post title. Do not repeat it as an H1 inside the article.', 'title'),
         ('SEO Title', '03 Blog Master', 'Yes', '30-60 characters and must contain the seed keyword.', 'seo_title'),
         ('Meta Description', '03 Blog Master', 'Yes', '120-160 characters and must contain the seed keyword.', 'meta_description'),
-        ('URL Slug', '03 Blog Master', 'Yes', 'Lowercase letters, digits and hyphens only. Also names the Word file.', 'slug / file name'),
+        ('URL Slug', '03 Blog Master', 'Yes', 'Lowercase letters, digits and hyphens, up to 75 characters, holding the WHOLE seed keyphrase. Also names the Word file.', 'slug / file name'),
+        ('Search intent / Article form', '03 Blog Master', 'Yes', 'Intent is automatic. A Commercial, Transactional or Local keyphrase must not use the How-to guide form.', 'article form'),
         ('Category', '03 Blog Master', 'Yes', 'Category of the post on the guest-post site.', 'category'),
-        ('Featured Image URL + Alt', '03 Blog Master', 'Yes', 'https:// address of the image and a descriptive alt text.', 'featured_image_url'),
+        ('Featured image + Alt text', '03 Blog Master', 'Yes', 'ONE picture per blog, placed inside the Word file. Alt text 10-125 characters that describe the picture (not only the keyphrase). The Image URL column is not used.', 'featured_image_alt'),
         ('Word Count Target', '03 Blog Master', 'Yes', 'At least 600 words; 1,000+ recommended.', 'content length'),
-        ('Direct Answer, Excerpt', '03 Blog Master', 'Yes', 'A 1-2 sentence answer for AI answer engines, and a short takeaway.', 'article opening'),
+        ('Direct Answer, Excerpt', '03 Blog Master', 'Yes', 'A direct answer of 30-80 words for AI answer engines, and an excerpt of 50-300 characters.', 'article opening'),
         ('Anchor Text', '04 Link Plan', 'Yes', 'The clickable words of the backlink: 2-6 words, natural. Vary the anchor type across the cluster.', 'anchor'),
         ('Link Type', '04 Link Plan', 'Yes', 'DoFollow for the backlink.', 'rel'),
-        ('Outbound Link', '04 Link Plan', 'Yes', 'A link to a trusted other site (not a competitor) with its anchor text.', 'outbound link'),
-        ('Preferred Source Link', '04 Link Plan', 'Yes', 'The source the article is based on (data, study, official page).', 'source link'),
+        ('Outbound Link', '04 Link Plan', 'Yes', 'The ONLY external link: an authoritative site (government, university, WHO), not a competitor, with its anchor text.', 'outbound link'),
+        ('Source Name', '04 Link Plan', 'Yes', 'Plain-text name of that source; write it in the article text (not linked).', 'source name'),
         ('FAQ', '05 FAQ', 'Yes', 'At least 5 questions with 40-60 word answers.', 'faq'),
         ('Schema', '06 Schema Plan', 'Yes', 'Article, FAQPage and BreadcrumbList by default.', 'schema'),
     ]
@@ -335,7 +440,7 @@ def build(N):
         a = st.cell(r, 1, k); a.font = f_base; a.border = box; a.alignment = wrap
         b = st.cell(r, 2, v); b.font = f_base; b.border = box; b.alignment = wrap; st.merge_cells(start_row=r, start_column=2, end_row=r, end_column=5); r += 1
     r += 1
-    st.cell(r, 1, 'Engine SEO check at publishing (score 70+ needed): length, SEO title and meta length, keyword in title/meta/first 100 words/a subheading, density 0.5-2.5%, no H1 in the body, 2+ H2, image alt text, a link to the customer site, readability.').font = f_note
+    st.cell(r, 1, 'Engine audit before publishing (see 09 Writer Brief): metadata, slug, keyphrase placement and density, headings, length, readability, exactly one customer link and one external link, one image with alt text, 5 FAQ, direct answer, uniqueness, search intent.').font = f_note
     st.sheet_view.showGridLines = False
 
     # ---------------- Business Details (filled by the Engine from the registration form) ----------------
@@ -349,7 +454,7 @@ def build(N):
     bd['A16'] = 'Write every article so it fits this business: its industry and sector, how it earns (business model) and where it serves customers.'; bd['A16'].font = f_note
     bd.sheet_view.showGridLines = False
 
-    order = ['Start Here', 'Dashboard', 'Business Details', '01 Keywords', '02 Website Pages', '03 Blog Master', '04 Link Plan', '05 FAQ', '06 Schema Plan', '07 Tracker & Checks', '08 Keyword Coverage', 'Lists']
+    order = ['Start Here', 'Dashboard', 'Business Details', '01 Keywords', '02 Website Pages', '03 Blog Master', '04 Link Plan', '05 FAQ', '06 Schema Plan', '07 Tracker & Checks', '08 Keyword Coverage', '09 Writer Brief', 'Lists']
     wb._sheets = [wb[n] for n in order]
     for ws in wb.worksheets:
         ws.sheet_properties.tabColor = NAVY if ws.title in ('Start Here', 'Dashboard', 'Business Details') else (BRASS if ws.title[:2] in ('01', '03', '04') else '8FA3C2')

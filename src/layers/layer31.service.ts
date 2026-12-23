@@ -257,7 +257,7 @@ export class Layer31Service {
     const sh = (row.sheet || {}) as Record<string, any>;
     const others = (await this.repo.find({ where: { customerId } })).filter((r) => r.id !== row.id && r.content).map((r) => ({ site: r.site, title: r.title || '', metaDescription: r.metaDescription || '', content: r.content || '', keyword: r.keyword, secondary: String(((r.sheet as Record<string, unknown> | null)?.secondary as string) || '') }));
     const input = {
-      type: 'guest_post', excerpt: sh.excerpt, nofollow: !!sh.nofollow, title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
+      type: 'guest_post', slug: sh.slug, excerpt: sh.excerpt, nofollow: !!sh.nofollow, title: row.title || '', seoTitle: row.seoTitle, metaDescription: row.metaDescription, keyword: row.keyword, secondary: sh.secondary, content: row.content,
       targetHost: await this.host(customerId), targetUrl: sh.targetUrl, outboundUrl: sh.outboundUrl, sourceName: sh.sourceName, imageUrl: row.imageUrl,
       imageAlt: String(sh.docImageAlt || sh.imageAlt || ''), aeo: sh.aeo, faq: Array.isArray(sh.faq) ? sh.faq : [], wordTarget: Number(sh.wordTarget) || null, others,
     };
