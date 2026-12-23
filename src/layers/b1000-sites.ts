@@ -3,7 +3,24 @@ import { B1000_TIERS } from './backlinks1000';
 // The 165 publishing sites of Backlinks 1000: Tier 1 = 15, Tier 2 = 20, Tier 3 = 30, Tier 4 = 100 (one https address each, no site twice anywhere).
 // The Admin supplies the lists; until then a tier shows "0 of N sites" in the plan check and the blogs of that tier cannot be published.
 export const B1000_SITES: Record<1 | 2 | 3 | 4, string[]> = {
-  1: [],
+  // Tier 1 (15), from Bulk_DA_PA_15_premium_sites.xlsx supplied by the Admin 2026-12-23 (DA / PA at that date in brackets).
+  1: [
+    'https://sites.google.com', // 96 / 85
+    'https://blogger.com', // 91 / 84
+    'https://wordpress.com', // 94 / 100
+    'https://medium.com', // 95 / 85
+    'https://substack.com', // 92 / 80
+    'https://notion.so', // 86 / 71
+    'https://strikingly.com', // 87 / 66
+    'https://pearltrees.com', // 86 / 65
+    'https://hashnode.com', // 63 / 69
+    'https://beehiiv.com', // 81 / 68
+    'https://livejournal.com', // 60 / 67
+    'https://writeupcafe.com', // 62 / 59
+    'https://justpaste.it', // 91 / 67
+    'https://weebly.com', // 55 / 65
+    'https://misar.blog', // 16 / 36
+  ],
   2: [],
   3: [],
   4: [],
