@@ -120,7 +120,7 @@ export class CustomersService {
     if (profile) {
       const incoming = normalizeProfile(profile);
       // Mandatory Company Profile fields can be edited but never blanked or saved in a wrong format.
-      const problems = validateProfile(incoming, true, needsTagline(customer.servicePlan, customer.backlinkPlan));
+      const problems = validateProfile(incoming, true, needsTagline(customer));
       if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = {
         ...(customer.profile ?? {}),

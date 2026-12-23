@@ -15,7 +15,7 @@ import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
 import { lightKeysFor, validateLightProfile, validateProfile } from '../customers/profile-required';
-import { planById, needsBusinessDetails, needsTagline, needsUniquePairs } from '../portal/service-plans';
+import { onboardingPlanOf, needsTagline } from '../portal/service-plans';
 import { normalizeAccountPhone } from '../customers/account-phone';
 import { completionHooks } from './completion-hooks';
 
@@ -121,7 +121,7 @@ export class OnboardingService {
   // 'light' = Verified Author details + website pages + seed keywords (Guest Post / 1000 Backlinks); 'full' = the whole Company Profile.
   // A customer without a chosen service (older customers) keeps the full form.
   modeFor(customer: Customer): 'full' | 'light' {
-    return planById(customer.servicePlan)?.onboardingMode === 'light' ? 'light' : 'full';
+    return onboardingPlanOf(customer)?.onboardingMode === 'light' ? 'light' : 'full';
   }
 
   // Everything that must be true before onboarding counts as complete (light plans: only their own fields), then the same effects whether the
@@ -180,13 +180,13 @@ export class OnboardingService {
     return { sent, failed, noEmail };
   }
 
-  slotsFor(customer: Customer): number { return planById(customer.servicePlan)?.slots ?? 6; }
+  slotsFor(customer: Customer): number { return onboardingPlanOf(customer)?.slots ?? 6; }
   // Guest Post plans also ask for the business classification and location.
-  guestFor(customer: Customer): boolean { return needsBusinessDetails(customer.servicePlan); }
+  guestFor(customer: Customer): boolean { const b = onboardingPlanOf(customer)?.backlinkPlan; return b === 'guest_post' || b === 'backlinks_500' || b === 'backlinks_1000'; }
   // 1000 Backlinks: the 6 keywords and the 6 pages must all be different.
-  taglineFor(customer: Customer): boolean { return needsTagline(customer.servicePlan, customer.backlinkPlan); }
+  taglineFor(customer: Customer): boolean { return needsTagline(customer); }
 
-  uniqueFor(customer: Customer): boolean { return needsUniquePairs(customer.servicePlan); }
+  uniqueFor(customer: Customer): boolean { const b = onboardingPlanOf(customer)?.backlinkPlan; return b === 'backlinks_500' || b === 'backlinks_1000'; }
 
   async findByToken(token: string): Promise<Customer> {
     const customer = await this.customers.findOne({

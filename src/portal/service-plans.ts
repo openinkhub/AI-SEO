@@ -30,10 +30,20 @@ export const SERVICE_PLANS: ServicePlan[] = [
 ];
 
 export const planById = (id: string | null | undefined) => SERVICE_PLANS.find((p) => p.id === id) || null;
+// The plan that decides a customer's onboarding form: the service chosen at sign-up, or - for a customer the admin set up (no service chosen) - the Guest Post / Backlinks plan
+// the admin picked. An SEO or GMB service with a backlink add-on keeps its own form.
+export const onboardingPlanOf = (c: { servicePlan?: string | null; backlinkPlan?: string | null; guestPostLayer?: number | null }): ServicePlan | null => {
+  if (c.servicePlan) return planById(c.servicePlan);
+  if (!c.backlinkPlan || c.backlinkPlan === 'business_profile') return null;
+  return SERVICE_PLANS.find((p) => p.backlinkPlan === c.backlinkPlan && p.guestPostLayer === (c.backlinkPlan === 'guest_post' ? c.guestPostLayer ?? null : null)) || null;
+};
 // The Tagline belongs to the Business Profile only: asked (and sent to the network) for Business Profile customers, and for older customers with no service chosen;
 // SEO plans, Guest Post and Backlinks do not need it (a customer whose Backlinks plan was set to Business Profile by the admin still gets it).
-export const needsTagline = (servicePlan: string | null | undefined, backlinkPlan?: string | null): boolean =>
-  backlinkPlan === 'business_profile' || !servicePlan || planById(servicePlan)?.backlinkPlan === 'business_profile';
+export const needsTagline = (c: { servicePlan?: string | null; backlinkPlan?: string | null; guestPostLayer?: number | null }): boolean => {
+  if (c.backlinkPlan === 'business_profile') return true;
+  const p = onboardingPlanOf(c);
+  return p ? p.backlinkPlan === 'business_profile' : !c.backlinkPlan;
+};
 export const isSeoPlan = (id: string | null | undefined) => !!id && id.startsWith('seo_');
 
 // Guest Post and 1000 Backlinks publish as the customer's Verified Author through the Openink network, so both need the business classification and location.

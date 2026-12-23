@@ -3030,7 +3030,7 @@
   // Profile > Settings = Layer 2 (Business Resolution mapping + Google + Hosting). Only the admin edits it.
   function renderProfileSettings(cust) {
     var html = pageHead('Profile · Settings', 'Layer 2 · ' + contextLine(cust));
-    if (PLAN_LIGHT[cust.servicePlan]) {
+    if (PLAN_LIGHT[effPlan(cust)]) {
       html += '<section class="card"><p class="lead">Not required for ' + escapeHtml(planText(cust)) + '. Google &amp; Analytics IDs and Hosting &amp; DNS details are only needed for the SEO plans.</p></section>';
       document.getElementById('page').innerHTML = html;
       return;
@@ -3055,7 +3055,7 @@
   // Profile > Website Pages = Layer 3 (Website Pages & Image Mapping) + the admin-only SEO Audit
   function renderProfilePages(cust) {
     var html = pageHead('Profile · Website Pages', 'Layer 3 · ' + contextLine(cust));
-    if (PLAN_LIGHT[cust.servicePlan]) {
+    if (PLAN_LIGHT[effPlan(cust)]) {
       var pr = cust.profile || {}, pgs = Array.isArray(pr.target_pages) ? pr.target_pages : [], kws = Array.isArray(pr.seed_keywords) ? pr.seed_keywords : [];
       html += '<section class="card"><h2>Pages and keywords for ' + escapeHtml(planText(cust)) + '</h2>' +
         '<p class="lead">Given in the short onboarding (edit them under Profile · Account).</p>' +
@@ -3089,7 +3089,7 @@
     var box = document.getElementById('billDetails');
     if (!box) return;
     var profile = cust.profile || {};
-    if (PLAN_LIGHT[cust.servicePlan]) { box.style.display = 'none'; return; } // short plans: invoices only, no billing details form
+    if (PLAN_LIGHT[effPlan(cust)]) { box.style.display = 'none'; return; } // short plans: invoices only, no billing details form
     var ctx = { companyName: cust.companyName || '', getAddress: function(){ return ProfileFields.composeAddress(cust.profile || {}); } };
     box.innerHTML = '<h2><span class="layer-tag">Billing</span>Billing details</h2>' +
       '<p class="lead">Filled by the customer on the onboarding form. The admin can correct them here.</p>' +
@@ -3309,7 +3309,13 @@
   var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_500: 'Backlinks 500', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
   // Guest Post / 1000 Backlinks plans use the short onboarding form (pages + keywords per plan; mirrors service-plans.ts). Others use the full profile.
   var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 8, guest_post_60: 12, backlinks_500: 3, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
-  function planText(cust) { return cust.servicePlan ? (PLAN_NAMES[cust.servicePlan] || cust.servicePlan) : 'not chosen yet'; }
+  // The plan that decides the form: the service chosen at sign-up, or - for a customer the admin set up - the Backlinks plan the admin picked (same rule as the Engine).
+  function effPlan(cust) {
+    if (cust.servicePlan) return cust.servicePlan;
+    if (cust.backlinkPlan === 'guest_post') return ({ 31: 'guest_post_10', 32: 'guest_post_20', 33: 'guest_post_40', 34: 'guest_post_60' })[cust.guestPostLayer] || '';
+    return cust.backlinkPlan === 'backlinks_500' || cust.backlinkPlan === 'backlinks_1000' ? cust.backlinkPlan : '';
+  }
+  function planText(cust) { var id = effPlan(cust); return id ? (PLAN_NAMES[id] || id) : 'not chosen yet'; }
   function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
     var accountEmail = cust.accountEmail || cust.contactEmail || '';
@@ -3319,7 +3325,7 @@
     var ctx = monthContextText();
     var pp = cust.profile || {};
     var shownPhone = cust.contactPhone || (pp.contact_whatsapp ? String(pp.contact_whatsapp) : '') || (pp.phone ? String(pp.phone) : '');
-    var light = !!PLAN_LIGHT[cust.servicePlan]; // short-plan customers: no WP user reference
+    var light = !!PLAN_LIGHT[effPlan(cust)]; // short-plan customers: no WP user reference
     var filled = [light ? 1 : cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
     var pct = Math.round(filled / 6 * 100);
     var needsSetup = (!light && !cust.wpUserId) || !reg;
@@ -3432,11 +3438,11 @@
   function renderLayer1(cust) {
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
-    var lightSlots = PLAN_LIGHT[cust.servicePlan] || 0;
-    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || ''), cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500', !cust.servicePlan || cust.servicePlan === 'business_profile' || cust.backlinkPlan === 'business_profile');
+    var lightSlots = PLAN_LIGHT[effPlan(cust)] || 0;
+    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(500|1000)$/.test(effPlan(cust)), effPlan(cust) === 'backlinks_1000' || effPlan(cust) === 'backlinks_500', (!effPlan(cust) && !cust.backlinkPlan) || effPlan(cust) === 'business_profile' || cust.backlinkPlan === 'business_profile');
     var groups = ProfileFields.groups();
     var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
-      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || '') ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500') ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
+      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_(500|1000)$/.test(effPlan(cust)) ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((effPlan(cust) === 'backlinks_1000' || effPlan(cust) === 'backlinks_500') ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
       '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved. When every mandatory field is filled you can also press <b>Mark onboarding complete</b> here, on the customer\'s behalf.</p>');
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt
@@ -3447,7 +3453,7 @@
       '<dt>Onboarding link</dt><dd>' + (link
         ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Open form</a> · <button type="button" id="copyLinkBtn" style="padding:3px 10px;font-size:12px;">Copy link</button> <span id="copyMsg" class="muted" style="font-size:12px;"></span>'
         : '—') + '</dd>' +
-      (PLAN_LIGHT[cust.servicePlan] ? '<dt>Registration update</dt><dd id="gpUpdRow"><span class="muted">checking…</span></dd>' : '') + '</dl>';
+      (PLAN_LIGHT[effPlan(cust)] ? '<dt>Registration update</dt><dd id="gpUpdRow"><span class="muted">checking…</span></dd>' : '') + '</dl>';
     h += '<div id="profileForm" style="margin-top:18px">';
     groups.forEach(function(group, gi){
       h += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) +
