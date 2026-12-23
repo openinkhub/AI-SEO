@@ -3,7 +3,7 @@ import { NETWORK_SITES } from './sites';
 import { hostOf, rootOf } from './site-metrics';
 import { GUEST_SITE_LISTS } from '../layers/guest-sites';
 import { B1000_SITES } from '../layers/b1000-sites';
-import { B1000_TIERS, tierBlocks } from '../layers/backlinks1000';
+import { B1000_TIERS, V500, tierBlocks } from '../layers/backlinks1000';
 import { SITE_COUNTS, siteFor } from '../layers/cluster.sites';
 
 export interface MasterSite {
@@ -50,6 +50,13 @@ export function buildMaster(): MasterSite[] {
     list.forEach((u, i) => {
       const layers = [...new Set(tierBlocks(t).filter((b) => i >= b.siteFrom && i < b.siteTo).map((b) => b.layer))];
       if (layers.length) mark(u, layers, `Backlinks 1000 · ${t.label} · site ${i + 1} (Layer ${rangeText(layers)})`);
+    });
+  }
+  // Backlinks 500 uses the same sites with its own Layer numbers (35-47), so it is listed as a use only (the Layers column stays the Backlinks 1000 one).
+  for (const t of V500.tiers) {
+    (B1000_SITES[t.tier] || []).forEach((u, i) => {
+      const layers = [...new Set(tierBlocks(t, V500).filter((b) => i >= b.siteFrom && i < b.siteTo).map((b) => b.layer))];
+      if (layers.length) get(u).use.push(`Backlinks 500 · ${t.label} · site ${i + 1} (Layer ${rangeText(layers)})`);
     });
   }
   const all = [...by.values()];

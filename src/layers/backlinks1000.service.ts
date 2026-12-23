@@ -7,7 +7,7 @@ import { LayersService } from './layers.service';
 import { Layer31Service } from './layer31.service';
 import { LAYER_REGISTRY } from './layers.registry';
 import { Bl1000Slot } from './backlinks1000.entity';
-import { B1000_BLOGS, B1000_DAYS, blogsPerLayer, B1000_FIRST_LAYER, B1000_LAST_LAYER, B1000_LINES, B1000_MASTER_LAYER, B1000_SITE_TOTAL, B1000_TIERS, B1000Slot, checkSlots, pairProblems, planSlots, tierOfLayer } from './backlinks1000';
+import { B1000_FIRST_LAYER, B1000_SITE_TOTAL, B1000Slot, B1000Variant, V1000, blogsPerLayer, checkSlots, daysOf, layerLabel, pairProblems, planSlots, tierOfLayer, variantBlogs, variantOfPlan } from './backlinks1000';
 import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
 import { onOnboardingComplete } from '../onboarding/completion-hooks';
@@ -42,11 +42,14 @@ export class Backlinks1000Service {
     return c;
   }
 
-  // What the customer registered: the 6 keyword + page pairs, and whatever is still wrong with them.
-  private registration(c: Customer) {
+  // Backlinks 1000 (6 lines) or Backlinks 500 (3 lines), by the plan chosen for the customer.
+  private variantOf(c: Customer): B1000Variant { return variantOfPlan(c.backlinkPlan) ?? V1000; }
+
+  // What the customer registered: the keyword + page pairs (6 for 1000, 3 for 500), and whatever is still wrong with them.
+  private registration(c: Customer, v: B1000Variant) {
     const prof = (c.profile || {}) as Record<string, unknown>;
     const keywords = list(prof.seed_keywords); const pages = list(prof.target_pages);
-    const problems = [...validateLightProfile(prof, false, B1000_LINES, true, true), ...pairProblems(keywords, pages)];
+    const problems = [...validateLightProfile(prof, false, v.lines, true, true), ...pairProblems(keywords, pages, v.lines)];
     return { keywords, pages, problems: [...new Set(problems)] };
   }
 
@@ -61,18 +64,19 @@ export class Backlinks1000Service {
     const c = await this.customer(customerId);
     const selected = await this.layers.layerSelected(customerId, B1000_FIRST_LAYER);
     const p = await this.gp.monthOf(customerId, month);
-    const reg = this.registration(c);
+    const v = this.variantOf(c);
+    const reg = this.registration(c, v);
     const sites = checkB1000Sites();
     const rows = await this.repo.find({ where: { projectId: p.id } });
     const done = (r: Bl1000Slot) => (r.status === 'published' ? 'published' : r.status === 'written' ? 'written' : 'planned');
-    const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= B1000_FIRST_LAYER && d.layer <= B1000_LAST_LAYER).map((d) => {
-      const t = tierOfLayer(d.layer); const mine = rows.filter((r) => r.layerNo === d.layer);
-      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (d.layer < 54 ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === B1000_MASTER_LAYER ? ' + 10 master blogs (Day 5)' : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
+    const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= v.firstLayer && d.layer <= v.lastLayer).map((d) => {
+      const t = tierOfLayer(d.layer, v); const mine = rows.filter((r) => r.layerNo === d.layer);
+      return { layer: d.layer, name: v.id === 'backlinks_500' ? layerLabel(v, d.layer).name : d.name, day: d.day, expected: blogsPerLayer(d.layer, v), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (t.layers.indexOf(d.layer) < v.lines ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === v.masterLayer ? ` + ${v.masterBlogs} master blogs (Day 5)` : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
     });
-    const stored = checkSlots(rows.map(asPlan));
+    const stored = checkSlots(rows.map(asPlan), v);
     return {
-      selected, month: p.monthIndex, days: B1000_DAYS, expectedBlogs: B1000_BLOGS, siteTotal: B1000_SITE_TOTAL,
-      tiers: B1000_TIERS.map((t) => ({ tier: t.tier, label: t.label, publish: t.publish, ...this.tierMetrics(t.tier), sites: t.sites, blogs: t.sites * B1000_LINES, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
+      selected, plan: v.id, planLabel: v.label, lines: v.lines, masterBlogs: v.masterBlogs, firstLayer: v.firstLayer, lastLayer: v.lastLayer, month: p.monthIndex, days: daysOf(v), expectedBlogs: variantBlogs(v), siteTotal: B1000_SITE_TOTAL,
+      tiers: v.tiers.map((t) => ({ tier: t.tier, label: t.label, publish: t.publish, ...this.tierMetrics(t.tier), sites: t.sites, blogs: t.sites * v.lines, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
       registration: { keywords: reg.keywords, pages: reg.pages, problems: reg.problems.slice(0, 12), ok: reg.problems.length === 0 },
       sites, generated: rows.length, planProblems: rows.length ? stored : [], perLayer,
       ready: selected && reg.problems.length === 0,
@@ -81,13 +85,14 @@ export class Backlinks1000Service {
 
   // Creates (or refreshes) the 1000 blog rows of the month. Rows that already hold written / published work are left alone.
   async generate(customerId: string, month?: string) {
-    if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) throw new BadRequestException('1000 Backlinks is not the plan selected for this customer (Off Page SEO > Backlinks).');
+    if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) throw new BadRequestException('Backlinks 500 / 1000 is not the plan selected for this customer (Off Page SEO > Backlinks).');
     const c = await this.customer(customerId);
-    const reg = this.registration(c);
-    if (reg.problems.length) throw new BadRequestException(`The registration details are not complete (${reg.problems.slice(0, 5).join('; ')}${reg.problems.length > 5 ? '; …' : ''}). The customer must give 6 different keywords and 6 different website pages first.`);
+    const v = this.variantOf(c);
+    const reg = this.registration(c, v);
+    if (reg.problems.length) throw new BadRequestException(`The registration details are not complete (${reg.problems.slice(0, 5).join('; ')}${reg.problems.length > 5 ? '; …' : ''}). The customer must give ${v.lines} different keywords and ${v.lines} different website pages first.`);
     const p = await this.gp.monthOf(customerId, month);
-    const slots = planSlots();
-    const bad = checkSlots(slots);
+    const slots = planSlots(v);
+    const bad = checkSlots(slots, v);
     if (bad.length) throw new BadRequestException(`The plan rules are inconsistent: ${bad.slice(0, 3).join('; ')}`);
     const have = new Map((await this.repo.find({ where: { projectId: p.id } })).map((r) => [r.blogNo, r]));
     let created = 0; let updated = 0; let kept = 0; const out: Bl1000Slot[] = [];
@@ -117,7 +122,8 @@ export class Backlinks1000Service {
   }
 
   async layerRows(customerId: string, layer: number, month?: string) {
-    if (!Number.isInteger(layer) || layer < B1000_FIRST_LAYER || layer > B1000_LAST_LAYER) throw new BadRequestException(`Layer must be ${B1000_FIRST_LAYER}-${B1000_LAST_LAYER}.`);
+    const v = this.variantOf(await this.customer(customerId));
+    if (!Number.isInteger(layer) || layer < v.firstLayer || layer > v.lastLayer) throw new BadRequestException(`Layer must be ${v.firstLayer}-${v.lastLayer} for ${v.label}.`);
     const p = await this.gp.monthOf(customerId, month);
     const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer }, order: { blogNo: 'ASC' } });
     return { month: p.monthIndex, layer, rows: rows.map((r) => ({ ...r, ...this.metrics.brief(r.site) })) };

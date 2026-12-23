@@ -968,7 +968,7 @@
       html += '<div id="blPlan"></div>';
       if (cust.backlinkPlan === 'business_profile') html += '<div id="l30Box"></div>';
       if (cust.backlinkPlan === 'guest_post' && cust.guestPostLayer) html += '<div id="l' + cust.guestPostLayer + 'Box"></div>';
-      if (cust.backlinkPlan === 'backlinks_1000') html += '<div id="b1000Box"></div>';
+      if (cust.backlinkPlan === 'backlinks_1000' || cust.backlinkPlan === 'backlinks_500') html += '<div id="b1000Box"></div>';
     }
     if (!hasL4) html += '<div id="layerBox"></div>';
     document.getElementById('page').innerHTML = html;
@@ -976,31 +976,31 @@
       drawBacklinkPlan(cust);
       if (cust.backlinkPlan === 'business_profile') mountLayer30(cust);
       if (cust.backlinkPlan === 'guest_post') ({ 31: mountLayer31, 32: mountLayer32, 33: mountLayer33, 34: mountLayer34 }[cust.guestPostLayer] || function(){})(cust);
-      if (cust.backlinkPlan === 'backlinks_1000') mountB1000(cust);
+      if (cust.backlinkPlan === 'backlinks_1000' || cust.backlinkPlan === 'backlinks_500') mountB1000(cust);
     }
     if (hasL4) { mountLayer4(cust); mountLayer5(cust); mountLayer6(cust); mountLayer7(cust); mountLayer8(cust); mountLayer9(cust); mountLayer10(cust); mountCons(cust); mountLayer11(cust); mountKw(cust); mountBlogIntent(cust); mountPlatformMap(cust); mountWebsiteBlog(cust); mountWebsitePublish(cust); mountTierBlogs(cust); }
     mountLayers(cust, { section: r.sec.key, sub: r.sub ? r.sub[0] : null, showSection: false });
   }
 
-  // ---- Backlinks 1000 (Layers 35-59): month cycle, registration check, the 165 sites, the plan of the month (1000 blogs) ----
+  // ---- Backlinks 1000 (Layers 35-59) and Backlinks 500 (Layers 35-47): month cycle, registration check, the 165 sites, the plan of the month (1000 blogs) ----
   function mountB1000(cust) {
     var box = document.getElementById('b1000Box'); if (!box) return;
-    box.innerHTML = '<section class="card"><p class="muted">Loading the Backlinks 1000 plan…</p></section>';
+    box.innerHTML = '<section class="card"><p class="muted">Loading the Backlinks ' + (cust.backlinkPlan === 'backlinks_500' ? '500' : '1000') + ' plan…</p></section>';
     api('/customers/' + cust.id + '/backlinks1000').then(function(o){
       var e = escapeHtml;
       var tick = function(ok){ return ok ? '<b style="color:#1d6b3a">OK</b>' : '<b style="color:#9a2a2a">Not ready</b>'; };
-      var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layers 35-59 · Day 6-30</span>Backlinks 1000</h2></div>' +
-        '<p class="lead">' + o.expectedBlogs + ' blogs a month: ' + (o.expectedBlogs - 10) + ' tier blogs on ' + o.siteTotal + ' sites + 10 master blogs on the customer\'s website (Day 5). Month ' + o.month + '.</p>' +
+      var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layers ' + o.firstLayer + '-' + o.lastLayer + ' · Day 6-' + (o.lastLayer - 29) + '</span>' + e(o.planLabel) + '</h2></div>' +
+        '<p class="lead">' + o.expectedBlogs + ' blogs a month: ' + (o.expectedBlogs - o.masterBlogs) + ' tier blogs on ' + o.siteTotal + ' sites (' + o.lines + ' blogs on every site) + ' + o.masterBlogs + ' master blogs on the customer\'s website (Day 5). Month ' + o.month + '.</p>' +
         '<table><thead><tr><th>Day</th><th>What happens</th></tr></thead><tbody>' +
         o.days.map(function(d){ return '<tr><td style="white-space:nowrap">' + (d.to ? 'Day ' + d.day + '-' + d.to : 'Day ' + d.day) + '</td><td><b>' + e(d.title) + '</b> · ' + e(d.what) + '</td></tr>'; }).join('') + '</tbody></table>' +
         '<h3 style="margin:14px 0 4px">Registration ' + tick(o.registration.ok) + '</h3>' +
-        (o.registration.ok ? '<p class="muted">6 different keywords and 6 different pages: ' + o.registration.keywords.map(function(k, i){ return (i + 1) + '. ' + e(k); }).join(' · ') + '</p>'
+        (o.registration.ok ? '<p class="muted">' + o.lines + ' different keywords and ' + o.lines + ' different pages: ' + o.registration.keywords.map(function(k, i){ return (i + 1) + '. ' + e(k); }).join(' · ') + '</p>'
           : '<ul>' + o.registration.problems.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul><p class="muted">Fix these in Layer 1 (Registration) or ask the customer to update with "Send again".</p>') +
         '<h3 style="margin:14px 0 4px">Publishing sites ' + tick(o.sites.complete) + '</h3>' +
         '<table><thead><tr><th>Tier</th><th>Blogs</th><th>Words</th><th>Layers</th><th>Anchor keyword</th><th>Links to</th><th>Published by</th><th>Sites loaded</th><th title="Average over the sites that are measured">DA / PA / SS (avg)</th></tr></thead><tbody>' +
         o.tiers.map(function(t){ var st = o.sites.tiers.filter(function(x){ return x.tier === t.tier; })[0] || { have: 0, need: t.sites };
-          return '<tr><td><b>' + e(t.label) + '</b></td><td>' + t.blogs + ' (' + t.sites + ' sites x 6)</td><td>' + t.words + '</td><td>' + t.layers[0] + '-' + t.layers[t.layers.length - 1] + '</td><td>' + e(t.role) + '</td><td>' + e(t.links) + '</td><td>' + (t.publish === 'manual' ? 'the team (public platforms)' : 'network API') + '</td><td>' + st.have + ' of ' + st.need + '</td><td>' + (t.measured ? [t.avgDa, t.avgPa, t.avgSs === null ? '-' : t.avgSs].join(' / ') : '-') + '</td></tr>'; }).join('') +
-        '<tr><td><b>Master</b> (Day 5)</td><td>10</td><td>1000</td><td>59</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>-</td><td>customer\'s website</td><td>-</td></tr></tbody></table>' +
+          return '<tr><td><b>' + e(t.label) + '</b></td><td>' + t.blogs + ' (' + t.sites + ' sites x ' + o.lines + ')</td><td>' + t.words + '</td><td>' + t.layers[0] + '-' + t.layers[t.layers.length - 1] + '</td><td>' + e(t.role) + '</td><td>' + e(t.links) + '</td><td>' + (t.publish === 'manual' ? 'the team (public platforms)' : 'network API') + '</td><td>' + st.have + ' of ' + st.need + '</td><td>' + (t.measured ? [t.avgDa, t.avgPa, t.avgSs === null ? '-' : t.avgSs].join(' / ') : '-') + '</td></tr>'; }).join('') +
+        '<tr><td><b>Master</b> (Day 5)</td><td>' + o.masterBlogs + '</td><td>1000</td><td>' + o.lastLayer + '</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>-</td><td>customer\'s website</td><td>-</td></tr></tbody></table>' +
         (o.sites.problems.length ? '<ul>' + o.sites.problems.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') +
         '<p style="margin:12px 0 4px"><button type="button" id="b1000Gen"' + (o.ready ? '' : ' disabled') + '>' + (o.generated ? 'Refresh the plan of the month' : 'Create the plan of the month') + '</button> <span class="muted" id="b1000Msg">' +
         (o.generated ? o.generated + ' of ' + o.expectedBlogs + ' blogs planned.' : (o.ready ? 'Creates the ' + o.expectedBlogs + ' blogs with their site, line, Layer, day, word target and the blog each one links to.' : 'Complete the registration first.')) + '</span></p>' +
@@ -1016,7 +1016,7 @@
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">' + escapeHtml(err.message) + '</p></section>'; });
   }
 
-  // ---- Off Page SEO > Backlinks plan: Business Profile (L30) / Guest Post (one of L31-34) / 1000 Backlinks (L35-59) ----
+  // ---- Off Page SEO > Backlinks plan: Business Profile (L30) / Guest Post (one of L31-34) / 500 Backlinks (L35-47) / 1000 Backlinks (L35-59) ----
   function drawBacklinkPlan(cust) {
     var box = document.getElementById('blPlan'); if (!box) return;
     var plan = cust.backlinkPlan || '', gl = cust.guestPostLayer || 31;
@@ -1029,7 +1029,8 @@
       '<div style="margin:0 0 6px 26px"><select id="blGuestSel"' + (plan === 'guest_post' ? '' : ' disabled') + '>' +
       [[31, 'Layer 31 · Guest Post 10'], [32, 'Layer 32 · Guest Post 20'], [33, 'Layer 33 · Guest Post 40'], [34, 'Layer 34 · Guest Post 60']].map(function(o){
         return '<option value="' + o[0] + '"' + (gl === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
-      opt('backlinks_1000', '1000 Backlinks', '· Layers 35-59') +
+      opt('backlinks_500', '500 Backlinks', '· Layers 35-47 · 3 keywords + 3 pages') +
+      opt('backlinks_1000', '1000 Backlinks', '· Layers 35-59 · 6 keywords + 6 pages') +
       '<p style="margin:10px 0 0"><button type="button" id="blPlanSave">Save plan</button> <span class="muted" id="blPlanMsg">' + (plan ? '' : 'No plan chosen yet: no Layer 30-59 is active for this customer.') + '</span></p></section>';
     box.innerHTML = h;
     Array.prototype.forEach.call(box.querySelectorAll('input[name=blPlanRadio]'), function(r){
@@ -3305,9 +3306,9 @@
 
   // After "Save account details" the box stays open, so the "Saved." message and the new values are in view.
   var accKeepOpen = null;
-  var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
+  var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_500: 'Backlinks 500', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
   // Guest Post / 1000 Backlinks plans use the short onboarding form (pages + keywords per plan; mirrors service-plans.ts). Others use the full profile.
-  var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 8, guest_post_60: 12, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
+  var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 8, guest_post_60: 12, backlinks_500: 3, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
   function planText(cust) { return cust.servicePlan ? (PLAN_NAMES[cust.servicePlan] || cust.servicePlan) : 'not chosen yet'; }
   function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
@@ -3432,10 +3433,10 @@
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
     var lightSlots = PLAN_LIGHT[cust.servicePlan] || 0;
-    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_1000$/.test(cust.servicePlan || ''), cust.servicePlan === 'backlinks_1000');
+    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || ''), cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500');
     var groups = ProfileFields.groups();
     var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
-      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_1000$/.test(cust.servicePlan || '') ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + (cust.servicePlan === 'backlinks_1000' ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
+      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || '') ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500') ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
       '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved. When every mandatory field is filled you can also press <b>Mark onboarding complete</b> here, on the customer\'s behalf.</p>');
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt

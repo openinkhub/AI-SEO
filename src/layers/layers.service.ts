@@ -5,6 +5,7 @@ import { Project } from '../projects/project.entity';
 import { Customer } from '../customers/customer.entity';
 import { SERVICE_PLANS, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
+import { V500, layerLabel } from './backlinks1000';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
 import { BUILT_LAYERS, LAYER_REGISTRY, LayerDef, SECTION_LABELS } from './layers.registry';
 
@@ -202,7 +203,7 @@ export class LayersService {
         monthIndex: r.monthIndex,
         monthCode: codes.get(r.projectId) || 'M' + r.monthIndex,
         layer: d.layer,
-        name: d.name,
+        name: plan.plan === 'backlinks_500' && d.layer >= 35 && d.layer <= 47 ? layerLabel(V500, d.layer).name : d.name,
         section: d.section,
         sectionLabel: SECTION_LABELS[d.section] || d.section,
         subsection: d.subsection,
@@ -218,7 +219,7 @@ export class LayersService {
         completedAt: inherited ? base!.completedAt : r.completedAt,
         inheritedFromM0: inherited,
         built: BUILT_LAYERS.includes(d.layer),
-        expected: d.expected,
+        expected: plan.plan === 'backlinks_500' && d.layer >= 35 && d.layer <= 47 ? layerLabel(V500, d.layer).expected : d.expected,
       });
     }
     return out;

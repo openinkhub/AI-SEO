@@ -186,7 +186,7 @@ var ProfileFields = (function () {
   // Photos: paste a link or upload a file (same endpoint as the business logo).
   var PHOTO_KEYS = ['logo_url', 'contact_photo_url'];
   var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, founder_qa_1: 700, founder_qa_2: 700, founder_qa_3: 700, founder_qa_4: 700, founder_qa_5: 700, founder_qa_6: 700, founder_qa_7: 700 };
-  // Short form (Guest Post / 1000 Backlinks): Verified Author details + website pages + seed keywords, `slots` of each (repeats allowed, except 1000 Backlinks: all different).
+  // Short form (Guest Post / Backlinks 500 / 1000): Verified Author details + website pages + seed keywords, `slots` of each (repeats allowed, except 1000 Backlinks: all different).
   // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
     'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
@@ -231,7 +231,7 @@ var ProfileFields = (function () {
       }
       if (unique && (k === 'seed_keywords' || k === 'target_pages') && v.length) {
         var rep = repeats(v, k === 'seed_keywords' ? normKw : normPg);
-        if (rep.length) bad(k, 'must all be different - no repeats allowed for 1000 Backlinks (repeated: ' + rep.slice(0, 3).join(', ') + ')');
+        if (rep.length) bad(k, 'must all be different - no repeats allowed for Backlinks 500 / 1000 (repeated: ' + rep.slice(0, 3).join(', ') + ')');
       }
     });
     FORMAT_RULES.forEach(function (r) { r.keys.forEach(function (k) {

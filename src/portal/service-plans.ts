@@ -12,7 +12,7 @@ export interface ServicePlan {
   onboardingMode: 'full' | 'light' | null; onboarding: boolean;
   // Short form only: how many website pages and how many seed keywords the customer gives (Guest Post: repeats allowed; 1000 Backlinks: every keyword and every page different).
   slots?: number;
-  backlinkPlan: 'business_profile' | 'guest_post' | 'backlinks_1000' | null; guestPostLayer: number | null; blurb: string;
+  backlinkPlan: 'business_profile' | 'guest_post' | 'backlinks_500' | 'backlinks_1000' | null; guestPostLayer: number | null; blurb: string;
 }
 
 export const SERVICE_PLANS: ServicePlan[] = [
@@ -21,6 +21,7 @@ export const SERVICE_PLANS: ServicePlan[] = [
   { id: 'guest_post_20', label: 'Guest Post 20', price: 1999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 4, backlinkPlan: 'guest_post', guestPostLayer: 32, blurb: 'One guest post on each of 20 sites (Layer 32).' },
   { id: 'guest_post_40', label: 'Guest Post 40', price: 2499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 8, backlinkPlan: 'guest_post', guestPostLayer: 33, blurb: 'One guest post on each of 40 sites (Layer 33).' },
   { id: 'guest_post_60', label: 'Guest Post 60', price: 2999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 12, backlinkPlan: 'guest_post', guestPostLayer: 34, blurb: 'One guest post on each of 60 sites (Layer 34).' },
+  { id: 'backlinks_500', label: 'Backlinks 500', price: 2999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 3, backlinkPlan: 'backlinks_500', guestPostLayer: null, blurb: '500 backlinks in 4 tiers over the month (Layers 35\u201347): 3 keywords and 3 website pages, 3 blogs on every site, 5 master blogs on your website.' },
   { id: 'backlinks_1000', label: 'Backlinks 1000', price: 4999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 6, backlinkPlan: 'backlinks_1000', guestPostLayer: null, blurb: '1000 backlinks in 4 tiers over the month (Layers 35\u201359): 990 tier blogs on 165 sites and 10 master blogs on your website.' },
   { id: 'seo_basic', label: 'SEO Basic Plan', price: 9999, group: 'seo', onboardingMode: 'full', onboarding: true, backlinkPlan: null, guestPostLayer: null, blurb: 'AI search research, keyword selection, content mapping and publishing (Layers 1\u201329).' },
   { id: 'seo_standard', label: 'SEO Standard Plan', price: 14999, group: 'seo', onboardingMode: 'full', onboarding: true, backlinkPlan: null, guestPostLayer: null, blurb: 'Everything in Basic, at Standard level (Layers 1\u201329).' },
@@ -32,6 +33,6 @@ export const planById = (id: string | null | undefined) => SERVICE_PLANS.find((p
 export const isSeoPlan = (id: string | null | undefined) => !!id && id.startsWith('seo_');
 
 // Guest Post and 1000 Backlinks publish as the customer's Verified Author through the Openink network, so both need the business classification and location.
-export const needsBusinessDetails = (id: string | null | undefined): boolean => { const b = planById(id)?.backlinkPlan; return b === 'guest_post' || b === 'backlinks_1000'; };
+export const needsBusinessDetails = (id: string | null | undefined): boolean => { const b = planById(id)?.backlinkPlan; return b === 'guest_post' || b === 'backlinks_500' || b === 'backlinks_1000'; };
 // 1000 Backlinks: the 6 seed keywords and the 6 website pages must all be different (one chain per keyword + page pair).
-export const needsUniquePairs = (id: string | null | undefined): boolean => planById(id)?.backlinkPlan === 'backlinks_1000';
+export const needsUniquePairs = (id: string | null | undefined): boolean => { const b = planById(id)?.backlinkPlan; return b === 'backlinks_500' || b === 'backlinks_1000'; };
