@@ -1,3 +1,4 @@
+import { repeated, normKeyword, normPage } from '../layers/backlinks1000';
 // Mandatory Company Profile fields (decided 2026-11-28 from "Openink Author and Business Profile API Fields v3", sheet 3
 // Business Profile: every row marked Required). Mirrors validate() in public/profile-fields.js - change both together.
 export const MANDATORY_KEYS = [
@@ -122,7 +123,7 @@ export function validateProfile(profile: Profile, partial: boolean): string[] {
 }
 
 // Short onboarding (Guest Post / 1000 Backlinks): the Verified Author details (Primary Contact fields + brand name give all 13 author details),
-// the website pages links point to and the seed keywords - as many of each as the plan says (`slots`); duplicates are allowed.
+// the website pages links point to and the seed keywords - as many of each as the plan says (`slots`); repeats are allowed except for 1000 Backlinks (`unique`).
 // Mirrors LIGHT_KEYS / validateLight() in public/profile-fields.js.
 export const LIGHT_KEYS = [
   'brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
@@ -135,7 +136,7 @@ export const GUEST_EXTRA_KEYS = [
 ];
 export const lightKeysFor = (guest: boolean): string[] => (guest ? [...LIGHT_KEYS, ...GUEST_EXTRA_KEYS] : LIGHT_KEYS);
 const PAGE_URL_RE = /^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i;
-export function validateLightProfile(profile: Profile, partial: boolean, slots = 6, guest = false): string[] {
+export function validateLightProfile(profile: Profile, partial: boolean, slots = 6, guest = false, unique = false): string[] {
   const out: string[] = [];
   const bad = (k: string, msg: string) => out.push(`${LABEL(k)} ${msg}`);
   const n = (c: number, w: string) => `${c} ${w}${c === 1 ? '' : 's'}`;
@@ -153,6 +154,10 @@ export function validateLightProfile(profile: Profile, partial: boolean, slots =
     else if (k === 'target_pages' && Array.isArray(v)) {
       if (v.length !== slots) bad(k, `needs exactly ${n(slots, 'page link')} (you gave ${v.length})`);
       else if (v.some((u) => !PAGE_URL_RE.test(u))) bad(k, 'must be full page links starting with https://');
+    }
+    if (unique && Array.isArray(v) && (k === 'seed_keywords' || k === 'target_pages')) {
+      const rep = repeated(v, k === 'seed_keywords' ? normKeyword : normPage);
+      if (rep.length) bad(k, `must all be different - no repeats allowed for 1000 Backlinks (repeated: ${rep.slice(0, 3).join(', ')})`);
     }
   }
   for (const r of FORMAT_RULES) for (const k of r.keys) {

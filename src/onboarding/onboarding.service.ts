@@ -15,7 +15,7 @@ import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
 import { lightKeysFor, validateLightProfile, validateProfile } from '../customers/profile-required';
-import { planById } from '../portal/service-plans';
+import { planById, needsBusinessDetails, needsUniquePairs } from '../portal/service-plans';
 import { normalizeAccountPhone } from '../customers/account-phone';
 
 // Decided 2026-10-06: the Engine now owns the whole onboarding form, not
@@ -68,6 +68,7 @@ export class OnboardingService {
       this.accountInfo(customer),
       this.modeFor(customer) === 'light' ? this.slotsFor(customer) : 0,
       this.guestFor(customer),
+      this.uniqueFor(customer),
     );
     if (sent) customer.onboardingEmailSentAt = new Date();
     await this.customers.save(customer);
@@ -105,6 +106,7 @@ export class OnboardingService {
       this.accountInfo(customer),
       this.modeFor(customer) === 'light' ? this.slotsFor(customer) : 0,
       this.guestFor(customer),
+      this.uniqueFor(customer),
     );
     if (!sent) {
       throw new ServiceUnavailableException(
@@ -125,7 +127,7 @@ export class OnboardingService {
   // customer pressed Submit or the admin completed it in the dashboard: customer active and, for panel sign-ups, the month cycle starts today.
   private applyCompletion(customer: Customer): void {
     const light = this.modeFor(customer) === 'light';
-    const problems = light ? validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer)) : validateProfile(customer.profile ?? {}, false);
+    const problems = light ? validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(customer.profile ?? {}, false);
     if (problems.length) throw new BadRequestException(`Profile incomplete - ${problems.join('; ')}.`);
     customer.onboardingCompletedAt = new Date();
     if (customer.status === CustomerStatus.ONBOARDING) customer.status = CustomerStatus.ACTIVE;
@@ -145,7 +147,7 @@ export class OnboardingService {
   // What a short-form customer still has to add (new required fields, new pair counts). Empty = up to date.
   detailsMissing(customer: Customer): string[] {
     if (this.modeFor(customer) !== 'light') return [];
-    return validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer));
+    return validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer));
   }
 
   // Short-plan (Guest Post / Backlinks 1000) customers whose registration details no longer meet the rules (admin list, and "ask them all to update").
@@ -170,7 +172,9 @@ export class OnboardingService {
 
   slotsFor(customer: Customer): number { return planById(customer.servicePlan)?.slots ?? 6; }
   // Guest Post plans also ask for the business classification and location.
-  guestFor(customer: Customer): boolean { return planById(customer.servicePlan)?.backlinkPlan === 'guest_post'; }
+  guestFor(customer: Customer): boolean { return needsBusinessDetails(customer.servicePlan); }
+  // 1000 Backlinks: the 6 keywords and the 6 pages must all be different.
+  uniqueFor(customer: Customer): boolean { return needsUniquePairs(customer.servicePlan); }
 
   async findByToken(token: string): Promise<Customer> {
     const customer = await this.customers.findOne({
@@ -207,7 +211,7 @@ export class OnboardingService {
       let incoming = normalizeProfile(dto.profile);
       // The short form only ever stores its own fields.
       if (light) incoming = Object.fromEntries(Object.entries(incoming).filter(([k]) => lightKeysFor(this.guestFor(customer)).includes(k))) as typeof incoming;
-      const problems = light ? validateLightProfile(incoming, true, this.slotsFor(customer), this.guestFor(customer)) : validateProfile(incoming, true);
+      const problems = light ? validateLightProfile(incoming, true, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(incoming, true);
       if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = { ...(customer.profile ?? {}), ...incoming };
       const brandName = incoming['brand_name'];

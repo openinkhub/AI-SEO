@@ -186,14 +186,17 @@ var ProfileFields = (function () {
   // Photos: paste a link or upload a file (same endpoint as the business logo).
   var PHOTO_KEYS = ['logo_url', 'contact_photo_url'];
   var MAXLEN = { legal_name: 200, brand_name: 120, primary_business_category: 120, tagline: 120, brand_slogan: 100, mission_statement: 500, product_short_description: 300, company_profile: 3000, business_about: 1500, founder_qa_1: 700, founder_qa_2: 700, founder_qa_3: 700, founder_qa_4: 700, founder_qa_5: 700, founder_qa_6: 700, founder_qa_7: 700 };
-  // Short form (Guest Post / 1000 Backlinks): Verified Author details + website pages + seed keywords, `slots` of each (duplicates allowed).
+  // Short form (Guest Post / 1000 Backlinks): Verified Author details + website pages + seed keywords, `slots` of each (repeats allowed, except 1000 Backlinks: all different).
   // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
     'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
   // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
   var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
-  var mode = 'full', slots = 6, guest = false;
-  function setMode(m, n, g) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; }
+  var mode = 'full', slots = 6, guest = false, unique = false;
+  function setMode(m, n, g, u) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; unique = mode === 'light' && !!u; }
+  function normKw(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function normPg(t) { return String(t || '').trim().toLowerCase().replace(/#.*$/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, ''); }
+  function repeats(list, fn) { var seen = {}, rep = []; list.forEach(function (x) { var k = fn(x); if (!k) return; if (seen[k] && rep.indexOf(x) === -1 && !rep.some(function (r) { return fn(r) === k; })) rep.push(x); seen[k] = true; }); return rep; }
   function lightKeys() { return guest ? LIGHT_KEYS.concat(GUEST_EXTRA_KEYS) : LIGHT_KEYS; }
   function isLight() { return mode === 'light'; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
@@ -204,8 +207,8 @@ var ProfileFields = (function () {
     return [
       { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility']) },
       ].concat(guest ? [{ title: 'Business details (needed for your Guest Post author and business pages)', fields: pick(GUEST_EXTRA_KEYS) }] : []).concat([
-      { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; the same page may be repeated). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
-      { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; the same keyword may be repeated). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
+      { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; ' + (unique ? 'every page must be different' : 'the same page may be repeated') + '). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
+      { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; ' + (unique ? 'every keyword must be different' : 'the same keyword may be repeated') + '). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
     ]);
   }
   function groups() { return mode === 'light' ? lightGroups() : PROFILE_FIELD_GROUPS; }
@@ -225,6 +228,10 @@ var ProfileFields = (function () {
       else if (k === 'target_pages') {
         if (v.length !== slots) bad(k, 'needs exactly ' + plural(slots, 'page link') + ' (you gave ' + v.length + ')');
         else if (v.some(function (u) { return !/^https?:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i.test(u); })) bad(k, 'must be full page links starting with https://');
+      }
+      if (unique && (k === 'seed_keywords' || k === 'target_pages') && v.length) {
+        var rep = repeats(v, k === 'seed_keywords' ? normKw : normPg);
+        if (rep.length) bad(k, 'must all be different - no repeats allowed for 1000 Backlinks (repeated: ' + rep.slice(0, 3).join(', ') + ')');
       }
     });
     FORMAT_RULES.forEach(function (r) { r.keys.forEach(function (k) {

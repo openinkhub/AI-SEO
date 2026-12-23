@@ -1,0 +1,109 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Customer } from '../customers/customer.entity';
+import { validateLightProfile } from '../customers/profile-required';
+import { LayersService } from './layers.service';
+import { Layer31Service } from './layer31.service';
+import { LAYER_REGISTRY } from './layers.registry';
+import { Bl1000Slot } from './backlinks1000.entity';
+import { B1000_BLOGS, B1000_DAYS, blogsPerLayer, B1000_FIRST_LAYER, B1000_LAST_LAYER, B1000_LINES, B1000_SITE_TOTAL, B1000_TIERS, B1000Slot, checkSlots, pairProblems, planSlots, tierOfLayer } from './backlinks1000';
+import { checkB1000Sites, siteOf } from './b1000-sites';
+
+const list = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim()).filter(Boolean);
+const asPlan = (r: Bl1000Slot): B1000Slot => ({
+  blogNo: r.blogNo, kind: r.kind as 'tier' | 'master', tier: r.tier, layerNo: r.layerNo, day: r.day, line: r.line, siteNo: r.siteNo, wordTarget: r.wordTarget,
+  keywordRole: r.keywordRole, targetKind: r.targetKind as 'customer_page' | 'upper_tier', outbound: r.outbound as 'authority' | 'website', parentNo: r.parentNo,
+});
+
+// Backlinks 1000 (Layers 35-59), admin side. This part: the plan of the month (which blog goes on which site, line, Layer and day, with its word target and the blog it
+// links to) and the plan check. Writing, uploading, auditing and publishing the Word files comes next.
+@Injectable()
+export class Backlinks1000Service {
+  constructor(
+    @InjectRepository(Bl1000Slot) private readonly repo: Repository<Bl1000Slot>,
+    @InjectRepository(Customer) private readonly customers: Repository<Customer>,
+    private readonly layers: LayersService,
+    private readonly gp: Layer31Service,
+  ) {}
+
+  private async customer(customerId: string): Promise<Customer> {
+    const c = await this.customers.findOne({ where: { id: customerId } });
+    if (!c) throw new BadRequestException('Customer not found.');
+    return c;
+  }
+
+  // What the customer registered: the 6 keyword + page pairs, and whatever is still wrong with them.
+  private registration(c: Customer) {
+    const prof = (c.profile || {}) as Record<string, unknown>;
+    const keywords = list(prof.seed_keywords); const pages = list(prof.target_pages);
+    const problems = [...validateLightProfile(prof, false, B1000_LINES, true, true), ...pairProblems(keywords, pages)];
+    return { keywords, pages, problems: [...new Set(problems)] };
+  }
+
+  async overview(customerId: string, month?: string) {
+    const c = await this.customer(customerId);
+    const selected = await this.layers.layerSelected(customerId, B1000_FIRST_LAYER);
+    const p = await this.gp.monthOf(customerId, month);
+    const reg = this.registration(c);
+    const sites = checkB1000Sites();
+    const rows = await this.repo.find({ where: { projectId: p.id } });
+    const done = (r: Bl1000Slot) => (r.status === 'published' ? 'published' : r.status === 'written' ? 'written' : 'planned');
+    const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= B1000_FIRST_LAYER && d.layer <= B1000_LAST_LAYER).map((d) => {
+      const t = tierOfLayer(d.layer); const mine = rows.filter((r) => r.layerNo === d.layer);
+      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: t ? t.label : 'Master blogs', words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
+    });
+    const stored = checkSlots(rows.map(asPlan));
+    return {
+      selected, month: p.monthIndex, days: B1000_DAYS, expectedBlogs: B1000_BLOGS, siteTotal: B1000_SITE_TOTAL,
+      tiers: B1000_TIERS.map((t) => ({ tier: t.tier, label: t.label, sites: t.sites, blogs: t.sites * B1000_LINES, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
+      registration: { keywords: reg.keywords, pages: reg.pages, problems: reg.problems.slice(0, 12), ok: reg.problems.length === 0 },
+      sites, generated: rows.length, planProblems: rows.length ? stored : [], perLayer,
+      ready: selected && reg.problems.length === 0,
+    };
+  }
+
+  // Creates (or refreshes) the 1000 blog rows of the month. Rows that already hold written / published work are left alone.
+  async generate(customerId: string, month?: string) {
+    if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) throw new BadRequestException('1000 Backlinks is not the plan selected for this customer (Off Page SEO > Backlinks).');
+    const c = await this.customer(customerId);
+    const reg = this.registration(c);
+    if (reg.problems.length) throw new BadRequestException(`The registration details are not complete (${reg.problems.slice(0, 5).join('; ')}${reg.problems.length > 5 ? '; …' : ''}). The customer must give 6 different keywords and 6 different website pages first.`);
+    const p = await this.gp.monthOf(customerId, month);
+    const slots = planSlots();
+    const bad = checkSlots(slots);
+    if (bad.length) throw new BadRequestException(`The plan rules are inconsistent: ${bad.slice(0, 3).join('; ')}`);
+    const have = new Map((await this.repo.find({ where: { projectId: p.id } })).map((r) => [r.blogNo, r]));
+    let created = 0; let updated = 0; let kept = 0; const out: Bl1000Slot[] = [];
+    for (const s of slots) {
+      const seed = s.keywordRole === 'seed' ? reg.keywords[s.line - 1] : null;
+      const plan = {
+        layerNo: s.layerNo, day: s.day, kind: s.kind, tier: s.tier, line: s.line, siteNo: s.siteNo, site: siteOf(s.tier, s.siteNo), wordTarget: s.wordTarget,
+        keywordRole: s.keywordRole, targetKind: s.targetKind, parentNo: s.parentNo, outbound: s.outbound,
+      };
+      const row = have.get(s.blogNo);
+      if (row) {
+        if (row.status !== 'planned') { kept++; continue; }
+        Object.assign(row, plan);
+        if (seed) { row.keyword = seed; row.anchorText = seed; }
+        if (s.targetKind === 'customer_page') row.targetUrl = reg.pages[s.line - 1];
+        out.push(row); updated++;
+      } else {
+        out.push(this.repo.create({
+          customerId, projectId: p.id, monthIndex: p.monthIndex, blogNo: s.blogNo, ...plan,
+          keyword: seed, anchorText: seed, targetUrl: s.targetKind === 'customer_page' ? reg.pages[s.line - 1] : null, status: 'planned', publishedUrl: null,
+        }));
+        created++;
+      }
+    }
+    for (let i = 0; i < out.length; i += 200) await this.repo.save(out.slice(i, i + 200));
+    return { month: p.monthIndex, created, updated, kept, total: slots.length };
+  }
+
+  async layerRows(customerId: string, layer: number, month?: string) {
+    if (!Number.isInteger(layer) || layer < B1000_FIRST_LAYER || layer > B1000_LAST_LAYER) throw new BadRequestException(`Layer must be ${B1000_FIRST_LAYER}-${B1000_LAST_LAYER}.`);
+    const p = await this.gp.monthOf(customerId, month);
+    const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer }, order: { blogNo: 'ASC' } });
+    return { month: p.monthIndex, layer, rows };
+  }
+}
