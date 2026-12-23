@@ -290,7 +290,7 @@ export class Layer15Service implements OnModuleInit {
     const [rows, l12] = await Promise.all([this.ar.find({ where: where(project.id, layerNo), order: { seq: 'ASC' } }), this.l12Complete(project.id)]);
     if (!rows.length && (await this.copies.has(customerId, project.monthCode, layerNo))) return this.copies.customerTable(customerId, project.monthCode, layerNo);
     const complete = rows.length === expected && l12;
-    return { layer: layerNo, complete, month: project.monthCode, total: rows.length, expected, html: complete ? (layerNo >= 18 ? renderPlatformHtml(layerNo, rows, (u) => this.metrics.cells(u)) : renderClusterHtml(layerNo, rows)) : '', platforms: [] };
+    return { layer: layerNo, complete, month: project.monthCode, total: rows.length, expected, html: complete ? (layerNo >= 18 ? renderPlatformHtml(layerNo, rows) : renderClusterHtml(layerNo, rows)) : '', platforms: [] };
   }
 
   async removeByCustomer(customerId: string) {

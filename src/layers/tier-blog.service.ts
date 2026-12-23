@@ -190,7 +190,7 @@ export class TierBlogService implements OnModuleInit {
     const pub = all.filter((b) => b.status === 'published');
     const complete = expected > 0 && pub.length === expected;
     const rows = complete ? pub.map((b) => ({ date: b.publishDate, code: b.code, platform: b.platform, siteUrl: b.siteUrl, title: b.title, words: b.wordCount, targetPage: b.targetPageUrl, publishedUrl: b.publishedUrl })) : [];
-    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows, (u) => this.metrics.cells(u)) : '', platforms: [], rows };
+    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows) : '', platforms: [], rows };
   }
 
   private async syncLayer(customerId: string, p: Project, layerNo: number) {
