@@ -61,6 +61,12 @@
   nav a.sub{padding-left:22px; font-size:13.5px;}
   .side-foot{margin-top:auto; border-top:1px solid var(--border-soft); padding-top:12px;}
   main{padding:24px 28px; min-width:0;}
+  /* Full width: the menu is hidden and the page uses the whole screen (button in the top bar, remembered). Long links wrap instead of widening the table. */
+  body.wide .shell{grid-template-columns:1fr;}
+  body.wide aside{display:none;}
+  body.wide main{padding:16px 14px;}
+  .card td a{overflow-wrap:anywhere; word-break:break-word;}
+  #wideBtn{margin-right:2px;}
   .page-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:18px;}
   .page-head h1{margin:0; font-size:24px; color:var(--accent-dark);}
   .page-head .sub{font-size:13px; color:var(--muted); margin-top:2px;}
@@ -130,7 +136,7 @@
 <body>
 <header>
   <div class="brand">AI SEO Engine</div>
-  <div class="who"><span id="whoEmail"></span><button id="logoutBtn">Sign out</button></div>
+  <div class="who"><span id="whoEmail"></span><button id="wideBtn" type="button" title="Hide the menu and use the whole screen width">&#8596; Full width</button><button id="logoutBtn">Sign out</button></div>
 </header>
 <div class="shell">
   <aside>
@@ -160,6 +166,13 @@
   try { user = userRaw ? JSON.parse(userRaw) : null; } catch(e) {}
   document.getElementById('whoEmail').textContent = (user && user.email) || '';
 
+  (function(){
+    var btn = document.getElementById('wideBtn'); if (!btn) return;
+    var set = function(on){ document.body.classList.toggle('wide', on); btn.innerHTML = on ? '&#9776; Show menu' : '&#8596; Full width'; try { localStorage.setItem('oh_wide', on ? '1' : '0'); } catch(e) {} };
+    var saved = null; try { saved = localStorage.getItem('oh_wide'); } catch(e) {}
+    set(saved === '1');
+    btn.addEventListener('click', function(){ set(!document.body.classList.contains('wide')); });
+  })();
   document.getElementById('logoutBtn').addEventListener('click', function(){
     try { localStorage.removeItem('oh_token'); localStorage.removeItem('oh_user'); } catch(e) {}
     window.location.href = '/index.html';
