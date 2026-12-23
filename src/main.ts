@@ -72,6 +72,14 @@ async function bootstrap() {
   await app.init();
   const express = adapter.getInstance();
   handle = (req, res) => express(req, res);
+  // The hosting stops an app that got no request for 300 seconds ("no request in 300 seconds, exit") and starts it again on the next visit,
+  // which means a cold start (503 page) for whoever comes first and a stop in the middle of background work. A light call to the Engine's
+  // own public address every 3 minutes counts as a request for the hosting. Switch off with KEEP_AWAKE=off.
+  if ((process.env.KEEP_AWAKE || '').toLowerCase() !== 'off') {
+    const url = `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}/api/v1/health`;
+    const ping = () => { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000); fetch(url, { signal: ctl.signal }).catch(() => undefined).finally(() => clearTimeout(t)); };
+    const timer = setInterval(ping, 3 * 60 * 1000); timer.unref();
+  }
 }
 bootstrap().catch(async (e) => {
   console.error('Engine failed to start:', e);
