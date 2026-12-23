@@ -73,4 +73,8 @@ async function bootstrap() {
   const express = adapter.getInstance();
   handle = (req, res) => express(req, res);
 }
-bootstrap().catch((e) => { console.error('Engine failed to start:', e); process.exit(1); });
+bootstrap().catch(async (e) => {
+  console.error('Engine failed to start:', e);
+  try { const d = await import('./diag'); await d.recordFatal('start-failed', e); } catch { /* best effort */ }
+  process.exit(1);
+});

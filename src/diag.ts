@@ -12,6 +12,17 @@ export function rememberError(kind: string, e: any): void {
 }
 
 export const counters = { requests: 0 };
+// Set once this start has its row: writes WHY the Engine is going down (e.g. 'start-failed' + the error text) into that row, so the next
+// death names its own cause on GET api/v1/health/diag even when the hosting log is not at hand.
+let fatalWriter: ((kind: string, text: string) => Promise<void>) | null = null;
+export async function recordFatal(kind: string, e: any): Promise<void> {
+  const text = String((e && (e.stack || e.message)) || e).slice(0, 590);
+  console.error(`[${kind}]`, e);
+  if (!fatalWriter) return;
+  try { await Promise.race([fatalWriter(kind, text), new Promise<void>((r) => setTimeout(r, 2000))]); } catch { /* best effort */ }
+}
+// Last words in the hosting log: any exit of this process (also process.exit) says its code and how long it had run.
+process.on('exit', (code) => { console.error(`[exit] code ${code} after ${Math.round(process.uptime())}s, rss ${Math.round(process.memoryUsage().rss / 1048576)} MB`); });
 // Requests being served right now and the highest memory seen (sampled every second). Written with every heartbeat, so after a sudden kill
 // the row of the dead process names what it was doing and how much memory it held at the end.
 export const inflight = new Map<number, { m: string; p: string; at: number }>();
@@ -53,6 +64,8 @@ export class DiagService implements OnModuleInit {
     try {
       const b = await this.repo.save(this.repo.create({ startedAt: new Date(), lastBeatAt: new Date(), rssMb: Math.round(process.memoryUsage().rss / 1048576), requests: 0, endedBy: null, node: process.version }));
       this.id = b.id;
+      const id = b.id;
+      fatalWriter = async (kind, text) => { await this.repo.update(id, { lastBeatAt: new Date(), requests: counters.requests, endedBy: kind.slice(0, 20), busyWith: text.slice(0, 600) }); };
       const all = await this.repo.find({ order: { startedAt: 'DESC' } });
       if (all.length > 40) await this.repo.remove(all.slice(40));
     } catch (e) { console.warn('diag: could not record the start', (e as Error).message); }
