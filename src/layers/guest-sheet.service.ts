@@ -13,6 +13,7 @@ import { validateLightProfile } from '../customers/profile-required';
 import { GUEST_LAYERS, Layer31Service } from './layer31.service';
 import { LayersService } from './layers.service';
 import { SERVICE_PLANS } from '../portal/service-plans';
+import { norm, slugWithKeyphrase } from './cluster.plan';
 
 // Guest Post sheet (Layers 31-34): the Admin downloads the plan sheet with the customer's seed keywords and website pages already filled in,
 // writes the articles, then uploads the finished sheet together with the Word files. Every rule here is fixed (no AI): cells are read by
@@ -192,6 +193,35 @@ export class GuestSheetService {
       changed.push({ no, links: a1.c, live });
     }
     return { changed: changed.length, posts: changed };
+  }
+
+  // Slug fix: the address of a blog must hold the whole keyphrase (slugWithKeyphrase: keyphrase + up to 3 title words). Only blogs whose
+  // sheet slug misses a keyphrase word are changed (or those named in body.nos). body.dry = true only lists the changes. Nothing is sent to
+  // the guest sites: a published blog is marked "changed, not on the guest site yet", and "Update live" then moves it (the old address redirects).
+  async reslug(layer: number, customerId: string, month: string | undefined, body: { nos?: number[]; dry?: boolean }) {
+    await this.gp.mustBeSelected(layer, customerId);
+    const p = await this.gp.monthOf(customerId, month);
+    const rows = await this.gp.ensure(layer, p);
+    const only = Array.isArray(body?.nos) ? body.nos.map(Number) : null;
+    const stop = new Set(['in', 'of', 'the', 'a', 'an', 'to', 'for', 'and']);
+    const out: { no: number; from: string; to: string; live: boolean }[] = [];
+    for (const row of rows) {
+      const sh = (row.sheet || {}) as Record<string, any>;
+      const no = GUEST_LAYERS[layer].sites.indexOf(row.site) + 1;
+      if (!row.sheet || !row.title || !row.keyword || (only && !only.includes(no))) continue;
+      const cur = String(sh.slug || '').trim().toLowerCase();
+      const toks = norm(row.keyword).split(' ').filter((w) => w && !stop.has(w));
+      if (!only && cur && toks.every((w) => cur.includes(w))) continue;
+      const to = slugWithKeyphrase(row.title, row.keyword);
+      if (!to || to === cur) continue;
+      const live = row.status === 'published';
+      out.push({ no, from: cur, to, live });
+      if (body?.dry) continue;
+      row.sheet = { ...sh, slug: to, lastAudit: null, lastCheck: null, ...(live ? { liveDirty: true } : {}) };
+      await this.repo.save(row);
+      await this.savePlan(row, no);
+    }
+    return { dry: !!body?.dry, changed: out.length, posts: out };
   }
 
   // One Word file for one blog (the Upload button in its table row): uses the plan details already saved from the sheet.
