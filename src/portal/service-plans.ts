@@ -30,6 +30,10 @@ export const SERVICE_PLANS: ServicePlan[] = [
 ];
 
 export const planById = (id: string | null | undefined) => SERVICE_PLANS.find((p) => p.id === id) || null;
+// The Tagline belongs to the Business Profile only: asked (and sent to the network) for Business Profile customers, and for older customers with no service chosen;
+// SEO plans, Guest Post and Backlinks do not need it (a customer whose Backlinks plan was set to Business Profile by the admin still gets it).
+export const needsTagline = (servicePlan: string | null | undefined, backlinkPlan?: string | null): boolean =>
+  backlinkPlan === 'business_profile' || !servicePlan || planById(servicePlan)?.backlinkPlan === 'business_profile';
 export const isSeoPlan = (id: string | null | undefined) => !!id && id.startsWith('seo_');
 
 // Guest Post and 1000 Backlinks publish as the customer's Verified Author through the Openink network, so both need the business classification and location.

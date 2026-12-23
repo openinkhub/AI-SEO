@@ -3433,7 +3433,7 @@
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
     var lightSlots = PLAN_LIGHT[cust.servicePlan] || 0;
-    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || ''), cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500');
+    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || ''), cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500', !cust.servicePlan || cust.servicePlan === 'business_profile' || cust.backlinkPlan === 'business_profile');
     var groups = ProfileFields.groups();
     var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
       (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_(500|1000)$/.test(cust.servicePlan || '') ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((cust.servicePlan === 'backlinks_1000' || cust.servicePlan === 'backlinks_500') ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :

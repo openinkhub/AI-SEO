@@ -32,6 +32,7 @@ export class OnboardingController {
       slots: this.onboarding.slotsFor(customer),
       guest: this.onboarding.guestFor(customer),
       unique: this.onboarding.uniqueFor(customer),
+      tagline: this.onboarding.taglineFor(customer),
       profile: customer.profile ?? {},
       completedAt: customer.onboardingCompletedAt,
       accountEmail: customer.accountEmail ?? customer.contactEmail ?? '',

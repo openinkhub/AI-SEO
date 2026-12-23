@@ -64,10 +64,11 @@ const val = (p: Profile, k: string): string | string[] => {
 const isEmpty = (v: string | string[]) => (Array.isArray(v) ? v.length === 0 : v === '');
 
 // partial = true: check only keys present in `profile` (a section/chunk save); false: the whole profile (final submit).
-export function validateProfile(profile: Profile, partial: boolean): string[] {
+export function validateProfile(profile: Profile, partial: boolean, tagline = true): string[] {
   const out: string[] = [];
   const bad = (k: string, msg: string) => out.push(`${LABEL(k)} ${msg}`);
   for (const k of MANDATORY_KEYS) {
+    if (k === 'tagline' && !tagline) continue; // Business Profile only
     if (partial && !(k in profile)) continue;
     const v = val(profile, k);
     if (isEmpty(v)) { bad(k, 'is required'); continue; }

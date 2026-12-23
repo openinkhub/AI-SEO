@@ -15,7 +15,7 @@ import { EmailService } from '../email/email.service';
 import { SubmitOnboardingDto } from './dto/submit-onboarding.dto';
 import { normalizeProfile } from '../customers/profile-normalize';
 import { lightKeysFor, validateLightProfile, validateProfile } from '../customers/profile-required';
-import { planById, needsBusinessDetails, needsUniquePairs } from '../portal/service-plans';
+import { planById, needsBusinessDetails, needsTagline, needsUniquePairs } from '../portal/service-plans';
 import { normalizeAccountPhone } from '../customers/account-phone';
 import { completionHooks } from './completion-hooks';
 
@@ -128,7 +128,7 @@ export class OnboardingService {
   // customer pressed Submit or the admin completed it in the dashboard: customer active and, for panel sign-ups, the month cycle starts today.
   private applyCompletion(customer: Customer): void {
     const light = this.modeFor(customer) === 'light';
-    const problems = light ? validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(customer.profile ?? {}, false);
+    const problems = light ? validateLightProfile(customer.profile ?? {}, false, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(customer.profile ?? {}, false, this.taglineFor(customer));
     if (problems.length) throw new BadRequestException(`Profile incomplete - ${problems.join('; ')}.`);
     customer.onboardingCompletedAt = new Date();
     if (customer.status === CustomerStatus.ONBOARDING) customer.status = CustomerStatus.ACTIVE;
@@ -184,6 +184,8 @@ export class OnboardingService {
   // Guest Post plans also ask for the business classification and location.
   guestFor(customer: Customer): boolean { return needsBusinessDetails(customer.servicePlan); }
   // 1000 Backlinks: the 6 keywords and the 6 pages must all be different.
+  taglineFor(customer: Customer): boolean { return needsTagline(customer.servicePlan, customer.backlinkPlan); }
+
   uniqueFor(customer: Customer): boolean { return needsUniquePairs(customer.servicePlan); }
 
   async findByToken(token: string): Promise<Customer> {
@@ -221,7 +223,7 @@ export class OnboardingService {
       let incoming = normalizeProfile(dto.profile);
       // The short form only ever stores its own fields.
       if (light) incoming = Object.fromEntries(Object.entries(incoming).filter(([k]) => lightKeysFor(this.guestFor(customer)).includes(k))) as typeof incoming;
-      const problems = light ? validateLightProfile(incoming, true, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(incoming, true);
+      const problems = light ? validateLightProfile(incoming, true, this.slotsFor(customer), this.guestFor(customer), this.uniqueFor(customer)) : validateProfile(incoming, true, this.taglineFor(customer));
       if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = { ...(customer.profile ?? {}), ...incoming };
       const brandName = incoming['brand_name'];

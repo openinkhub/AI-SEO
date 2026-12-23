@@ -192,8 +192,9 @@ var ProfileFields = (function () {
     'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
   // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
   var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
-  var mode = 'full', slots = 6, guest = false, unique = false;
-  function setMode(m, n, g, u) { mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; unique = mode === 'light' && !!u; }
+  var mode = 'full', slots = 6, guest = false, unique = false, tagline = true;
+  // t = false hides the Tagline (it belongs to the Business Profile only).
+  function setMode(m, n, g, u, t) { tagline = t !== false; mode = m === 'light' ? 'light' : 'full'; slots = n > 0 ? n : 6; guest = mode === 'light' && !!g; unique = mode === 'light' && !!u; }
   function normKw(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
   function normPg(t) { return String(t || '').trim().toLowerCase().replace(/#.*$/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, ''); }
   function repeats(list, fn) { var seen = {}, rep = []; list.forEach(function (x) { var k = fn(x); if (!k) return; if (seen[k] && rep.indexOf(x) === -1 && !rep.some(function (r) { return fn(r) === k; })) rep.push(x); seen[k] = true; }); return rep; }
@@ -211,7 +212,11 @@ var ProfileFields = (function () {
       { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; ' + (unique ? 'every keyword must be different' : 'the same keyword may be repeated') + '). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
     ]);
   }
-  function groups() { return mode === 'light' ? lightGroups() : PROFILE_FIELD_GROUPS; }
+  function groups() {
+    if (mode === 'light') return lightGroups();
+    if (tagline) return PROFILE_FIELD_GROUPS;
+    return PROFILE_FIELD_GROUPS.map(function (g) { return Object.assign({}, g, { fields: g.fields.filter(function (f) { return f[0] !== 'tagline'; }) }); });
+  }
   function validateLight(profile, partial) {
     profile = profile || {};
     var out = [];
@@ -242,7 +247,7 @@ var ProfileFields = (function () {
     }); });
     return out;
   }
-  function isMandatory(key) { return mode === 'light' ? lightKeys().indexOf(key) !== -1 : MANDATORY_KEYS.indexOf(key) !== -1; }
+  function isMandatory(key) { return mode === 'light' ? lightKeys().indexOf(key) !== -1 : (MANDATORY_KEYS.indexOf(key) !== -1 && !(key === 'tagline' && !tagline)); }
   function reqMark(key) { return isMandatory(key) ? ' <b class="req" title="Mandatory">*</b>' : ''; }
   function val(p, k) {
     var v = p[k];
@@ -266,6 +271,7 @@ var ProfileFields = (function () {
     var out = [];
     function bad(key, msg) { out.push({ key: key, label: LABELS[key] || key, msg: msg }); }
     MANDATORY_KEYS.forEach(function (k) {
+      if (k === 'tagline' && !tagline) return;
       if (partial && !(k in profile)) return;
       var v = val(profile, k);
       if (empty(v)) { bad(k, 'is required'); return; }

@@ -123,7 +123,7 @@
   // to be separate from any individual section's save.
   function renderForm(data) {
     var profile = data.profile || {};
-    ProfileFields.setMode(data.mode, data.slots, data.guest, data.unique);
+    ProfileFields.setMode(data.mode, data.slots, data.guest, data.unique, data.tagline !== false);
     var light = ProfileFields.isLight();
     var groups = ProfileFields.groups();
     var html = '<h1>Welcome' + (data.companyName ? ', ' + escapeHtml(data.companyName) : '') + '!</h1>';

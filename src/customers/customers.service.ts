@@ -8,6 +8,7 @@ import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { ProjectsService } from '../projects/projects.service';
 import { normalizeProfile } from './profile-normalize';
 import { validateProfile } from './profile-required';
+import { needsTagline } from '../portal/service-plans';
 import { ACCOUNT_PHONE_MESSAGE, normalizeAccountPhone } from './account-phone';
 
 @Injectable()
@@ -119,7 +120,7 @@ export class CustomersService {
     if (profile) {
       const incoming = normalizeProfile(profile);
       // Mandatory Company Profile fields can be edited but never blanked or saved in a wrong format.
-      const problems = validateProfile(incoming, true);
+      const problems = validateProfile(incoming, true, needsTagline(customer.servicePlan, customer.backlinkPlan));
       if (problems.length) throw new BadRequestException(`Not saved - ${problems.join('; ')}.`);
       customer.profile = {
         ...(customer.profile ?? {}),
