@@ -17,6 +17,7 @@ import { normalizeProfile } from '../customers/profile-normalize';
 import { lightKeysFor, validateLightProfile, validateProfile } from '../customers/profile-required';
 import { planById, needsBusinessDetails, needsUniquePairs } from '../portal/service-plans';
 import { normalizeAccountPhone } from '../customers/account-phone';
+import { completionHooks } from './completion-hooks';
 
 // Decided 2026-10-06: the Engine now owns the whole onboarding form, not
 // just the data store behind it - WP no longer sends this email or hosts
@@ -141,7 +142,16 @@ export class OnboardingService {
     this.applyCompletion(customer);
     const saved = await this.customers.save(customer);
     if (!(saved.source === 'signup' && !saved.actDate)) await this.projects.ensureMonths(saved.id);
+    await this.runCompletionHooks(saved);
     return saved;
+  }
+
+  // After a complete onboarding (and once the month shells exist): start the work that depends on it, e.g. the Backlinks 1000 plan. Best-effort.
+  private async runCompletionHooks(c: Customer): Promise<void> {
+    if (!c.onboardingCompletedAt || (c.source === 'signup' && !c.actDate)) return;
+    for (const h of completionHooks) {
+      try { await h.run(c.id); } catch (e) { this.logger.warn(`Onboarding hook "${h.name}" failed for ${c.id}: ${(e as Error).message}`); }
+    }
   }
 
   // What a short-form customer still has to add (new required fields, new pair counts). Empty = up to date.
@@ -239,6 +249,7 @@ export class OnboardingService {
     // never clicks the final "Submit profile" control.
     // Sign-up customers get their months only once registration is complete (actDate set above).
     if (!(saved.source === 'signup' && !saved.actDate)) await this.projects.ensureMonths(saved.id);
+    if (dto.complete) await this.runCompletionHooks(saved);
     return saved;
   }
 }

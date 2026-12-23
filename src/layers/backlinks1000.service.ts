@@ -10,6 +10,7 @@ import { Bl1000Slot } from './backlinks1000.entity';
 import { B1000_BLOGS, B1000_DAYS, blogsPerLayer, B1000_FIRST_LAYER, B1000_LAST_LAYER, B1000_LINES, B1000_MASTER_LAYER, B1000_SITE_TOTAL, B1000_TIERS, B1000Slot, checkSlots, pairProblems, planSlots, tierOfLayer } from './backlinks1000';
 import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { onOnboardingComplete } from '../onboarding/completion-hooks';
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim()).filter(Boolean);
 const asPlan = (r: Bl1000Slot): B1000Slot => ({
@@ -27,7 +28,13 @@ export class Backlinks1000Service {
     private readonly layers: LayersService,
     private readonly gp: Layer31Service,
     private readonly metrics: SiteMetricsService,
-  ) {}
+  ) {
+    // Onboarding complete (customer or admin) on the Backlinks 1000 service: the plan of the month is made at once (Day 1), no admin click needed.
+    onOnboardingComplete('backlinks1000-plan', async (customerId) => {
+      if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) return;
+      await this.generate(customerId);
+    });
+  }
 
   private async customer(customerId: string): Promise<Customer> {
     const c = await this.customers.findOne({ where: { id: customerId } });
