@@ -990,7 +990,7 @@
       var e = escapeHtml;
       var tick = function(ok){ return ok ? '<b style="color:#1d6b3a">OK</b>' : '<b style="color:#9a2a2a">Not ready</b>'; };
       var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layers 35-59 · Day 6-30</span>Backlinks 1000</h2></div>' +
-        '<p class="lead">' + o.expectedBlogs + ' blogs a month: ' + (o.expectedBlogs - 10) + ' tier blogs on ' + o.siteTotal + ' sites + 10 master blogs on the customer\'s website. Month ' + o.month + '.</p>' +
+        '<p class="lead">' + o.expectedBlogs + ' blogs a month: ' + (o.expectedBlogs - 10) + ' tier blogs on ' + o.siteTotal + ' sites + 10 master blogs on the customer\'s website (Day 5). Month ' + o.month + '.</p>' +
         '<table><thead><tr><th>Day</th><th>What happens</th></tr></thead><tbody>' +
         o.days.map(function(d){ return '<tr><td style="white-space:nowrap">' + (d.to ? 'Day ' + d.day + '-' + d.to : 'Day ' + d.day) + '</td><td><b>' + e(d.title) + '</b> · ' + e(d.what) + '</td></tr>'; }).join('') + '</tbody></table>' +
         '<h3 style="margin:14px 0 4px">Registration ' + tick(o.registration.ok) + '</h3>' +
@@ -1000,7 +1000,7 @@
         '<table><thead><tr><th>Tier</th><th>Blogs</th><th>Words</th><th>Layers</th><th>Anchor keyword</th><th>Links to</th><th>Published by</th><th>Sites loaded</th><th title="Average over the sites that are measured">DA / PA / SS (avg)</th></tr></thead><tbody>' +
         o.tiers.map(function(t){ var st = o.sites.tiers.filter(function(x){ return x.tier === t.tier; })[0] || { have: 0, need: t.sites };
           return '<tr><td><b>' + e(t.label) + '</b></td><td>' + t.blogs + ' (' + t.sites + ' sites x 6)</td><td>' + t.words + '</td><td>' + t.layers[0] + '-' + t.layers[t.layers.length - 1] + '</td><td>' + e(t.role) + '</td><td>' + e(t.links) + '</td><td>' + (t.publish === 'manual' ? 'the team (public platforms)' : 'network API') + '</td><td>' + st.have + ' of ' + st.need + '</td><td>' + (t.measured ? [t.avgDa, t.avgPa, t.avgSs === null ? '-' : t.avgSs].join(' / ') : '-') + '</td></tr>'; }).join('') +
-        '<tr><td><b>Master</b></td><td>10</td><td>1000</td><td>59</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>-</td><td>customer\'s website</td><td>-</td></tr></tbody></table>' +
+        '<tr><td><b>Master</b> (Day 5)</td><td>10</td><td>1000</td><td>59</td><td>Seed keyword</td><td>the customer\'s page of the line</td><td>-</td><td>customer\'s website</td><td>-</td></tr></tbody></table>' +
         (o.sites.problems.length ? '<ul>' + o.sites.problems.map(function(x){ return '<li>' + e(x) + '</li>'; }).join('') + '</ul>' : '') +
         '<p style="margin:12px 0 4px"><button type="button" id="b1000Gen"' + (o.ready ? '' : ' disabled') + '>' + (o.generated ? 'Refresh the plan of the month' : 'Create the plan of the month') + '</button> <span class="muted" id="b1000Msg">' +
         (o.generated ? o.generated + ' of ' + o.expectedBlogs + ' blogs planned.' : (o.ready ? 'Creates the ' + o.expectedBlogs + ' blogs with their site, line, Layer, day, word target and the blog each one links to.' : 'Complete the registration first.')) + '</span></p>' +
@@ -2271,7 +2271,7 @@
     Array.prototype.forEach.call(box.querySelectorAll('details[data-pf]'), function(x){ l4.open[x.getAttribute('data-pf')] = x.open; });
     var h = '<section class="card"><h2><span class="layer-tag">Layer 4 · Day 4</span>AI Search Keyword</h2>' +
       '<p class="muted" style="margin:4px 0 12px">' + d.total + ' / ' + d.expected + ' keywords · ' + d.completePlatforms + ' of ' + d.platforms.length + ' platforms complete · ' + escapeHtml(d.month) +
-      '. Each AI platform returns 10 keywords with Intent, Demand and an estimated monthly volume. Runs automatically on its set date (Day 4); the customer panel shows the table only when it is complete (' + d.total + ' / ' + d.expected + ').</p>' +
+      '. Each AI platform returns 10 keywords with Intent, Demand and an estimated monthly volume. Runs automatically on its set date (Day 5); the customer panel shows the table only when it is complete (' + d.total + ' / ' + d.expected + ').</p>' +
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px">' +
       '<button class="btn" id="l4RunAll">Run all API platforms now</button></div>' +
       '<details style="margin:0 0 12px"><summary style="cursor:pointer">Import a finished table (paste)</summary>' +

@@ -60,7 +60,7 @@ export class Backlinks1000Service {
     const done = (r: Bl1000Slot) => (r.status === 'published' ? 'published' : r.status === 'written' ? 'written' : 'planned');
     const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= B1000_FIRST_LAYER && d.layer <= B1000_LAST_LAYER).map((d) => {
       const t = tierOfLayer(d.layer); const mine = rows.filter((r) => r.layerNo === d.layer);
-      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (d.layer < 54 ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === B1000_MASTER_LAYER ? ' + 10 master blogs' : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
+      return { layer: d.layer, name: d.name, day: d.day, expected: blogsPerLayer(d.layer), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (d.layer < 54 ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === B1000_MASTER_LAYER ? ' + 10 master blogs (Day 5)' : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
     });
     const stored = checkSlots(rows.map(asPlan));
     return {

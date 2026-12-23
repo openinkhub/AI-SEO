@@ -8,15 +8,16 @@
 //   Layers 42-47   Tier 3  30 sites, one line a Layer = 30 blogs a Layer    800 words  anchor = Sub-primary keyword, links to a Tier 2 blog of the same line
 //   Layers 48-53   Tier 4  first 50 sites ("app"), one line a Layer = 50 blogs a Layer  600 words  anchor = Secondary keyword, links to a Tier 3 blog of the same line
 //   Layers 54-59   Tier 4  last 50 sites ("site"), one line a Layer = 50 blogs a Layer  600 words
-//   Layer 59 also  10 master blogs on the customer's own website (1000 words), on top of its 50 Tier 4 blogs
+//   Day 5          10 master blogs on the customer's own website (1000 words). They are kept in the row of Layer 59 (Layers stop at 59) but are published on Day 5.
 //
 // A blog links to the upper-tier blog of the SAME line, spread evenly (site s -> upper site s mod upperSites), so every upper blog gets at least one inbound link
-// and none gets more than one extra. Month cycle: Day 1 profile setup, Day 2 Topical Authority, Day 3-5 cluster check and updates, Day 6-30 publishing (Layer n on Day n - 29).
+// and none gets more than one extra. Month cycle: Day 1 profile setup, Day 2 Topical Authority, Day 3-5 cluster check and updates (Day 5 also publishes the 10 master blogs), Day 6-30 publishing (Layer n on Day n - 29).
 
 export const B1000_LINES = 6;
 export const B1000_FIRST_LAYER = 35;
 export const B1000_LAST_LAYER = 59;
-export const B1000_MASTER_LAYER = 59;
+export const B1000_MASTER_LAYER = 59; // the Layer row that holds them
+export const B1000_MASTER_DAY = 5; // the day they are published
 export const B1000_MASTER_BLOGS = 10;
 export const B1000_MASTER_WORDS = 1000;
 
@@ -45,7 +46,8 @@ export const B1000_BLOGS = B1000_TIERS.reduce((n, t) => n + t.sites * B1000_LINE
 export const B1000_DAYS: { day: number; to?: number; title: string; what: string }[] = [
   { day: 1, title: 'Profile setup', what: 'Account + Verified Author, 6 different keywords and 6 different website pages.' },
   { day: 2, title: 'Topical Authority', what: 'Cluster sheet: the Primary, Sub-primary and Secondary keywords of every line.' },
-  { day: 3, to: 5, title: 'Blog cluster check and updates', what: 'Errors in the cluster are found and fixed before anything is published.' },
+  { day: 3, to: 4, title: 'Blog cluster check and updates', what: 'Errors in the cluster are found and fixed before anything is published.' },
+  { day: 5, title: 'Master blogs', what: '10 master blogs (1000 words) on the customer\'s website; the last cluster check and updates are done the same day.' },
   { day: 6, to: 30, title: 'Blog publishing (Layers 35-59)', what: 'One Layer per day; each Layer is uploaded as one Word file, checked and published.' },
 ];
 
@@ -100,7 +102,7 @@ export function planSlots(): B1000Slot[] {
     }
   }
   for (let i = 0; i < B1000_MASTER_BLOGS; i++) {
-    out.push({ blogNo: MASTER_OFFSET + i + 1, kind: 'master', tier: 0, layerNo: B1000_MASTER_LAYER, day: dayOfLayer(B1000_MASTER_LAYER), line: (i % B1000_LINES) + 1, siteNo: null, wordTarget: B1000_MASTER_WORDS, keywordRole: 'seed', targetKind: 'customer_page', outbound: 'authority', parentNo: null });
+    out.push({ blogNo: MASTER_OFFSET + i + 1, kind: 'master', tier: 0, layerNo: B1000_MASTER_LAYER, day: B1000_MASTER_DAY, line: (i % B1000_LINES) + 1, siteNo: null, wordTarget: B1000_MASTER_WORDS, keywordRole: 'seed', targetKind: 'customer_page', outbound: 'authority', parentNo: null });
   }
   return out.sort((a, b) => a.blogNo - b.blogNo);
 }
@@ -141,6 +143,7 @@ export function checkSlots(rows: B1000Slot[]): string[] {
   const masters = rows.filter((r) => r.kind === 'master');
   if (masters.length !== B1000_MASTER_BLOGS) problems.push(`Master blogs: expected ${B1000_MASTER_BLOGS}`);
   if (masters.some((r) => r.layerNo !== B1000_MASTER_LAYER)) problems.push(`Master blogs belong on Layer ${B1000_MASTER_LAYER}`);
+  if (masters.some((r) => r.day !== B1000_MASTER_DAY)) problems.push(`Master blogs are published on Day ${B1000_MASTER_DAY}`);
   return problems.slice(0, 20);
 }
 
