@@ -441,11 +441,12 @@ export class Layer31Service {
       return {
         date: r.publishedAt ? new Date(r.publishedAt).toISOString().slice(0, 10) : null, url: r.url, title: r.title,
         seoScore: r.seoScore, grade: m.grade || null, words: m.words ?? null, keyword: r.keyword, keywordDensity: m.keywordDensity ?? null,
-        readingEase: m.readingEase ?? null, backlinkLive: lv.backlink ?? null, liveHttp: lv.http ?? null,
+        readingEase: m.readingEase ?? null, backlinkLive: lv.backlink ?? null, liveHttp: lv.http ?? null, ...this.metrics.brief(r.site),
       };
     });
     const base = { layer, month: p.monthCode, published: items.length, expected: cfg(layer).sites.length, complete: items.length === cfg(layer).sites.length, items };
     if (!items.length) return base;
+    const dash = (n: number | null | undefined) => (n === null || n === undefined ? '-' : String(n));
     const tick = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : '—');
     // The site's own SEO audit of each published article (plugin 4.18.21+).
     const reps = await this.netReports.detailForRefs(rows.map((r) => r.ref)).catch(() => new Map<string, any>());
@@ -454,17 +455,17 @@ export class Layer31Service {
     const audits = rows.map((_, i) => rep(i));
     // The customer sees the published link, not the name of the blog site (the site column was removed from the customer panel).
     const body = items.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.date || '')}</td>` +
-      `<td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a></td><td><b>${x.seoScore}</b>/100${x.grade ? ' (' + x.grade + ')' : ''}</td>` +
+      `<td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a></td><td>${dash(x.da)}</td><td>${dash(x.pa)}</td><td>${dash(x.ss)}</td><td><b>${x.seoScore}</b>/100${x.grade ? ' (' + x.grade + ')' : ''}</td>` +
       `<td>${x.words ?? ''}</td><td>${x.keywordDensity != null ? x.keywordDensity + '%' : ''}</td><td>${x.readingEase ?? ''}</td><td>${tick(x.backlinkLive)}</td>` +
       (audits[i] ? `<td><b>${audits[i]!.score}</b>/100${audits[i]!.band ? ' · ' + esc(bandWord(audits[i]!.band)) : ''}</td>` : '<td><small>Pending</small></td>') + '</tr>').join('');
     const auditList = items.map((x, i) => {
       const a = audits[i]; if (!a) return '';
       const todo = a.checks.filter((c) => c.status === 'fail' || c.status === 'warn');
-      return `<tr><td>${i + 1}</td><td>${esc(x.title || '')}</td><td><b>${a.score}</b>/100</td><td>${a.counts?.pass ?? ''}</td><td>${a.counts?.warn ?? ''}</td><td>${a.counts?.fail ?? ''}</td><td>${a.brokenLinks || 0}</td>` +
+      return `<tr><td>${i + 1}</td><td>${esc(x.title || '')}</td><td>${dash(x.da)}</td><td>${dash(x.pa)}</td><td>${dash(x.ss)}</td><td><b>${a.score}</b>/100</td><td>${a.counts?.pass ?? ''}</td><td>${a.counts?.warn ?? ''}</td><td>${a.counts?.fail ?? ''}</td><td>${a.brokenLinks || 0}</td>` +
         `<td>${todo.length ? todo.slice(0, 8).map((c) => esc(c.label)).join(', ') + (todo.length > 8 ? ' …' : '') : 'Nothing to fix'}</td></tr>`;
     }).join('');
     const auditHtml = auditList ? `<h4>SEO audit report</h4><p><small>Each published article is audited by the site it is published on. Checks marked “To improve” are suggestions, not errors.</small></p>` +
-      `<table class="widefat striped"><thead><tr><th>#</th><th>Article</th><th>Score</th><th>Passed</th><th>Warnings</th><th>Failed</th><th>Broken links</th><th>To improve</th></tr></thead><tbody>${auditList}</tbody></table>` : '';
-    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Date</th><th>Published URL</th><th>SEO score</th><th>Words</th><th>Keyword density</th><th>Readability</th><th>Backlink live</th><th>Site audit</th></tr></thead><tbody>${body}</tbody></table>${auditHtml}` };
+      `<table class="widefat striped"><thead><tr><th>#</th><th>Article</th><th>DA</th><th>PA</th><th>SS</th><th>Score</th><th>Passed</th><th>Warnings</th><th>Failed</th><th>Broken links</th><th>To improve</th></tr></thead><tbody>${auditList}</tbody></table>` : '';
+    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Date</th><th>Published URL</th><th>DA</th><th>PA</th><th>SS</th><th>SEO score</th><th>Words</th><th>Keyword density</th><th>Readability</th><th>Backlink live</th><th>Site audit</th></tr></thead><tbody>${body}</tbody></table>${auditHtml}` };
   }
 }
