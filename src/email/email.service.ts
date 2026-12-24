@@ -80,13 +80,27 @@ export class EmailService {
     );
   }
 
+  // The From header must always hold one valid address: Gmail rejects a message without it ("From header is missing", RFC 5322). Nodemailer silently drops a From it
+  // cannot parse (for example SMTP_FROM = "Openink Hub info@openinkhub.io" or a missing ">"), so the configured value is cleaned here: the first e-mail address in it
+  // is used, with the display name kept when there is one. A value with no address falls back to SMTP_USER (when that is an address), then to the default.
   private fromAddress(): string {
-    return (
-      this.config.get<string>('SMTP_FROM') ||
-      this.config.get<string>('SMTP_USER') ||
-      'no-reply@openinkhub.cloud'
-    );
+    const EMAIL = /[^\s<>"',;()\[\]]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/i;
+    const build = (raw: string | undefined): string | null => {
+      const v = String(raw ?? '').trim();
+      const m = v.match(EMAIL);
+      if (!m) return null;
+      const name = v.replace(m[0], '').replace(/[<>"';,]/g, ' ').replace(/\s+/g, ' ').trim();
+      return name ? `"${name.replace(/"/g, '')}" <${m[0]}>` : m[0];
+    };
+    const configured = this.config.get<string>('SMTP_FROM');
+    const out = build(configured) || build(this.config.get<string>('SMTP_USER')) || 'no-reply@openinkhub.cloud';
+    if (configured && !build(configured) && !this.fromWarned) {
+      this.fromWarned = true;
+      this.logger.warn('SMTP_FROM does not contain an e-mail address - using ' + out + ' instead. Set SMTP_FROM to e.g. Openink Hub <info@openinkhub.io>.');
+    }
+    return out;
   }
+  private fromWarned = false;
 
   private replyToAddress(): string {
     return this.config.get<string>('SMTP_REPLY_TO') || 'info@openinkhub.io';
