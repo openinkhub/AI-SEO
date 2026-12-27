@@ -13,6 +13,7 @@ import { PortalModule } from './portal/portal.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { EmailModule } from './email/email.module';
 import { BillingModule } from './billing/billing.module';
+import { BillingGateModule } from './billing/billing-gate.module';
 import { StorageAdminModule } from './storage-admin/storage-admin.module';
 import { LogoModule } from './logo/logo.module';
 import { NetworkModule } from './network/network.module';
@@ -27,6 +28,7 @@ import { DiagModule } from './diag';
     CustomersModule,
     ProjectsModule,
     PageImagesModule,
+    BillingGateModule,
     BillingModule,
     StorageAdminModule,
     LogoModule,

@@ -29,8 +29,13 @@ export class CreateInvoiceDto {
   amount: string;
 
   @IsOptional()
-  @IsIn(['paid', 'unpaid'])
+  @IsIn(['paid', 'partial', 'unpaid'])
   status?: string;
+
+  // Needed for a partially paid bill (above 0); a paid bill is taken as paid in full.
+  @IsOptional()
+  @Matches(AMOUNT, { message: 'Amount paid must be a number with up to 2 decimals.' })
+  amountPaid?: string;
 
   @IsOptional()
   @ValidateIf((o) => o.paidDate !== '')
@@ -58,8 +63,13 @@ export class UpdateInvoiceDto {
   amount?: string;
 
   @IsOptional()
-  @IsIn(['paid', 'unpaid'])
+  @IsIn(['paid', 'partial', 'unpaid'])
   status?: string;
+
+  // Needed for a partially paid bill (above 0); a paid bill is taken as paid in full.
+  @IsOptional()
+  @Matches(AMOUNT, { message: 'Amount paid must be a number with up to 2 decimals.' })
+  amountPaid?: string;
 
   @IsOptional()
   @ValidateIf((o) => o.paidDate !== '')

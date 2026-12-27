@@ -8,6 +8,7 @@ import { ProjectsService } from '../projects/projects.service';
 import { StorageService } from '../page-images/storage.service';
 import { ADMIN_LINK_SECONDS, FileLinksService } from '../page-images/file-links.service';
 import { todayInTz } from '../projects/month-cycle';
+import { BillingGateService } from './billing-gate.service';
 
 const FOLDER = 'invoices';
 
@@ -19,10 +20,12 @@ export class BillingService {
     private readonly projects: ProjectsService,
     private readonly storage: StorageService,
     private readonly fileLinks: FileLinksService,
+    private readonly gate: BillingGateService,
   ) {}
 
   async list(customerId: string): Promise<Invoice[]> {
     await this.customers.findOne(customerId);
+    await this.gate.ensureDrafts(customerId).catch(() => 0); // the month cycle bill exists as soon as the account does
     return this.repo.find({
       where: { customerId },
       order: { monthIndex: 'ASC', createdAt: 'ASC' },
@@ -87,6 +90,25 @@ export class BillingService {
     }
   }
 
+
+  // Paid / partly paid / unpaid and the amount paid always agree: paid = in full, partial = above 0 and below the amount, unpaid = 0.
+  private applyPayment(inv: Invoice, status: string | undefined, amountPaid: string | undefined, paidDate: string | undefined) {
+    const total = Number(inv.amount);
+    let paid = amountPaid !== undefined && amountPaid !== '' ? Number(amountPaid) : Number(inv.amountPaid || 0);
+    let st = status ?? inv.status;
+    if (status === undefined && amountPaid !== undefined && amountPaid !== '') st = paid <= 0 ? 'unpaid' : paid >= total ? 'paid' : 'partial';
+    if (st === 'paid') paid = total;
+    else if (st === 'unpaid') paid = 0;
+    else {
+      if (!(paid > 0)) throw new BadRequestException('A partially paid bill needs an amount paid above 0.');
+      if (paid >= total) st = 'paid';
+    }
+    if (st === 'paid') paid = total;
+    inv.status = st as InvoiceStatus;
+    inv.amountPaid = Math.round(paid * 100) / 100;
+    inv.paidDate = st === 'unpaid' ? null : paidDate || inv.paidDate || todayInTz();
+  }
+
   async create(
     customerId: string,
     dto: CreateInvoiceDto,
@@ -96,7 +118,6 @@ export class BillingService {
     const cyc = await this.cycle(customerId, parseInt(dto.monthIndex, 10));
     const invoiceNo = dto.invoiceNo.trim();
     await this.assertUnique(customerId, invoiceNo);
-    const status: InvoiceStatus = dto.status === 'paid' ? 'paid' : 'unpaid';
     const inv = this.repo.create({
       customerId,
       ...cyc,
@@ -104,13 +125,15 @@ export class BillingService {
       invoiceNo,
       amount: Number(dto.amount),
       currency: 'INR',
-      status,
-      paidDate: status === 'paid' ? dto.paidDate || todayInTz() : null,
+      status: 'unpaid',
+      amountPaid: 0,
+      paidDate: null,
       fileUrl: null,
       fileName: null,
       storageKey: null,
       storedName: null,
     });
+    if (dto.status && dto.status !== 'unpaid') this.applyPayment(inv, dto.status, dto.amountPaid, dto.paidDate);
     if (file) Object.assign(inv, await this.storeFile(customerId, file));
     return this.repo.save(inv);
   }
@@ -127,11 +150,11 @@ export class BillingService {
     }
     if (dto.invoiceDate !== undefined) inv.invoiceDate = dto.invoiceDate;
     if (dto.amount !== undefined) inv.amount = Number(dto.amount);
-    if (dto.status !== undefined) {
-      inv.status = dto.status === 'paid' ? 'paid' : 'unpaid';
-      inv.paidDate = inv.status === 'paid' ? dto.paidDate || inv.paidDate || todayInTz() : null;
-    } else if (dto.paidDate !== undefined && inv.status === 'paid') {
-      inv.paidDate = dto.paidDate || inv.paidDate;
+    if (dto.status !== undefined || dto.amountPaid !== undefined) this.applyPayment(inv, dto.status, dto.amountPaid, dto.paidDate);
+    else if (inv.status === 'paid') { inv.amountPaid = Number(inv.amount); if (dto.paidDate !== undefined) inv.paidDate = dto.paidDate || inv.paidDate; } // an edited total keeps a paid bill paid in full
+    else if (inv.status === 'partial') {
+      if (Number(inv.amountPaid) >= Number(inv.amount)) this.applyPayment(inv, 'paid', undefined, dto.paidDate);
+      else if (dto.paidDate !== undefined) inv.paidDate = dto.paidDate || inv.paidDate;
     }
     return this.repo.save(inv);
   }

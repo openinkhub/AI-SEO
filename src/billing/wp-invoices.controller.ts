@@ -31,6 +31,8 @@ export class WpInvoicesController {
         amount: i.amount,
         currency: i.currency,
         status: i.status,
+        amountPaid: i.amountPaid,
+        balance: Math.max(0, Number(i.amount) - Number(i.amountPaid || 0)),
         paidDate: i.paidDate,
         // Private bill: a signed link that expires (the panel gets a fresh one every time the list is loaded).
         fileUrl: this.service.fileLink(i, CUSTOMER_LINK_SECONDS, true),

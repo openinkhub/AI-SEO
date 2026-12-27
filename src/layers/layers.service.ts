@@ -7,6 +7,7 @@ import { SERVICE_PLANS, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
 import { V500, layerLabel } from './backlinks1000';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
+import { BillingGateService } from '../billing/billing-gate.service';
 import { BUILT_LAYERS, LAYER_REGISTRY, LayerDef, SECTION_LABELS } from './layers.registry';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ export class LayersService {
     private readonly projectRepo: Repository<Project>,
     @InjectRepository(Customer)
     private readonly customerRepo: Repository<Customer>,
+    private readonly billing: BillingGateService,
   ) {}
 
   // ---- Backlinks plan (Layers 30-59): the Admin chooses Business Profile, one Guest Post Layer (31-34) or 1000 Backlinks ----
@@ -226,8 +228,17 @@ export class LayersService {
   }
 
   // Layer rows scheduled on a date that are still open (used by the automation tick).
-  dueRows(layerNo: number, date: string) {
-    return this.repo.find({ where: { layerNo, scheduledDate: date, status: In(['pending', 'in_progress']) } });
+  // A month still waiting for payment (billing rule) is skipped: nothing runs automatically until its bill is Paid / Partially paid.
+  async dueRows(layerNo: number, date: string) {
+    const rows = await this.repo.find({ where: { layerNo, scheduledDate: date, status: In(['pending', 'in_progress']) } });
+    const seen = new Map<string, boolean>();
+    const out: ProjectLayer[] = [];
+    for (const r of rows) {
+      const key = r.customerId + ':' + r.monthIndex;
+      if (!seen.has(key)) seen.set(key, await this.billing.isOpen(r.customerId, r.monthIndex));
+      if (seen.get(key)) out.push(r);
+    }
+    return out;
   }
 
   // Callbacks run whenever a Layer row is set to done from code (used by Layer 11 to consolidate right after Layers 4-10).

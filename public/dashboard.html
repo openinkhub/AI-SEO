@@ -3073,7 +3073,7 @@
 
   // Profile > Billing (the customer sees it too): the customer's billing details (filled on the
   // onboarding form, editable here) and the monthly bills the admin uploads.
-  var bill = { items: [], msg: null };
+  var bill = { items: [], msg: null, gate: [] };
 
   function renderProfileBilling(cust) {
     var html = pageHead('Profile · Billing', 'Billing · ' + contextLine(cust));
@@ -3133,6 +3133,7 @@
       if (cid !== state.cid) return;
       bill.items = Array.isArray(list) ? list : [];
       drawInvoices(false);
+      refreshGate();
     }).catch(function(err){
       var box = document.getElementById('billInvoices');
       if (box && cid === state.cid) box.innerHTML = '<h2><span class="layer-tag">Billing</span>Monthly bills</h2><p class="muted">Could not load bills: ' + escapeHtml(err.message) + '</p>';
@@ -3154,16 +3155,18 @@
         (m.monthStartDate ? ' · ' + escapeHtml(fmtDay(m.monthStartDate)) + ' – ' + escapeHtml(fmtDay(m.monthEndDate)) : '') + '</option>';
     }).join('');
     var unpaid = bill.items.filter(function(i){ return i.status !== 'paid'; });
-    var unpaidTotal = unpaid.reduce(function(a, i){ return a + Number(i.amount || 0); }, 0);
+    var unpaidTotal = unpaid.reduce(function(a, i){ return a + Math.max(0, Number(i.amount || 0) - Number(i.amountPaid || 0)); }, 0);
     var h = '<h2><span class="layer-tag">Billing</span>Monthly bills</h2>' +
-      '<p class="lead">Upload each month\'s bill with its cycle, date, invoice number and amount. You can change an amount any time, and enter the paid date by hand when marking a bill paid.' +
+      '<p class="lead"><strong>Billing rule:</strong> a month opens for the customer (panel and automatic work) only when its bill is <em>Paid</em> or <em>Partially paid</em>. Until then you can still open the month and edit the bill or any Layer, but nothing reaches the customer panel. The bill for a new month cycle is created as Unpaid; enter the amount and record the payment here.<br>Upload each month\'s bill with its cycle, date, invoice number and amount. You can change an amount any time, and enter the paid date by hand.' +
       (bill.items.length ? ' <strong>' + unpaid.length + ' unpaid</strong> · ' + money(unpaidTotal) + ' outstanding.' : '') + '</p>';
+    h += gateStrip();
     h += '<div class="actions" style="margin:6px 0;flex-wrap:wrap;align-items:flex-end;gap:8px;">' +
       '<label class="profile-field" style="min-width:210px"><span>Month cycle</span><select id="invMonth">' + monthOpts + '</select></label>' +
       '<label class="profile-field"><span>Invoice date</span><input id="invDate" type="date" value="' + todayIso() + '"></label>' +
       '<label class="profile-field"><span>Invoice no.</span><input id="invNo" placeholder="e.g. OIH-2026-014" style="max-width:170px"></label>' +
       '<label class="profile-field"><span>Amount (₹)</span><input id="invAmount" type="number" min="0" step="0.01" style="max-width:130px"></label>' +
-      '<label class="profile-field"><span>Status</span><select id="invStatus"><option value="unpaid">Unpaid</option><option value="paid">Paid</option></select></label>' +
+      '<label class="profile-field"><span>Status</span><select id="invStatus"><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option></select></label>' +
+      '<label class="profile-field" id="invPartWrap" style="display:none"><span>Amount paid (₹)</span><input id="invAmountPaid" type="number" min="0" step="0.01" style="max-width:120px"></label>' +
       '<label class="profile-field" id="invPaidWrap" style="display:none"><span>Amount paid on</span><input id="invPaidDate" type="date" value="' + todayIso() + '"></label>' +
       '<label class="profile-field"><span>Bill file <small>(PDF/image, 10 MB)</small></span><input id="invFile" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="max-width:240px"></label>' +
       '<button type="button" class="primary" data-act="inv-add">Add bill</button>' +
@@ -3171,15 +3174,20 @@
     if (loading) h += '<p class="muted">Loading bills…</p>';
     else if (!bill.items.length) h += '<p class="muted">No bills uploaded yet.</p>';
     else {
-      h += '<div style="overflow:auto"><table><thead><tr><th>Month cycle</th><th>Invoice date</th><th>Invoice no.</th><th>Amount</th><th>Status</th><th>Bill</th><th></th></tr></thead><tbody>' +
+      h += '<div style="overflow:auto"><table><thead><tr><th>Month cycle</th><th>Invoice date</th><th>Invoice no.</th><th>Amount</th><th>Paid / balance</th><th>Status</th><th>Month access</th><th>Bill</th><th></th></tr></thead><tbody>' +
         bill.items.map(function(i){
           var paid = i.status === 'paid';
+          var part = i.status === 'partial';
           var id = escapeHtml(i.id);
+          var bal = Math.max(0, Number(i.amount || 0) - Number(i.amountPaid || 0));
+          var openNow = paid || (part && Number(i.amountPaid) > 0);
           return '<tr><td>' + cycleText(i) + '</td><td>' + escapeHtml(fmtDay(i.invoiceDate)) + '</td><td>' + escapeHtml(i.invoiceNo) + '</td>' +
             '<td><input type="number" min="0" step="0.01" style="width:120px" data-act="inv-amount" data-id="' + id + '" value="' + Number(i.amount || 0).toFixed(2) + '" title="Edit the amount; it saves when you leave the field"></td>' +
-            '<td>' + (paid ? '<span class="badge ok">Paid</span>' : '<span class="badge pending">Unpaid</span>') +
-              ' <label class="muted" style="font-size:12px;display:block;margin-top:4px;">' + (paid ? 'Paid on' : 'Amount paid on') +
-              ' <input type="date" data-act="inv-paid" data-id="' + id + '" value="' + escapeHtml(paid && i.paidDate ? String(i.paidDate).slice(0, 10) : '') + '"></label></td>' +
+            '<td><input type="number" min="0" step="0.01" style="width:110px" data-act="inv-part" data-id="' + id + '" value="' + Number(i.amountPaid || 0).toFixed(2) + '" title="Amount received so far; saves when you leave the field. Above 0 = Partially paid, equal to the amount = Paid"><div class="muted" style="font-size:12px">Balance ' + money(bal) + '</div></td>' +
+            '<td>' + (paid ? '<span class="badge ok">Paid</span>' : part ? '<span class="badge ok">Partially paid</span>' : '<span class="badge pending">Unpaid</span>') +
+              ' <label class="muted" style="font-size:12px;display:block;margin-top:4px;">' + (openNow ? 'Paid on' : 'Amount paid on') +
+              ' <input type="date" data-act="inv-paid" data-id="' + id + '" value="' + escapeHtml(openNow && i.paidDate ? String(i.paidDate).slice(0, 10) : '') + '"></label></td>' +
+            '<td>' + (openNow ? '<span class="badge ok">Open</span>' : '<span class="badge pending">Locked</span>') + '</td>' +
             '<td>' + (i.fileUrl ? '<a href="#" data-act="inv-open" data-id="' + id + '" title="Opens the private bill through a short-lived secure link">' + escapeHtml(i.fileName || 'Open') + '</a>' : '<span class="muted">—</span>') + '</td>' +
             '<td style="white-space:nowrap;"><button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-toggle" data-id="' + id + '" data-status="' + (paid ? 'unpaid' : 'paid') + '">' + (paid ? 'Mark unpaid' : 'Mark paid') + '</button> ' +
             '<button type="button" style="padding:3px 10px;font-size:12px;" data-act="inv-del" data-id="' + id + '">Delete</button></td></tr>';
@@ -3200,8 +3208,9 @@
     box.onchange = function(e){
       var t = e.target;
       var act = t && t.getAttribute ? t.getAttribute('data-act') : null;
-      if (t && t.id === 'invStatus') { document.getElementById('invPaidWrap').style.display = t.value === 'paid' ? '' : 'none'; return; }
-      if (act === 'inv-amount') saveInvoiceAmount(t.getAttribute('data-id'), t.value);
+      if (t && t.id === 'invStatus') { document.getElementById('invPaidWrap').style.display = t.value === 'unpaid' ? 'none' : ''; document.getElementById('invPartWrap').style.display = t.value === 'partial' ? '' : 'none'; return; }
+      if (act === 'inv-part') saveInvoicePart(t.getAttribute('data-id'), t.value);
+      else if (act === 'inv-amount') saveInvoiceAmount(t.getAttribute('data-id'), t.value);
       else if (act === 'inv-paid') saveInvoicePaidDate(t.getAttribute('data-id'), t.value, t);
     };
   }
@@ -3224,7 +3233,9 @@
     if (amount === '' || isNaN(Number(amount)) || Number(amount) < 0) { setBillMsg('Enter the invoice amount.', true); return; }
     var status = document.getElementById('invStatus').value;
     var paidDate = document.getElementById('invPaidDate').value;
-    if (status === 'paid' && !paidDate) { setBillMsg('Pick the date the amount was paid.', true); return; }
+    if (status !== 'unpaid' && !paidDate) { setBillMsg('Pick the date the amount was paid.', true); return; }
+    var amountPaid = document.getElementById('invAmountPaid').value.trim();
+    if (status === 'partial' && (amountPaid === '' || isNaN(Number(amountPaid)) || Number(amountPaid) <= 0)) { setBillMsg('Enter the amount paid so far (above 0).', true); return; }
     var file = document.getElementById('invFile').files[0];
     if (file && file.size > 10 * 1024 * 1024) { setBillMsg('The bill file exceeds 10 MB.', true); return; }
     var fd = new FormData();
@@ -3233,7 +3244,8 @@
     fd.append('invoiceNo', no);
     fd.append('amount', amount);
     fd.append('status', status);
-    if (status === 'paid') fd.append('paidDate', paidDate);
+    if (status !== 'unpaid') fd.append('paidDate', paidDate);
+    if (status === 'partial') fd.append('amountPaid', amountPaid);
     if (file) fd.append('file', file);
     btn.disabled = true;
     setBillMsg('Saving…', false);
@@ -3243,6 +3255,7 @@
       bill.items.sort(function(a, b){ return (a.monthIndex - b.monthIndex) || String(a.invoiceDate).localeCompare(String(b.invoiceDate)); });
       bill.msg = { text: 'Bill added.', err: false };
       drawInvoices(false);
+      refreshGate();
     }).catch(function(err){ btn.disabled = false; setBillMsg('Could not add the bill: ' + err.message, true); });
   }
 
@@ -3253,6 +3266,7 @@
       bill.items = bill.items.map(function(i){ return i.id === id ? inv : i; });
       bill.msg = okText ? { text: okText, err: false } : null;
       drawInvoices(false);
+      refreshGate();
     }).catch(function(err){ setBillMsg('Could not update: ' + err.message, true); loadInvoices(); });
   }
   // Mark paid needs the paid date typed in (no automatic "today"); Mark unpaid clears it.
@@ -3269,9 +3283,32 @@
     if (cur && Number(cur.amount) === Number(value)) return;
     patchInvoice(id, { amount: Number(value).toFixed(2) }, 'Amount updated.');
   }
+  // Amount received so far: above 0 = Partially paid (month opens), equal to the amount = Paid, 0 = Unpaid.
+  function saveInvoicePart(id, value) {
+    value = String(value).trim();
+    var cur = bill.items.filter(function(i){ return i.id === id; })[0];
+    if (value === '' || isNaN(Number(value)) || Number(value) < 0) { setBillMsg('Enter a valid amount paid.', true); loadInvoices(); return; }
+    if (cur && Number(cur.amountPaid || 0) === Number(value)) return;
+    if (cur && Number(value) > Number(cur.amount)) { setBillMsg('The amount paid cannot be more than the bill amount.', true); loadInvoices(); return; }
+    var row = document.querySelector('input[data-act="inv-paid"][data-id="' + id + '"]');
+    var body = { amountPaid: Number(value).toFixed(2) };
+    if (Number(value) > 0) body.paidDate = (row && row.value) || todayIso();
+    patchInvoice(id, body, Number(value) <= 0 ? 'Marked unpaid.' : 'Payment recorded.');
+  }
+  function refreshGate() {
+    var cid = state.cid;
+    api('/customers/' + cid + '/invoices/gate').then(function(g){ if (cid === state.cid) { bill.gate = Array.isArray(g) ? g : []; drawInvoices(false); } }).catch(function(){});
+  }
+  function gateStrip() {
+    if (!bill.gate || !bill.gate.length) return '';
+    return '<p style="margin:6px 0;font-size:13px"><strong>Customer access:</strong> ' + bill.gate.map(function(g){
+      var why = g.reason === 'grandfathered' ? 'running before the rule' : g.reason === 'no-bill' ? 'no bill yet' : g.reason === 'unpaid' ? 'awaiting payment' : g.reason;
+      return '<span class="badge ' + (g.open ? 'ok' : 'pending') + '" title="' + escapeHtml(why) + '">' + escapeHtml(g.monthCode) + ' ' + (g.open ? 'Open' : 'Locked') + '</span>';
+    }).join(' ') + '</p>';
+  }
   function saveInvoicePaidDate(id, value, el) {
     var cur = bill.items.filter(function(i){ return i.id === id; })[0];
-    if (!cur || cur.status !== 'paid') return; // an unpaid bill takes its date when you press Mark paid
+    if (!cur || cur.status === 'unpaid') return; // an unpaid bill takes its date when you press Mark paid
     if (!value) { setBillMsg('A paid bill needs its paid date.', true); loadInvoices(); return; }
     patchInvoice(id, { paidDate: value }, 'Paid date updated.');
   }
@@ -3284,6 +3321,7 @@
       bill.items = bill.items.filter(function(i){ return i.id !== id; });
       bill.msg = { text: 'Bill deleted.', err: false };
       drawInvoices(false);
+      refreshGate();
     }).catch(function(err){ setBillMsg('Could not delete: ' + err.message, true); });
   }
 

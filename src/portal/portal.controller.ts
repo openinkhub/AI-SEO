@@ -1,3 +1,4 @@
+import { BillingGateService } from '../billing/billing-gate.service';
 import { timingSafeEqual } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -42,6 +43,7 @@ export class PortalController {
     private readonly signup: SignupService,
     private readonly plans: PlanService,
     private readonly turnstile: TurnstileService,
+    private readonly billing: BillingGateService,
     private readonly passwords: PasswordService,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
   ) {}
@@ -132,9 +134,12 @@ export class PortalController {
     // Before the first month starts (it begins the day after activation) show M0; after the last month ends show the last.
     const cur = asked || projects.find((p) => p.monthStartDate && p.monthEndDate && p.monthStartDate <= today && today <= p.monthEndDate) || (projects[0].monthStartDate && today < projects[0].monthStartDate ? projects[0] : projects[projects.length - 1]);
     const rows = await this.layers.listForCustomer(id, cur.monthCode);
+    // Billing rule: a month waiting for payment shows every Layer as not started, with the "Awaiting payment" message (Layers 1-3 stay as they are).
+    const gate = await this.billing.state(id, cur.monthIndex).catch(() => null);
+    const locked = gate && !gate.open ? this.billing.lockedPayload(gate) : null;
     const layers = rows
       .filter((r: any) => r.layer >= 1 && r.layer <= 59 && r.visibility === 'customer' && !r.planHidden)
-      .map((r: any) => ({ layer: r.layer, name: r.name, section: r.section, sectionLabel: r.sectionLabel, subsection: r.subsection, dayLabel: r.dayLabel, scheduledDate: r.scheduledDate, applicable: r.applicable, status: r.status, completedAt: r.completedAt, built: r.built }));
-    return { months: projects.map((p) => ({ code: p.monthCode, index: p.monthIndex, start: p.monthStartDate, end: p.monthEndDate })), month: cur.monthCode, layers };
+      .map((r: any) => { const hold = !!locked && r.layer > 3; return { layer: r.layer, name: r.name, section: r.section, sectionLabel: r.sectionLabel, subsection: r.subsection, dayLabel: r.dayLabel, scheduledDate: r.scheduledDate, applicable: r.applicable, status: hold ? 'pending' : r.status, completedAt: hold ? null : r.completedAt, built: r.built }; });
+    return { months: projects.map((p) => ({ code: p.monthCode, index: p.monthIndex, start: p.monthStartDate, end: p.monthEndDate })), month: cur.monthCode, layers, locked };
   }
 }

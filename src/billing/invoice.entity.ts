@@ -7,7 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type InvoiceStatus = 'paid' | 'unpaid';
+export type InvoiceStatus = 'paid' | 'partial' | 'unpaid';
 
 // One monthly bill the admin uploads for a customer (Profile > Billing).
 // Decided 2026-10-07: Month cycle, date, invoice no, amount, paid/unpaid,
@@ -58,6 +58,19 @@ export class Invoice {
 
   @Column({ type: 'varchar', length: 8, default: 'unpaid' })
   status: InvoiceStatus;
+
+  // Billing rule (2026-12-27): a month opens for the customer once its bill is Paid, or Partially paid with an amount above 0.
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: {
+      to: (v: number | null) => v ?? 0,
+      from: (v: string | number | null) => (v == null ? 0 : Number(v)),
+    },
+  })
+  amountPaid: number;
 
   @Column({ type: 'varchar', length: 10, nullable: true })
   paidDate: string | null;

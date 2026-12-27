@@ -14,6 +14,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BillingService } from './billing.service';
+import { BillingGateService } from './billing-gate.service';
 import { CreateInvoiceDto, UpdateInvoiceDto } from './dto/invoice.dto';
 
 const ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -32,11 +33,17 @@ function checkFile(file?: Express.Multer.File) {
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/invoices')
 export class BillingController {
-  constructor(private readonly service: BillingService) {}
+  constructor(private readonly service: BillingService, private readonly gate: BillingGateService) {}
 
   @Get()
   list(@Param('customerId') customerId: string) {
     return this.service.list(customerId);
+  }
+
+  // Which months are open for the customer (Paid / Partially paid) and which wait for payment.
+  @Get('gate')
+  gateStates(@Param('customerId') customerId: string) {
+    return this.gate.states(customerId);
   }
 
   // Short-lived signed link to the private bill file (the file itself is never on a public URL).
