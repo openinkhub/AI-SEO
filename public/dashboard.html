@@ -180,6 +180,7 @@
 
   function api(path, opts) {
     opts = opts || {};
+    if (wrongMonthWrite(path, opts) && !window.confirm(wrongMonthWrite(path, opts) + '\n\nContinue with this change anyway?')) return Promise.reject(new Error('Cancelled: wrong month selected.'));
     var isForm = (typeof FormData !== 'undefined') && opts.body instanceof FormData;
     var headers = Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers || {});
     if (opts.body && !isForm) headers['Content-Type'] = 'application/json';
@@ -282,7 +283,7 @@
   }
 
   var state = {
-    customers: [], cid: null, months: [], mid: null,
+    customers: [], cid: null, months: [], mid: null, gate: {},
     runs: [], runsCid: null, pagesCid: null, pagesCount: 0, expanded: {}, route: 'profile'
   };
 
@@ -319,6 +320,11 @@
       if (ids.indexOf(state.mid) === -1) state.mid = pickDefaultMonth(state.months);
       renderMonthSelect();
       renderPage();
+      api('/customers/' + cid + '/invoices/gate').then(function(g){
+        if (cid !== state.cid) return;
+        state.gate = {}; (Array.isArray(g) ? g : []).forEach(function(x){ state.gate[x.monthIndex] = x; });
+        renderPage();
+      }).catch(function(){});
     }).catch(function(err){
       state.months = []; state.mid = null; renderMonthSelect();
       document.getElementById('page').innerHTML = '<p class="muted">Failed to load months: ' + escapeHtml(err.message) + '</p>';
@@ -359,14 +365,15 @@
       var label = (m.monthCode || ('M' + m.monthIndex)) +
         (m.monthStartDate ? ' · ' + fmtDay(m.monthStartDate) : '') +
         (m.monthEndDate ? ' – ' + fmtDay(m.monthEndDate) : '');
-      return '<option value="' + escapeHtml(m.id) + '"' + (m.id === state.mid ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
+      var real = realMonth();
+      return '<option value="' + escapeHtml(m.id) + '"' + (m.id === state.mid ? ' selected' : '') + '>' + escapeHtml(label + (real && m.id === real.id ? ' (current)' : '')) + '</option>';
     }).join('');
   }
 
   document.getElementById('customerSelect').addEventListener('change', function(e){
     state.cid = e.target.value || null;
     lsSet('oh_admin_cid', state.cid || '');
-    state.months = []; state.mid = null; state.runs = []; state.runsCid = null; state.pagesCid = null; state.pagesCount = 0; state.expanded = {};
+    state.months = []; state.mid = null; state.gate = {}; state.runs = []; state.runsCid = null; state.pagesCid = null; state.pagesCount = 0; state.expanded = {};
     renderMonthSelect();
     document.getElementById('page').innerHTML = '<p class="muted">Loading…</p>';
     if (state.cid) loadMonths(); else renderPage();
@@ -430,7 +437,51 @@
 
   function pageHead(title, sub, extra) {
     return '<div class="page-head"><div><h1>' + escapeHtml(title) + '</h1>' +
-      (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (extra || '') + '</div>';
+      (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (extra || '') + '</div>' +
+      (/^Profile/.test(title) ? '' : monthAlarmHtml());
+  }
+
+  // ---- wrong-month alarm (warn only) --------------------------------------------------------------------------------------
+  // The month to work in is the one whose dates include today (before the first month starts: M0). Past, next and later months can still be
+  // opened, but a red alarm says so and every change made there asks for a confirmation. A month whose bill is not paid also gets an alarm
+  // (the customer cannot see it yet). Profile / billing / plan changes belong to the customer, not to a month, so they never ask.
+  function monthToday() {
+    var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function realMonth() {
+    var id = state.months.length ? pickDefaultMonth(state.months) : null;
+    return state.months.filter(function(m){ return m.id === id; })[0] || null;
+  }
+  function monthAlarm() {
+    var m = currentMonth(), real = realMonth();
+    if (!m || !real) return null;
+    var code = m.monthCode || ('M' + m.monthIndex), out = { level: '', text: '', wrong: false };
+    if (m.id !== real.id) {
+      out.wrong = true; out.level = 'red';
+      var today = monthToday();
+      if (m.monthEndDate && m.monthEndDate < today) out.text = 'PAST MONTH ' + code + ' (ended ' + fmtDay(m.monthEndDate) + '). The customer is working in ' + (real.monthCode || '') + '.';
+      else if (m.monthIndex === real.monthIndex + 1) out.text = 'NEXT MONTH ' + code + ' (starts ' + fmtDay(m.monthStartDate) + '). It has not started yet; the customer is in ' + (real.monthCode || '') + '.';
+      else out.text = 'FUTURE MONTH ' + code + ' (starts ' + fmtDay(m.monthStartDate) + '). The customer is in ' + (real.monthCode || '') + '.';
+    }
+    var g = state.gate && state.gate[m.monthIndex];
+    if (g && !g.open) { out.level = 'red'; out.text += (out.text ? ' ' : '') + 'The bill for ' + code + ' is not Paid / Partially paid, so the customer cannot see this month and nothing runs automatically.'; }
+    return out.text ? out : null;
+  }
+  function monthAlarmHtml() {
+    var a = monthAlarm();
+    if (!a) return '';
+    return '<div role="alert" style="margin:8px 0;padding:10px 14px;border:2px solid #b3261e;background:#fdecea;color:#7a1410;border-radius:8px;font-weight:600;">&#9888; ' + escapeHtml(a.text) + (a.wrong ? ' Check the month before you change anything.' : '') + '</div>';
+  }
+  // Text for the confirmation when a change is sent while a wrong month is selected; '' = no question.
+  function wrongMonthWrite(path, opts) {
+    var method = String((opts && opts.method) || 'GET').toUpperCase();
+    if (method === 'GET' || typeof state === 'undefined' || !state.cid) return '';
+    var m = /^\/customers\/([^/?]+)(\/[^?]*)?/.exec(String(path));
+    if (!m || m[1] !== state.cid || !m[2]) return '';
+    if (/^\/(invoices|logo|login-block|backlink-plan|service-plan|onboarding|projects|network|pages|profile|layers\/sync)(\/|$)/.test(m[2])) return '';
+    var a = monthAlarm();
+    return a && a.wrong ? a.text : '';
   }
 
   function currentMonth() {
@@ -3297,7 +3348,7 @@
   }
   function refreshGate() {
     var cid = state.cid;
-    api('/customers/' + cid + '/invoices/gate').then(function(g){ if (cid === state.cid) { bill.gate = Array.isArray(g) ? g : []; drawInvoices(false); } }).catch(function(){});
+    api('/customers/' + cid + '/invoices/gate').then(function(g){ if (cid === state.cid) { bill.gate = Array.isArray(g) ? g : []; state.gate = {}; bill.gate.forEach(function(x){ state.gate[x.monthIndex] = x; }); drawInvoices(false); } }).catch(function(){});
   }
   function gateStrip() {
     if (!bill.gate || !bill.gate.length) return '';
