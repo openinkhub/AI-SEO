@@ -238,6 +238,16 @@ const SOCIAL_PLATFORMS: [string, string][] = [
   ['threads', 'Threads'], ['pinterest', 'Pinterest'], ['tumblr', 'Tumblr'], ['youtube', 'YouTube'],
 ];
 
+/** "Udyam certified" / "Aadhar verified" for businesses without a GST/CIN; '' when none applies or not yet checked. */
+export function verificationLabel(p: Profile, registered: boolean, checked: boolean): string {
+  if (!checked) return '';
+  const has = (key: string): boolean => !!text(p, key) && !na(p, key);
+  if (registered && (has('gst') || has('cin'))) return ''; // the plugin's own "Verified Business" badge covers it
+  if (has('udyam')) return 'Udyam certified';
+  if (has('aadhaar')) return 'Aadhar verified';
+  return '';
+}
+
 export function buildBusiness(c: CustomerLike, opts: NetworkOptions): Built {
   const p = c.profile ?? {};
   const k = new Collector(p);
@@ -300,7 +310,12 @@ export function buildBusiness(c: CustomerLike, opts: NetworkOptions): Built {
   }));
   payload.founded_year = k.req('founded_year', 'Founded year', { re: /^\d{4}$/, reMsg: 'must be a 4-digit year' });
   payload.team_size = k.req('team_size', 'Team size');
+  // Verification label (shown as a certification line, never the ID number itself). Only after the admin's
+  // "business checked" tick: GST/CIN keep the plugin's own badge; else Udyam -> "Udyam certified";
+  // else Aadhaar -> "Aadhar verified" (the Aadhaar number is never sent).
   const certs = k.optList('certifications');
+  const label = verificationLabel(p, registered, opts.businessReviewApproved === true);
+  if (label && !certs.some((x) => x.toLowerCase() === label.toLowerCase())) certs.unshift(label);
   if (certs.length) payload.certifications = certs;
   const awards = k.opt('awards');
   if (awards) payload.awards = cut(awards, 1000);
