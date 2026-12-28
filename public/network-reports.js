@@ -12,7 +12,7 @@ var NetworkReports = (function () {
 
   function render(box, api) {
     stop();
-    S = { api: api, ov: null, rows: [], filter: S.filter || { kind: '', q: '', max: '' }, open: null, timer: null, msg: '', box: box };
+    S = { api: api, ov: null, rows: [], filter: S.filter || { kind: '', q: '', max: '' }, hide: !!S.hide, draft: {}, open: null, timer: null, msg: '', box: box };
     box.innerHTML = '<section class="card" id="nrCard"><h2><span class="layer-tag">Openink Network</span>SEO audit reports from the sites</h2>' +
       '<p class="lead">Each site audits what it publishes and tells the Engine when a report is ready (plugin 4.18.21 or later). Reports are collected automatically; push the settings once so the sites know the Engine address.</p>' +
       '<div id="nrBody"><p class="muted">Loading…</p></div></section>';
@@ -31,6 +31,10 @@ var NetworkReports = (function () {
   }
 
   function draw() {
+    var ae = document.activeElement, focusId = ae && ae.id && /^nr(Kind|Q|Max)$/.test(ae.id) ? ae.id : '', caret = null;
+    try { caret = focusId ? ae.selectionStart : null; } catch (e) { caret = null; }
+    ['nrKind', 'nrQ', 'nrMax'].forEach(function (id) { var el = $(id); if (el) S.draft[id] = el.value; });
+    var dv = function (id, d) { return S.draft[id] !== undefined ? S.draft[id] : d; };
     var ov = S.ov, st = ov.status || {}, h = idxPanel();
     h += '<div class="net-row" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:6px 0">';
     (ov.kinds || []).forEach(function (k) {
@@ -43,11 +47,13 @@ var NetworkReports = (function () {
     if ((st.errors || []).length) h += '<details style="font-size:12px"><summary>Problems</summary>' + st.errors.slice(0, 20).map(function (e) { return '<div>' + esc(e) + '</div>'; }).join('') + '</details>';
     if ((ov.siteErrors || []).length) h += '<details style="font-size:12px"><summary>' + ov.siteErrors.length + ' site(s) could not be read at the last sweep</summary>' + ov.siteErrors.map(function (e) { return '<div>' + esc(e.site.replace(/^https?:\/\//, '')) + ': ' + esc(e.error) + '</div>'; }).join('') + '</details>';
     h += '<div class="net-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><button type="button" class="primary" id="nrSync"' + (st.running ? ' disabled' : '') + '>Collect reports now</button>' +
-      '<select id="nrKind"><option value="">All kinds</option>' + Object.keys(KINDS).map(function (k) { return '<option value="' + k + '"' + (S.filter.kind === k ? ' selected' : '') + '>' + KINDS[k] + '</option>'; }).join('') + '</select>' +
-      '<input id="nrQ" type="text" placeholder="Search URL, title, ref, email" value="' + esc(S.filter.q) + '" style="min-width:220px">' +
-      '<input id="nrMax" type="number" min="0" max="100" placeholder="Score up to" value="' + esc(S.filter.max) + '" style="width:110px">' +
-      '<button type="button" id="nrGo">Filter</button><button type="button" id="nrCsv">Download CSV</button><span id="nrMsg" class="muted" style="font-size:12px">' + esc(S.msg) + '</span></div>';
-    if (S.rows.length) {
+      '<select id="nrKind"><option value="">All kinds</option>' + Object.keys(KINDS).map(function (k) { return '<option value="' + k + '"' + (dv('nrKind', S.filter.kind) === k ? ' selected' : '') + '>' + KINDS[k] + '</option>'; }).join('') + '</select>' +
+      '<input id="nrQ" type="text" placeholder="Search URL, title, ref, email" value="' + esc(dv('nrQ', S.filter.q)) + '" style="min-width:220px">' +
+      '<input id="nrMax" type="number" min="0" max="100" placeholder="Score up to (0-100)" title="Show only reports with a score up to this number" value="' + esc(dv('nrMax', S.filter.max)) + '" style="width:170px">' +
+      '<button type="button" id="nrGo">Filter</button><button type="button" id="nrClear">Clear</button><button type="button" id="nrCsv">Download CSV</button><button type="button" id="nrHide">' + (S.hide ? 'Show list' : 'Hide list') + '</button><span id="nrMsg" class="muted" style="font-size:12px">' + esc(S.msg) + '</span></div>';
+    var total = (ov.kinds || []).reduce(function (a, k) { return a + (k.count || 0); }, 0);
+    h += '<div id="nrCount" style="font-size:13px;margin:2px 0 8px"><b>' + S.rows.length + '</b> row(s) ' + (S.hide ? 'hidden' : 'shown') + (S.rows.length < total ? ' of <b>' + total + '</b> reports' : '') + (S.rows.length >= 500 && total > 500 ? ' <span class="muted">(the list stops at 500: use Filter or Download CSV for the rest)</span>' : '') + '</div>';
+    if (S.rows.length && !S.hide) {
       h += '<div style="overflow:auto"><table class="net-tbl" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left">Site</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th style="text-align:left">Item</th><th>Score</th><th>Failed</th><th>Broken links</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th style="text-align:left">Business link</th><th style="text-align:left">Checked</th><th></th></tr></thead><tbody>';
       S.rows.forEach(function (r, i) {
         h += '<tr><td>' + esc(r.site.replace(/^https?:\/\//, '')) + '</td><td style="text-align:center">' + nv(r.da) + '</td><td style="text-align:center">' + nv(r.pa) + '</td><td style="text-align:center">' + nv(r.ss) + '</td><td>' + esc(KINDS[r.kind] || r.kind) + '<br>' + (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc((r.title || r.url).slice(0, 70)) + '</a>' : esc((r.title || '').slice(0, 70))) + (r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' : '') + '</td>' +
@@ -59,10 +65,14 @@ var NetworkReports = (function () {
     }
     S.dk = S.dk || {}; Array.prototype.forEach.call(document.querySelectorAll('#nrBody details[data-k]'), function (d) { S.dk[d.getAttribute('data-k')] = d.open; });
     $('nrBody').innerHTML = h;
+    if (focusId && $(focusId)) { $(focusId).focus(); try { if (caret !== null) $(focusId).setSelectionRange(caret, caret); } catch (e) { /* number box: no caret */ } }
     $('nrSync').addEventListener('click', function () { S.msg = ''; S.api('/network/reports/sync', { method: 'POST', body: {} }).then(function () { return load(); }).catch(function (e) { $('nrMsg').textContent = e.message; $('nrMsg').style.color = 'var(--fail)'; }); });
     $('nrGo').addEventListener('click', function () { S.filter = { kind: $('nrKind').value, q: $('nrQ').value.trim(), max: $('nrMax').value }; S.open = null; load(); });
     $('nrQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nrGo').click(); });
     $('nrCsv').addEventListener('click', csv);
+    $('nrClear').addEventListener('click', function () { ['nrKind', 'nrQ', 'nrMax'].forEach(function (id) { $(id).value = ''; }); S.filter = { kind: '', q: '', max: '' }; S.draft = {}; S.open = null; load(); });
+    $('nrHide').addEventListener('click', function () { S.hide = !S.hide; draw(); });
+    $('nrMax').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nrGo').click(); });
     ['smSubmit', 'smStatus'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', function () { if (id === 'smSubmit' && !window.confirm('Submit https://<site>/sitemap.xml to Search Console for every network site? This is safe to repeat.')) return; b.disabled = true; S.api('/network/index-status/sitemaps/' + (id === 'smSubmit' ? 'submit' : 'status'), { method: 'POST', body: {} }).then(function () { return load(); }).catch(function (e) { b.disabled = false; $('nrMsg').textContent = e.message; $('nrMsg').style.color = 'var(--fail)'; }); }); });
     var ixb = $('ixRun');
     if (ixb) ixb.addEventListener('click', function () { ixb.disabled = true; S.api('/network/index-status/run', { method: 'POST', body: {} }).then(function () { S.msg = 'Indexing check started.'; return load(); }).catch(function (e) { ixb.disabled = false; $('nrMsg').textContent = e.message; $('nrMsg').style.color = 'var(--fail)'; }); });
