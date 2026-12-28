@@ -6,6 +6,8 @@ import { Customer } from '../customers/customer.entity';
 import { WebsitePage } from '../page-images/website-page.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { IndexStatusService } from '../network/index-status.service';
+import type { IndexBrief } from '../network/index-status';
 import { LayersService } from './layers.service';
 import { WpLayerCopyService } from './wp-layer-copy.service';
 import { ConsolidatedRecord } from './consolidation.entities';
@@ -48,6 +50,7 @@ export class Layer15Service implements OnModuleInit {
     private readonly layers: LayersService,
     private readonly copies: WpLayerCopyService,
     private readonly metrics: SiteMetricsService,
+    private readonly indexing: IndexStatusService,
   ) {}
 
   onModuleInit() {
@@ -242,13 +245,15 @@ export class Layer15Service implements OnModuleInit {
     const coverage = full && layerNo <= 17 ? await this.coverage(project, full) : null;
     const mapping = full && layerNo >= 18 ? checkMapping(full) : null;
     const listProblems = layerNo >= 18 ? checkSiteLists() : [];
+    // Google and Bing status of each published article link (daily check by the Engine; display only).
+    const idx = await this.indexing.forUrls(rows.map((r) => r.publishedUrl)).catch(() => new Map<string, IndexBrief>());
     return {
       layer: layerNo, month: project.monthCode, total: copied ? copy!.rowCount : rows.length, expected, copied, complete: (copied ? copy!.rowCount : rows.length) === expected && l12, layer14Complete: l12, hasLayer14: l14 > 0,
       needsPages: !copied && picks.length !== CLUSTER.pages,
       pages: picks.map((p) => ({ slot: p.slot, pageUrl: p.pageUrl, pageName: p.pageName, primaryKeyword: p.primaryKeyword })),
       mapping: mapping ? { ok: mapping.ok && !listProblems.length, counts: mapping.counts, problems: [...listProblems, ...mapping.problems] } : null,
       checks: layerNo >= 18 ? null : checks ? { ok: checks.ok && !Object.values(coverage || {}).some((c) => c.used < c.total), counts: checks.counts, reuse: checks.reuse, coverage, problems: [...checks.problems, ...Object.entries(coverage || {}).filter(([, c]) => c.used < c.total).map(([k, c]) => `coverage ${k}: ${c.total - c.used} of ${c.total} items never used`)] } : null,
-      records: rows.map((r) => this.recordOf(r)),
+      records: rows.map((r) => ({ ...this.recordOf(r), index: r.publishedUrl ? this.indexing.briefFor(idx, r.publishedUrl) : null })),
       // Layers 15-17 copied as they are from the WP plugin (shown while the Engine's own cluster is not built for the month).
       copy,
     };

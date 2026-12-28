@@ -1178,14 +1178,14 @@
       });
       h += '</tbody></table></div>';
     }
-    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto;margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th><th>Status</th><th>Checks</th><th>D · I · S · A · G</th><th>Google</th><th>Updated</th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto;max-height:560px;overflow-y:auto;margin-top:10px"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Business Profile link</th><th>Status</th><th>Checks</th><th>D · I · S · A · G</th><th>Google</th><th>Bing</th><th>Updated</th></tr></thead><tbody>';
     d.items.forEach(function(x){
       var cls = x.url ? 'ok' : (x.status === 'error' ? 'fail' : 'pending'), c = x.check;
       var g = !c || c.google === null || c.google === undefined ? '<span class="muted">—</span>' : c.google ? '<span class="badge ok">indexed</span>' : '<span class="badge fail">not found</span>';
       h += '<tr><td>' + x.no + '</td><td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.site) + '</span></td>' +
         '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
-        '<td>' + l30Chip(c) + '</td><td>' + l30GroupCells(c, groups) + l30Details(x, groups) + '</td><td>' + g + '</td>' +
+        '<td>' + l30Chip(c) + '</td><td>' + l30GroupCells(c, groups) + l30Details(x, groups) + '</td>' + ((x.index && x.index.checkedAt) || c === null || c === undefined || c.google === null || c.google === undefined ? indexCells(x.index) : '<td>' + g + '</td><td class="muted" style="font-size:12px">Not checked yet</td>') +
         '<td class="muted">' + (x.updatedAt ? escapeHtml(fmtDate(x.updatedAt)) : '') + '</td></tr>';
     });
     box.innerHTML = h + '</tbody></table></div></section>';
@@ -1245,6 +1245,16 @@
     var t = x.metricsFrom ? ' title="Numbers of the main domain ' + escapeHtml(x.metricsFrom) + '"' : '';
     return '<td' + t + '>' + v(x.da) + '</td><td' + t + '>' + v(x.pa) + '</td><td' + t + '>' + v(x.ss) + '</td>';
   }
+  // Google (Search Console) and Bing status of a link: two cells. Bing only says "crawled", never "indexed". Display only; no link = dashes.
+  function indexCells(b) {
+    if (!b) return '<td class="muted">\u2014</td><td class="muted">\u2014</td>';
+    var gc = b.google === 'indexed' ? '#1b6e3c' : b.google === 'not_indexed' ? '#b3261e' : '#8A5F1C';
+    var bc = b.bing === 'crawled' ? '#1b6e3c' : '#667085';
+    var g = escapeHtml(b.googleText || '');
+    if (b.googleLink && b.google !== 'unknown') g = '<a href="' + escapeHtml(b.googleLink) + '" target="_blank" rel="noopener" style="color:' + gc + '">' + g + '</a>';
+    var tip = b.checkedAt ? ' title="Checked ' + escapeHtml(String(b.checkedAt).slice(0, 10)) + '"' : '';
+    return '<td' + tip + ' style="color:' + gc + ';font-size:12px">' + g + '</td><td' + tip + ' style="color:' + bc + ';font-size:12px">' + escapeHtml(b.bingText || '') + '</td>';
+  }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady;
     var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
@@ -1269,13 +1279,13 @@
     if (!posts.length) return h + '<p class="muted">No blog is published yet. The sites audit each article after it is published.</p></details>';
     h += '<p class="muted" style="margin:6px 0">The site where a blog is published audits it and sends the report to the Engine (collected automatically; it can take a few minutes). The customer sees the same score and the list of checks to improve.</p>' +
       '<p style="margin:0 0 8px"><button type="button" class="gp-aud-all" ' + (a.audited ? '' : 'disabled') + '>Re-check all audits</button> <span class="muted gp-aud-msg"></span></p>' +
-      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Score</th><th>Result</th><th>Passed / warn / fail</th><th>Broken links</th><th>Checked</th><th>Checks to improve</th><th></th></tr></thead><tbody>';
+      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Blog</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Score</th><th>Result</th><th>Passed / warn / fail</th><th>Broken links</th><th>Google</th><th>Bing</th><th>Checked</th><th>Checks to improve</th><th></th></tr></thead><tbody>';
     posts.forEach(function(x){
       var r = x.report, c = r ? (r.counts || {}) : {};
-      if (!r) { h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td>' + metricCells(x) + '<td colspan="7" class="muted">Waiting for the site’s audit report…</td></tr>'; return; }
+      if (!r) { h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td>' + metricCells(x) + '<td colspan="9" class="muted">Waiting for the site’s audit report…</td></tr>'; return; }
       var todo = (r.checks || []).filter(function(k){ return k.status === 'fail' || k.status === 'warn'; });
       h += '<tr><td><b>' + x.no + '</b> <span class="muted">' + escapeHtml(x.name) + '</span></td>' + metricCells(x) + '<td><b style="color:' + (r.score >= 70 ? '#1b6e3c' : '#b3261e') + '">' + r.score + '</b>/100</td><td>' + escapeHtml(r.band || '') + '</td>' +
-        '<td>' + (c.pass != null ? c.pass : '') + ' / ' + (c.warn != null ? c.warn : '') + ' / ' + (c.fail != null ? c.fail : '') + '</td><td>' + (r.brokenLinks || 0) + '</td>' +
+        '<td>' + (c.pass != null ? c.pass : '') + ' / ' + (c.warn != null ? c.warn : '') + ' / ' + (c.fail != null ? c.fail : '') + '</td><td>' + (r.brokenLinks || 0) + '</td>' + indexCells(x.index) +
         '<td class="muted">' + (r.checkedAt ? escapeHtml(fmtDate(new Date(r.checkedAt * 1000).toISOString())) : '') + '</td>' +
         '<td>' + (todo.length ? '<details><summary>' + todo.length + ' to improve</summary><ul style="margin:6px 0 0 16px">' + todo.map(function(k){ return '<li><b>' + escapeHtml(k.label) + '</b> <span class="muted">(' + escapeHtml(k.status) + ')</span><br><span class="muted" style="font-size:12px">' + escapeHtml(k.detail || '') + '</span></li>'; }).join('') + '</ul></details>' : '<span class="muted">Nothing to fix</span>') + '</td>' +
         '<td><button type="button" class="gp-aud-re" data-ref="' + escapeHtml(x.ref) + '">Re-check</button></td></tr>';
@@ -1544,7 +1554,7 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 10 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet31"></div><div id="gpBulk31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
@@ -1552,9 +1562,9 @@
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
-        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' + indexCells(x.index) +
         '<td><button type="button" class="l31-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="12" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l31Edit"></div></section>';
     box.innerHTML = h;
@@ -1653,7 +1663,7 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 20 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet32"></div><div id="gpBulk32"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l32All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l32Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
@@ -1661,9 +1671,9 @@
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
-        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' + indexCells(x.index) +
         '<td><button type="button" class="l32-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="12" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l32Edit"></div></section>';
     box.innerHTML = h;
@@ -1762,7 +1772,7 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet33"></div><div id="gpBulk33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
@@ -1770,9 +1780,9 @@
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
-        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' + indexCells(x.index) +
         '<td><button type="button" class="l33-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="12" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l33Edit"></div></section>';
     box.innerHTML = h;
@@ -1871,7 +1881,7 @@
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 60 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet34"></div><div id="gpBulk34"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l34All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l34Msg"></span></p>';
-    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th></th></tr></thead><tbody>';
     (d.posts || []).forEach(function(x){
       var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
       h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
@@ -1879,9 +1889,9 @@
         '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
         '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
         '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
-        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' + indexCells(x.index) +
         '<td><button type="button" class="l34-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
-      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="10" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="12" class="muted">' + escapeHtml(x.message) + '</td></tr>';
     });
     h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l34Edit"></div></section>';
     box.innerHTML = h;
@@ -2111,12 +2121,12 @@
     h += '<p class="muted" style="margin:4px 0 12px">' + escapeHtml(d.month) + ' · publishing the ' + escapeHtml(d.sourceMonth) + ' blogs · ' + d.ready + ' / ' + d.expected + ' approved and ready · ' + d.published + ' published. ' +
       'Add the date, target page and live blog URL for each blog (saves when you leave a field). A URL on an approved blog marks it Published. <b>Publish via API</b> posts an approved blog to the customer\'s own website API. The customer panel shows the published blogs as they go live.</p>' +
       '<div style="display:flex;gap:8px;margin:0 0 12px"><button class="btn" id="wpReload">Refresh</button></div>' +
-      '<div style="overflow-x:auto;max-height:520px;overflow-y:auto"><table><thead><tr><th>Blog</th><th>Title</th><th>Date</th><th>Target page</th><th>Published blog URL</th><th>Status</th><th>Admin</th></tr></thead><tbody>' +
+      '<div style="overflow-x:auto;max-height:520px;overflow-y:auto"><table><thead><tr><th>Blog</th><th>Title</th><th>Date</th><th>Target page</th><th>Published blog URL</th><th>Google</th><th>Bing</th><th>Status</th><th>Admin</th></tr></thead><tbody>' +
       d.blogs.map(function(b){
         return '<tr data-trk="' + b.blogNo + '"><td><b>' + b.blogNo + '</b></td><td style="min-width:200px">' + escapeHtml(b.title || '—') + '</td>' +
           '<td><input type="date" data-f="publishDate" value="' + escapeHtml(b.publishDate ? String(b.publishDate).slice(0, 10) : '') + '"></td>' +
           '<td style="min-width:260px"><input data-f="targetWebpage" style="width:100%" placeholder="https://…" value="' + escapeHtml(b.targetWebpage || '') + '"></td>' +
-          '<td style="min-width:300px"><input data-f="blogUrl" style="width:100%" placeholder="https://…" value="' + escapeHtml(b.blogUrl || '') + '"></td>' +
+          '<td style="min-width:300px"><input data-f="blogUrl" style="width:100%" placeholder="https://…" value="' + escapeHtml(b.blogUrl || '') + '"></td>' + indexCells(b.index) +
           '<td class="muted" data-s style="white-space:nowrap">' + escapeHtml(b.statusLabel) + (b.publishError ? ' · <span style="color:var(--fail)">' + escapeHtml(b.publishError) + '</span>' : '') + '</td>' +
           '<td>' + (b.ready && !b.blogUrl ? '<button class="btn" data-pub="' + b.blogNo + '">Publish via API</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></section>';
@@ -2188,13 +2198,13 @@
       h += '<p class="muted">Nothing imported yet. Press <b>Import blog inputs</b> to bring in the ' + d.expected + ' articles of this month.</p></section><div id="tb' + L + 'Ed"></div>';
       box.innerHTML = h; wireTierBlogs(cust, L, box); return;
     }
-    h += '<div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Platform</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Title</th><th>Links to</th><th>Words</th><th>Date</th><th>Published URL</th><th>Status</th><th></th></tr></thead><tbody>';
+    h += '<div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Platform</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Title</th><th>Links to</th><th>Words</th><th>Date</th><th>Published URL</th><th>Google</th><th>Bing</th><th>Status</th><th></th></tr></thead><tbody>';
     d.rows.forEach(function(b){
       h += '<tr data-code="' + escapeHtml(b.code) + '"><td><b>' + escapeHtml(b.code) + '</b></td><td>' + escapeHtml(b.platform || '') + '</td>' + metricCells(b) + '<td style="min-width:240px">' + escapeHtml(b.title || '—') + '</td>' +
         '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeHtml(b.targetPageUrl || '') + '</td>' +
         '<td style="color:' + (TB_WORD[b.wordState] || 'inherit') + '">' + (b.wordCount || '') + '</td>' +
         '<td><input type="date" data-f="publishDate" value="' + escapeHtml(b.publishDate ? String(b.publishDate).slice(0, 10) : '') + '"></td>' +
-        '<td style="min-width:260px"><input data-f="publishedUrl" style="width:100%" placeholder="https://…" value="' + escapeHtml(b.publishedUrl || '') + '"></td>' +
+        '<td style="min-width:260px"><input data-f="publishedUrl" style="width:100%" placeholder="https://…" value="' + escapeHtml(b.publishedUrl || '') + '"></td>' + indexCells(b.index) +
         '<td><span class="badge ' + (TB_BADGE[b.status] || 'pending') + '" data-s>' + escapeHtml(b.status) + '</span></td>' +
         '<td><button class="btn" data-edit="' + escapeHtml(b.code) + '">' + (b.wordCount ? 'Edit' : 'Write') + '</button></td></tr>';
     });

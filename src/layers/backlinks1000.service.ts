@@ -10,6 +10,8 @@ import { Bl1000Slot } from './backlinks1000.entity';
 import { B1000_FIRST_LAYER, B1000_SITE_TOTAL, B1000Slot, B1000Variant, V1000, blogsPerLayer, checkSlots, daysOf, layerLabel, pairProblems, planSlots, tierOfLayer, variantBlogs, variantOfPlan } from './backlinks1000';
 import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { IndexStatusService } from '../network/index-status.service';
+import type { IndexBrief } from '../network/index-status';
 import { onOnboardingComplete } from '../onboarding/completion-hooks';
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim()).filter(Boolean);
@@ -28,6 +30,7 @@ export class Backlinks1000Service {
     private readonly layers: LayersService,
     private readonly gp: Layer31Service,
     private readonly metrics: SiteMetricsService,
+    private readonly indexing: IndexStatusService,
   ) {
     // Onboarding complete (customer or admin) on the Backlinks 1000 service: the plan of the month is made at once (Day 1), no admin click needed.
     onOnboardingComplete('backlinks1000-plan', async (customerId) => {
@@ -126,6 +129,8 @@ export class Backlinks1000Service {
     if (!Number.isInteger(layer) || layer < v.firstLayer || layer > v.lastLayer) throw new BadRequestException(`Layer must be ${v.firstLayer}-${v.lastLayer} for ${v.label}.`);
     const p = await this.gp.monthOf(customerId, month);
     const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer }, order: { blogNo: 'ASC' } });
-    return { month: p.monthIndex, layer, rows: rows.map((r) => ({ ...r, ...this.metrics.brief(r.site) })) };
+    // Google and Bing status of each published link (daily check by the Engine; display only).
+    const idx = await this.indexing.forUrls(rows.map((r) => r.publishedUrl)).catch(() => new Map<string, IndexBrief>());
+    return { month: p.monthIndex, layer, rows: rows.map((r) => ({ ...r, ...this.metrics.brief(r.site), index: r.publishedUrl ? this.indexing.briefFor(idx, r.publishedUrl) : null })) };
   }
 }

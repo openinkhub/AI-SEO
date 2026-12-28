@@ -8,6 +8,8 @@ import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { LayersService } from './layers.service';
 import { GROUPS, Layer30CheckService } from './layer30-check.service';
+import { IndexStatusService } from '../network/index-status.service';
+import { INDEX_HEAD_HTML, NOT_CHECKED, indexCellsHtml } from '../network/index-status';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
@@ -23,6 +25,7 @@ export class Layer30Service {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly layers: LayersService,
     private readonly checks: Layer30CheckService,
+    private readonly indexing: IndexStatusService,
   ) {}
 
   private async need30(customerId: string) {
@@ -51,6 +54,8 @@ export class Layer30Service {
     const rows = await this.results.find({ where: { customerId, kind: 'profile' } });
     const by = new Map(rows.map((r) => [r.site, r]));
     const reps = await this.checks.reports(customerId);
+    // Google and Bing status of each Business Profile link (daily check by the Engine; display only).
+    const idxMap = await this.indexing.forUrls(rows.map((r) => r.url)).catch(() => new Map());
     const items = NETWORK_SITES.map((s, i) => {
       const r = by.get(s.site);
       const linked = !!(r && r.url && ['created', 'exists', 'ok'].includes(r.status));
@@ -59,6 +64,7 @@ export class Layer30Service {
         site: s.site,
         name: s.name,
         url: linked ? r!.url : null,
+        index: linked ? this.indexing.briefFor(idxMap, r!.url) : null,
         status: r ? r.status : 'not sent',
         message: r && r.status === 'error' ? r.message : '',
         updatedAt: r ? r.updatedAt : null,
@@ -122,9 +128,14 @@ export class Layer30Service {
       return its.length ? `${its.filter((i: any) => i.ok).length}/${its.length}` : '-';
     };
     const checked = v.summary.checked > 0;
-    const rows = v.items.map((x) => `<tr><td>${x.no}</td><td>${esc(x.name)}</td><td><a href="${esc(String(x.url))}" target="_blank" rel="noopener">${esc(String(x.url))}</a></td>` +
-      (checked ? `<td>${x.check ? `${x.check.passed}/${x.check.total}` : '-'}</td>${GROUPS.map((g) => `<td>${x.check ? groupText(x, g.key) : '-'}</td>`).join('')}<td>${x.check && x.check.google !== null && x.check.google !== undefined ? (x.check.google ? 'Indexed' : 'Not found') : '-'}</td>` : '') + '</tr>').join('');
-    const head = `<th>#</th><th>Site</th><th>Business Profile link</th>` + (checked ? `<th>Checks passed</th>${GROUPS.map((g) => `<th>${esc(g.label)}</th>`).join('')}<th>Google index</th>` : '');
+    // Google / Bing columns: the daily Search Console + Bing check; until a link has been checked, the older Layer 30 Google check (if any) fills the Google cell.
+    const idxCells = (x: (typeof v.items)[number]) => {
+      const old = x.check && x.check.google !== null && x.check.google !== undefined ? (x.check.google ? 'Indexed' : 'Not found') : null;
+      return (x.index && x.index.checkedAt) || old === null ? indexCellsHtml(x.index) : `<td>${old}</td><td>${esc(NOT_CHECKED.bingText)}</td>`;
+    };
+    const rows = v.items.map((x) => `<tr><td>${x.no}</td><td>${esc(x.name)}</td><td><a href="${esc(String(x.url))}" target="_blank" rel="noopener">${esc(String(x.url))}</a></td>` + idxCells(x) +
+      (checked ? `<td>${x.check ? `${x.check.passed}/${x.check.total}` : '-'}</td>${GROUPS.map((g) => `<td>${x.check ? groupText(x, g.key) : '-'}</td>`).join('')}` : '') + '</tr>').join('');
+    const head = `<th>#</th><th>Site</th><th>Business Profile link</th>${INDEX_HEAD_HTML}` + (checked ? `<th>Checks passed</th>${GROUPS.map((g) => `<th>${esc(g.label)}</th>`).join('')}` : '');
     let summary = '';
     if (checked) {
       const g = v.summary.google;

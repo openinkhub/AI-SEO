@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Header, Param, Post, Put, Q
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { NetworkReportsService } from './network-reports.service';
 import { CallLimitService } from './call-limit.service';
+import { IndexStatusService } from './index-status.service';
 import { NetworkKind, NetworkService, Scope } from './network.service';
 import { ArticleInput, NetworkOptions } from './network-map';
 
@@ -22,7 +23,34 @@ const KINDS: NetworkKind[] = ['account', 'author', 'profile', 'profile-remove', 
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/network')
 export class NetworkController {
-  constructor(private readonly service: NetworkService, private readonly reports: NetworkReportsService, private readonly limit: CallLimitService) {}
+  constructor(private readonly service: NetworkService, private readonly reports: NetworkReportsService, private readonly limit: CallLimitService, private readonly indexing: IndexStatusService) {}
+
+  // ---- Google / Bing indexing status of every link (admin only; the secrets live in the Engine's environment, never here) ----
+  @Get('index-status/overview')
+  @Header('Cache-Control', 'no-store')
+  async indexOverview() { const o: any = await this.indexing.overview(); const sm = this.indexing.sitemapState(); o.sitemaps = sm; o.running = !!o.running || sm.state === 'running'; return o; }
+
+  @Get('index-status')
+  @Header('Cache-Control', 'no-store')
+  indexRows(@Query('site') site?: string, @Query('q') q?: string, @Query('state') state?: string, @Query('limit') limit?: string) {
+    return this.indexing.rows({ site: site ? String(site).slice(0, 255) : undefined, q: q ? String(q).slice(0, 200) : undefined, state: state ? String(state).slice(0, 30) : undefined, limit: limit ? Number(limit) : undefined });
+  }
+
+  @Post('index-status/run')
+  indexRun() { return this.indexing.start(); }
+
+  @Post('index-status/check')
+  indexCheck(@Body() body: { url?: string }) { return this.indexing.checkNow(String(body?.url || '')); }
+
+  @Post('index-status/sitemaps/submit')
+  indexSitemapsSubmit() { return this.indexing.sitemapStart('submit'); }
+
+  @Post('index-status/sitemaps/status')
+  indexSitemapsStatus() { return this.indexing.sitemapStart('status'); }
+
+  @Get('index-status/sitemaps')
+  @Header('Cache-Control', 'no-store')
+  indexSitemaps() { return this.indexing.sitemapState(); }
 
   // The one-call-a-day rule: today's counts per call type.
   @Get('call-limit')

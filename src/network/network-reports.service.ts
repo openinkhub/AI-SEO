@@ -1,4 +1,6 @@
 import { SiteMetricsService } from './site-metrics.service';
+import { IndexStatusService } from './index-status.service';
+import { INDEX_CSV_HEAD, IndexBrief, indexCsvCells } from './index-status';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -36,6 +38,7 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     @InjectRepository(NetworkReportNotice) private readonly notices: Repository<NetworkReportNotice>,
     @InjectRepository(NetworkReportSync) private readonly syncRepo: Repository<NetworkReportSync>,
     private readonly metrics: SiteMetricsService,
+    private readonly indexing: IndexStatusService,
   ) {}
 
   onModuleInit() {
@@ -228,40 +231,44 @@ export class NetworkReportsService implements OnModuleInit, OnModuleDestroy {
     if (Number.isFinite(opts.maxScore)) qb.andWhere('r.score <= :m', { m: opts.maxScore });
     if (opts.q) qb.andWhere('(r.url LIKE :q OR r.title LIKE :q OR r.ref LIKE :q OR r.email LIKE :q)', { q: `%${opts.q.replace(/[%_]/g, '')}%` });
     const rows = await qb.orderBy('r.checkedAt', 'DESC').take(Math.min(2000, Math.max(1, opts.limit || 500))).getMany();
-    return rows.map((r) => { const m = this.metrics.brief(r.site); return { ...r, da: m.da, pa: m.pa, ss: m.ss, checkedAt: num(r.checkedAt) }; });
+    const idx = await this.indexing.forUrls(rows.map((r) => r.url));
+    return rows.map((r) => { const m = this.metrics.brief(r.site); return { ...r, da: m.da, pa: m.pa, ss: m.ss, checkedAt: num(r.checkedAt), index: this.indexing.briefFor(idx, r.url) }; });
   }
 
   async item(site: string, type: string, id: number) {
     const row = await this.repo.findOne({ where: { site: NETWORK_SITES.find((s) => hostOf(s.site) === hostOf(site))?.site || '-', type, itemId: id } });
     if (!row) throw new NotFoundException('No report for this item yet.');
-    try { return JSON.parse(row.report); } catch { return {}; }
+    const index = this.indexing.briefFor(await this.indexing.forUrls([row.url]), row.url);
+    try { const j = JSON.parse(row.report); return j && typeof j === 'object' && !Array.isArray(j) ? { ...j, index } : { index }; } catch { return { index }; }
   }
 
   // Full audit of guest-post articles (ref + site -> score, band, counts and the checks that need attention): admin Layer view and customer panel.
-  async detailForRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string; counts: Record<string, number>; checks: { label: string; status: string; detail: string }[] }>> {
+  async detailForRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string; counts: Record<string, number>; checks: { label: string; status: string; detail: string }[]; index: IndexBrief }>> {
     const out = new Map<string, any>();
     if (!refs.length) return out;
     const rows = await this.repo.find({ where: { type: 'article', ref: In(refs) } });
+    const idx = await this.indexing.forUrls(rows.map((r) => r.url));
     for (const r of rows) {
       let rep: any = {}; try { rep = JSON.parse(r.report); } catch { /* the score still shows */ }
       const checks = (Array.isArray(rep.failed) ? rep.failed : []).map((c: any) => ({ label: String(c?.label || c?.key || ''), status: String(c?.status || ''), detail: String(c?.detail || '').slice(0, 400) })).filter((c: any) => c.label);
-      out.set(`${r.ref}|${r.site}`, { score: r.score, band: r.band, failed: r.failed, brokenLinks: r.brokenLinks, checkedAt: num(r.checkedAt), url: r.url, counts: rep.counts && typeof rep.counts === 'object' ? rep.counts : {}, checks });
+      out.set(`${r.ref}|${r.site}`, { score: r.score, band: r.band, failed: r.failed, brokenLinks: r.brokenLinks, checkedAt: num(r.checkedAt), url: r.url, counts: rep.counts && typeof rep.counts === 'object' ? rep.counts : {}, checks, index: this.indexing.briefFor(idx, r.url) });
     }
     return out;
   }
 
   // Scores for guest-post rows: ref + site -> score, band, failed checks, broken links.
-  async forRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string }>> {
+  async forRefs(refs: string[]): Promise<Map<string, { score: number; band: string; failed: number; brokenLinks: number; checkedAt: number; url: string; index: IndexBrief }>> {
     const out = new Map<string, any>();
     if (!refs.length) return out;
     const rows = await this.repo.find({ where: { type: 'article', ref: In(refs) }, select: ['site', 'ref', 'score', 'band', 'failed', 'brokenLinks', 'checkedAt', 'url'] });
-    for (const r of rows) out.set(`${r.ref}|${r.site}`, { score: r.score, band: r.band, failed: r.failed, brokenLinks: r.brokenLinks, checkedAt: num(r.checkedAt), url: r.url });
+    const idx = await this.indexing.forUrls(rows.map((r) => r.url));
+    for (const r of rows) out.set(`${r.ref}|${r.site}`, { score: r.score, band: r.band, failed: r.failed, brokenLinks: r.brokenLinks, checkedAt: num(r.checkedAt), url: r.url, index: this.indexing.briefFor(idx, r.url) });
     return out;
   }
 
   csv(rows: Awaited<ReturnType<NetworkReportsService['rows']>>): string {
     const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const head = ['site', 'kind', 'source', 'ref', 'title', 'url', 'email', 'score', 'band', 'failed_checks', 'broken_links', 'business_link', 'indexnow', 'in_sitemap', 'checked_at'];
-    return [head.join(',')].concat(rows.map((r) => [r.site, r.kind, r.source, r.ref, r.title, r.url, r.email, r.score, r.band, r.failed, r.brokenLinks, r.businessLink, r.indexnow, r.sitemap, r.checkedAt ? new Date(r.checkedAt * 1000).toISOString() : ''].map(esc).join(','))).join('\n');
+    const head = ['site', 'kind', 'source', 'ref', 'title', 'url', 'email', 'score', 'band', 'failed_checks', 'broken_links', 'business_link', 'indexnow', 'in_sitemap', 'checked_at', ...INDEX_CSV_HEAD];
+    return [head.join(',')].concat(rows.map((r) => [r.site, r.kind, r.source, r.ref, r.title, r.url, r.email, r.score, r.band, r.failed, r.brokenLinks, r.businessLink, r.indexnow, r.sitemap, r.checkedAt ? new Date(r.checkedAt * 1000).toISOString() : '', ...indexCsvCells(r.index)].map(esc).join(','))).join('\n');
   }
 }

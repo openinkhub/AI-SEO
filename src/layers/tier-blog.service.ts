@@ -5,6 +5,8 @@ import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { LAYER_REGISTRY } from './layers.registry';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { IndexStatusService } from '../network/index-status.service';
+import { IndexBrief, indexCellsHtml } from '../network/index-status';
 import { LayersService } from './layers.service';
 import { ClusterArticle } from './layer15.entities';
 import { countWords, sanitizeBlogHtml } from './blog-html';
@@ -35,6 +37,7 @@ export class TierBlogService implements OnModuleInit {
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     private readonly layers: LayersService,
     private readonly metrics: SiteMetricsService,
+    private readonly indexing: IndexStatusService,
   ) {}
 
   // The tier blogs were first numbered 22-24 (now 23-25). The article code says the tier, so rows are put on the right Layer once, idempotently.
@@ -79,6 +82,12 @@ export class TierBlogService implements OnModuleInit {
     };
   }
 
+  // Google and Bing status of each published blog link (daily check by the Engine; display only).
+  private async withIndex<T extends { publishedUrl: string | null }>(rows: T[]): Promise<Array<T & { index: IndexBrief | null }>> {
+    const idx = await this.indexing.forUrls(rows.map((r) => r.publishedUrl)).catch(() => new Map<string, IndexBrief>());
+    return rows.map((r) => ({ ...r, index: r.publishedUrl ? this.indexing.briefFor(idx, r.publishedUrl) : null }));
+  }
+
   // ---- Admin: list (paged, filtered) ----
   async list(customerId: string, month: string | undefined, layerNo: number, q: { page?: number; pageSize?: number; site?: string; status?: string; q?: string }) {
     this.check(layerNo);
@@ -100,7 +109,7 @@ export class TierBlogService implements OnModuleInit {
       written: all.filter((b) => b.status !== 'pending').length, published: all.filter((b) => b.status === 'published').length,
       source: TIER_SOURCE[layerNo].mapping + ' + Layer ' + TIER_SOURCE[layerNo].platformLayer + ' Platform Mapping', wordRange: { min: r.min, max: r.max, label: r.label },
       sites: [...sites.entries()].sort((a, b) => a[0] - b[0]).map(([no, name]) => ({ siteNo: no, platform: name })),
-      total: rows.length, page, pages, pageSize: size, rows: rows.slice((page - 1) * size, page * size).map((b) => this.row(b, false)),
+      total: rows.length, page, pages, pageSize: size, rows: await this.withIndex(rows.slice((page - 1) * size, page * size).map((b) => this.row(b, false))),
     };
   }
 
@@ -109,7 +118,7 @@ export class TierBlogService implements OnModuleInit {
     const p = await this.monthOf(customerId, month);
     const b = await this.repo.findOne({ where: { projectId: p.id, layerNo, code } });
     if (!b) throw new NotFoundException(`Article ${code} is not imported yet.`);
-    return this.row(b, true);
+    return (await this.withIndex([this.row(b, true)]))[0];
   }
 
   // ---- Step 1: import the blog inputs from the mapping layers ----
@@ -190,7 +199,9 @@ export class TierBlogService implements OnModuleInit {
     const pub = all.filter((b) => b.status === 'published');
     const complete = expected > 0 && pub.length === expected;
     const rows = complete ? pub.map((b) => ({ date: b.publishDate, code: b.code, platform: b.platform, siteUrl: b.siteUrl, title: b.title, words: b.wordCount, targetPage: b.targetPageUrl, publishedUrl: b.publishedUrl })) : [];
-    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows, (u) => this.metrics.cells(u)) : '', platforms: [], rows };
+    const idx = complete ? await this.indexing.forUrls(rows.map((r) => r.publishedUrl)).catch(() => new Map<string, IndexBrief>()) : new Map<string, IndexBrief>();
+    const index = (u: string | null) => (u ? this.indexing.briefFor(idx, u) : null);
+    return { layer: layerNo, complete, month: p.monthCode, total: pub.length, expected, html: complete ? finalTableHtml(layerNo, rows, (u) => this.metrics.cells(u), index) : '', platforms: [], rows: rows.map((r) => ({ ...r, index: index(r.publishedUrl) })) };
   }
 
   private async syncLayer(customerId: string, p: Project, layerNo: number) {
@@ -204,8 +215,8 @@ export class TierBlogService implements OnModuleInit {
   async removeByCustomer(customerId: string) { await this.repo.delete({ customerId }); }
 }
 
-export function finalTableHtml(layerNo: number, rows: Array<{ date: string | null; code: string; platform: string | null; siteUrl: string | null; title: string | null; words: number; targetPage: string | null; publishedUrl: string | null }>, metrics?: (siteUrl: string | null) => { da: string; pa: string; ss: string }): string {
-  const cols = ['Date', 'Code', 'Platform', ...(metrics ? ['DA', 'PA', 'SS'] : []), 'Blog title', 'Words', 'Links to', 'Published blog URL'];
-  const body = rows.map((r) => `<tr><td>${esc(r.date || '')}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.platform || '')}</td>${metrics ? (() => { const x = metrics(r.siteUrl); return `<td>${x.da}</td><td>${x.pa}</td><td>${x.ss}</td>`; })() : ''}<td>${esc(r.title || '')}</td><td>${r.words || ''}</td><td>${r.targetPage ? `<a href="${esc(r.targetPage)}">${esc(r.targetPage)}</a>` : '—'}</td><td>${r.publishedUrl ? `<a href="${esc(r.publishedUrl)}">${esc(r.publishedUrl)}</a>` : '—'}</td></tr>`).join('');
+export function finalTableHtml(layerNo: number, rows: Array<{ date: string | null; code: string; platform: string | null; siteUrl: string | null; title: string | null; words: number; targetPage: string | null; publishedUrl: string | null }>, metrics?: (siteUrl: string | null) => { da: string; pa: string; ss: string }, index?: (publishedUrl: string | null) => IndexBrief | null): string {
+  const cols = ['Date', 'Code', 'Platform', ...(metrics ? ['DA', 'PA', 'SS'] : []), 'Blog title', 'Words', 'Links to', 'Published blog URL', ...(index ? ['Google', 'Bing'] : [])];
+  const body = rows.map((r) => `<tr><td>${esc(r.date || '')}</td><td><b>${esc(r.code)}</b></td><td>${esc(r.platform || '')}</td>${metrics ? (() => { const x = metrics(r.siteUrl); return `<td>${x.da}</td><td>${x.pa}</td><td>${x.ss}</td>`; })() : ''}<td>${esc(r.title || '')}</td><td>${r.words || ''}</td><td>${r.targetPage ? `<a href="${esc(r.targetPage)}">${esc(r.targetPage)}</a>` : '—'}</td><td>${r.publishedUrl ? `<a href="${esc(r.publishedUrl)}">${esc(r.publishedUrl)}</a>` : '—'}</td>${index ? indexCellsHtml(index(r.publishedUrl)) : ''}</tr>`).join('');
   return `<table class="kp21-l11 kp21-l${layerNo}"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
 }

@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { NetworkService } from '../network/network.service';
 import { NetworkReportsService } from '../network/network-reports.service';
+import { IndexStatusService } from '../network/index-status.service';
+import { INDEX_HEAD_HTML, IndexBrief, indexCellsHtml } from '../network/index-status';
 import type { ArticleInput } from '../network/network-map';
 import { NETWORK_SITES } from '../network/sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
@@ -65,6 +67,7 @@ export class Layer31Service {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     private readonly network: NetworkService,
     private readonly netReports: NetworkReportsService,
+    private readonly indexing: IndexStatusService,
     private readonly layers: LayersService,
     private readonly metrics: SiteMetricsService,
   ) {}
@@ -140,6 +143,11 @@ export class Layer31Service {
     try {
       const reps = await this.netReports.detailForRefs(rows.filter((r) => r.status === 'published').map((r) => r.ref));
       for (const p of posts) p.report = reps.get(`${p.ref}|${p.site}`) || null;
+    } catch { /* the list works without it */ }
+    // Google and Bing status of every published link (daily check by the Engine; display only).
+    try {
+      const idx = await this.indexing.forUrls(posts.map((x) => x.url));
+      for (const q of posts) q.index = q.url ? this.indexing.briefFor(idx, q.url) : null;
     } catch { /* the list works without it */ }
     const audited = posts.filter((x) => x.report);
     const audit = {
@@ -444,7 +452,10 @@ export class Layer31Service {
         readingEase: m.readingEase ?? null, backlinkLive: lv.backlink ?? null, liveHttp: lv.http ?? null, ...this.metrics.brief(r.site),
       };
     });
-    const base = { layer, month: p.monthCode, published: items.length, expected: cfg(layer).sites.length, complete: items.length === cfg(layer).sites.length, items };
+    // Google and Bing status of each published link (display only).
+    const idx = await this.indexing.forUrls(items.map((x) => x.url)).catch(() => new Map<string, IndexBrief>());
+    const withIdx = items.map((x) => ({ ...x, index: this.indexing.briefFor(idx, x.url) }));
+    const base = { layer, month: p.monthCode, published: items.length, expected: cfg(layer).sites.length, complete: items.length === cfg(layer).sites.length, items: withIdx };
     if (!items.length) return base;
     const dash = (n: number | null | undefined) => (n === null || n === undefined ? '-' : String(n));
     const tick = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : '—');
@@ -456,16 +467,16 @@ export class Layer31Service {
     // The customer sees the published link, not the name of the blog site (the site column was removed from the customer panel).
     const body = items.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.date || '')}</td>` +
       `<td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a></td><td>${dash(x.da)}</td><td>${dash(x.pa)}</td><td>${dash(x.ss)}</td><td><b>${x.seoScore}</b>/100${x.grade ? ' (' + x.grade + ')' : ''}</td>` +
-      `<td>${x.words ?? ''}</td><td>${x.keywordDensity != null ? x.keywordDensity + '%' : ''}</td><td>${x.readingEase ?? ''}</td><td>${tick(x.backlinkLive)}</td>` +
+      `<td>${x.words ?? ''}</td><td>${x.keywordDensity != null ? x.keywordDensity + '%' : ''}</td><td>${x.readingEase ?? ''}</td><td>${tick(x.backlinkLive)}</td>` + indexCellsHtml(withIdx[i].index) +
       (audits[i] ? `<td><b>${audits[i]!.score}</b>/100${audits[i]!.band ? ' · ' + esc(bandWord(audits[i]!.band)) : ''}</td>` : '<td><small>Pending</small></td>') + '</tr>').join('');
     const auditList = items.map((x, i) => {
       const a = audits[i]; if (!a) return '';
       const todo = a.checks.filter((c) => c.status === 'fail' || c.status === 'warn');
-      return `<tr><td>${i + 1}</td><td>${esc(x.title || '')}</td><td>${dash(x.da)}</td><td>${dash(x.pa)}</td><td>${dash(x.ss)}</td><td><b>${a.score}</b>/100</td><td>${a.counts?.pass ?? ''}</td><td>${a.counts?.warn ?? ''}</td><td>${a.counts?.fail ?? ''}</td><td>${a.brokenLinks || 0}</td>` +
+      return `<tr><td>${i + 1}</td><td>${esc(x.title || '')}</td><td>${dash(x.da)}</td><td>${dash(x.pa)}</td><td>${dash(x.ss)}</td><td><b>${a.score}</b>/100</td><td>${a.counts?.pass ?? ''}</td><td>${a.counts?.warn ?? ''}</td><td>${a.counts?.fail ?? ''}</td><td>${a.brokenLinks || 0}</td>` + indexCellsHtml(withIdx[i].index) +
         `<td>${todo.length ? todo.slice(0, 8).map((c) => esc(c.label)).join(', ') + (todo.length > 8 ? ' …' : '') : 'Nothing to fix'}</td></tr>`;
     }).join('');
     const auditHtml = auditList ? `<h4>SEO audit report</h4><p><small>Each published article is audited by the site it is published on. Checks marked “To improve” are suggestions, not errors.</small></p>` +
-      `<table class="widefat striped"><thead><tr><th>#</th><th>Article</th><th>DA</th><th>PA</th><th>SS</th><th>Score</th><th>Passed</th><th>Warnings</th><th>Failed</th><th>Broken links</th><th>To improve</th></tr></thead><tbody>${auditList}</tbody></table>` : '';
-    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Date</th><th>Published URL</th><th>DA</th><th>PA</th><th>SS</th><th>SEO score</th><th>Words</th><th>Keyword density</th><th>Readability</th><th>Backlink live</th><th>Site audit</th></tr></thead><tbody>${body}</tbody></table>${auditHtml}` };
+      `<table class="widefat striped"><thead><tr><th>#</th><th>Article</th><th>DA</th><th>PA</th><th>SS</th><th>Score</th><th>Passed</th><th>Warnings</th><th>Failed</th><th>Broken links</th>${INDEX_HEAD_HTML}<th>To improve</th></tr></thead><tbody>${auditList}</tbody></table>` : '';
+    return { ...base, html: `<table class="widefat striped"><thead><tr><th>#</th><th>Date</th><th>Published URL</th><th>DA</th><th>PA</th><th>SS</th><th>SEO score</th><th>Words</th><th>Keyword density</th><th>Readability</th><th>Backlink live</th>${INDEX_HEAD_HTML}<th>Site audit</th></tr></thead><tbody>${body}</tbody></table>${auditHtml}` };
   }
 }
