@@ -8,14 +8,18 @@ import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
 import { GlobalApisService } from '../customer-apis/global-apis.service';
 
-export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial';
-type Pool = 'business_profile' | 'guest_post' | 'admin';
-const SLOTS: { type: PickType; pool: Pool; label: string }[] = [
+export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial' | 'own_site';
+type Pool = 'business_profile' | 'guest_post' | 'admin' | 'own';
+// The three own domains (any of their sites): one indexed link from each, on a site not used above.
+const OWN_ROOTS = ['openinkhub.io', 'openinkhub.cloud', 'seedtosearch.blog'];
+const rootOf = (h: string): string => OWN_ROOTS.find((r) => h === r || h.endsWith('.' + r)) || '';
+const SLOTS: { type: PickType; pool: Pool; label: string; root?: string }[] = [
   { type: 'business_profile', pool: 'business_profile', label: 'Business Profile' },
   { type: 'guest_post', pool: 'guest_post', label: 'Guest Post' },
   { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
   { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
   { type: 'editorial', pool: 'admin', label: 'Editorial Article' },
+  ...OWN_ROOTS.map((r) => ({ type: 'own_site' as PickType, pool: 'own' as Pool, label: 'Own site: ' + r, root: r })),
 ];
 const TOP = 20;
 const MIN_DA = 40;
@@ -26,8 +30,8 @@ const ms = (v: unknown): number => { const t = v ? new Date(v as any).getTime() 
 const trimUrl = (u: string) => String(u || '').replace(/\/+$/, '');
 const snapKey = (u: string) => urlKey(normalizeUrl(u));
 
-interface Cand { pool: Pool; url: string; host: string; da: number; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
-export interface Pick { url: string; host: string; name: string; da: number; date: string | null; coverage: string; sitemap: 'ok' | 'not_read'; }
+interface Cand { pool: Pool; main: boolean; root: string; url: string; host: string; da: number | null; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
+export interface Pick { url: string; host: string; name: string; da: number | null; date: string | null; coverage: string; sitemap: 'ok' | 'not_read'; }
 export interface Audit {
   found: boolean; score: number | null; band: string; title: string; kind: string;
   counts: { pass: number; warn: number; fail: number; info: number };
@@ -42,7 +46,7 @@ export interface Snapshot {
 }
 export interface PickOut { slot: number; type: PickType; label: string; candidates: number; pick: Pick | null; audit: Audit | null; snapshot: Snapshot | null; }
 
-// Email marketing (admin, all customers): FIVE links taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
+// Email marketing (admin, all customers): EIGHT links - five on the top main sites (see below) plus one from each own domain (openinkhub.io, openinkhub.cloud, seedtosearch.blog) - taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
 // Article (the admin's own articles on the network sites) - each on a DIFFERENT main site. Only Google-indexed links on the top 20 main sites with DA 40+; a site
 // whose Search Console sitemap shows a problem is skipped. Choice: highest DA site first, then the newest link. Each link comes with its site SEO audit and a
 // saved Google site: snapshot (SerpApi); the whole is one branded PDF.
@@ -64,6 +68,7 @@ export class EmailMarketingService {
       .sort((a, b) => (b.da as number) - (a.da as number) || a.host.localeCompare(b.host))
       .slice(0, TOP);
     const top = new Map(mains.map((m) => [m.host.toLowerCase(), m]));
+    const masterItems = new Map(this.metrics.master().items.map((m) => [m.host.toLowerCase(), m]));
 
     const indexed = await this.q("SELECT url, googleCoverage, googleLastCrawl, checkedAt FROM index_status WHERE googleIndexed = 1");
     const keyOf = (u: unknown) => normalizeUrl(String(u || ''));
@@ -93,27 +98,28 @@ export class EmailMarketingService {
     for (const r of indexed) {
       const url = String(r.url || '');
       const host = hostOf(url);
-      const m = top.get(host);
-      if (!m || pathOf(url).length < 2) continue; // an article / page on a main site, not its home page
+      const m = top.get(host), root = rootOf(host);
+      if ((!m && !root) || pathOf(url).length < 2) continue; // an article / page on a top main site or an own domain, not its home page
       const k = kindOf.get(keyOf(url));
       if (!k) continue; // not an audited article / profile (template pages, author pages ...)
       const known = sm.has(host);
       if (known && sm.get(host) === false) { skippedSitemap++; continue; }
-      cands.push({ pool: k.pool, url, host, da: m.da as number, at: k.at || ms(r.googleLastCrawl) || ms(r.checkedAt), coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
+      const own = masterItems.get(host);
+      cands.push({ pool: k.pool, main: !!m, root, url, host, da: m ? (m.da as number) : (own && own.da !== null ? (own.da as number) : null), at: k.at || ms(r.googleLastCrawl) || ms(r.checkedAt), coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
     }
-    cands.sort((a, b) => b.da - a.da || b.at - a.at);
+    cands.sort((a, b) => (b.da ?? 0) - (a.da ?? 0) || b.at - a.at);
 
     // One link per slot; a site is never used twice.
     const usedHosts = new Set<string>(), usedUrls = new Set<string>();
     const picks: PickOut[] = [];
     for (let i = 0; i < SLOTS.length; i++) {
       const s = SLOTS[i];
-      const list = cands.filter((c) => c.pool === s.pool);
+      const list = s.pool === 'own' ? cands.filter((c) => c.root === s.root).sort((a, b) => b.at - a.at) : cands.filter((c) => c.main && c.pool === s.pool);
       const c = list.find((x) => !usedHosts.has(x.host) && !usedUrls.has(x.url));
       if (c) { usedHosts.add(c.host); usedUrls.add(c.url); }
       picks.push({
         slot: i + 1, type: s.type, label: s.label, candidates: list.length,
-        pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || c.host, da: c.da, date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
+        pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || masterItems.get(c.host)?.name || c.host, da: c.da, date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
         audit: null, snapshot: null,
       });
     }
@@ -126,7 +132,7 @@ export class EmailMarketingService {
       if (sn) { try { p.snapshot = { ...JSON.parse(sn.data), url: sn.url, capturedAt: sn.capturedAt.toISOString() }; } catch { /* unreadable: capture again */ } }
     }
     return {
-      rule: `Links on the Google indexing list from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest). Five links, each on a different site.`,
+      rule: `Links on the Google indexing list from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest). Plus one link from each of ${OWN_ROOTS.join(', ')}. Every link is on a different site.`,
       sites: mains.map((m) => ({ host: m.host, name: m.name, da: m.da })),
       indexedTotal: indexed.length, onTopSites: cands.length, skippedSitemap, sitemapRead: sm.size > 0,
       picks,

@@ -57,7 +57,7 @@ export class EmailReportService {
     doc.font('Helvetica-Bold').fontSize(11).fillColor(BRASS_TEXT).text('OPENINK HUB', M, doc.y, { characterSpacing: 3, width: CW });
     doc.y += 10;
     text('Email Marketing Link Report', { size: 27, bold: true, color: NAVY, gap: 6 });
-    text('Five indexed links on five different high-authority sites, each with its SEO audit and a Google snapshot.', { size: 11, color: MUTED, gap: 4 });
+    text('Indexed links on different sites, each with its SEO audit and a Google snapshot.', { size: 11, color: MUTED, gap: 4 });
     text('Prepared ' + today, { size: 9.5, color: MUTED, gap: 18 });
 
     // summary table
@@ -74,7 +74,7 @@ export class EmailReportService {
       const cells = [
         String(p.slot), p.label,
         p.pick ? clean(p.pick.name) + ' (' + p.pick.host + ')' : 'No indexed link yet',
-        p.pick ? String(p.pick.da) : '-',
+        p.pick ? (p.pick.da === null ? '-' : String(p.pick.da)) : '-',
         a && a.found ? a.score + ' / 100' : (p.pick ? 'No audit' : '-'),
         sn ? (sn.error ? 'Failed' : 'Captured ' + day(sn.capturedAt)) : (p.pick ? 'Not captured' : '-'),
       ];
@@ -124,7 +124,7 @@ export class EmailReportService {
     const x = p.pick, a = p.audit;
     text(clean(a && a.title) || clean(x.url), { size: 16, bold: true, color: NAVY, gap: 4 });
     text(x.url, { size: 9, color: LINKC, link: x.url, underline: true, gap: 8 });
-    kv('Site', `${clean(x.name)} (${x.host}), DA ${x.da}`);
+    kv('Site', `${clean(x.name)} (${x.host})${x.da === null ? '' : ', DA ' + x.da}`);
     kv('Google indexing', clean(x.coverage) || 'Indexed');
     kv('Sitemap', x.sitemap === 'ok' ? 'Read in Search Console, no problem' : 'Not read in this report');
     if (a && a.found) { kv('Published', a.published || '-'); kv('Last modified', a.modified || '-'); kv('Audit checked', a.checkedAt || '-'); }

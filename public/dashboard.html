@@ -4526,7 +4526,7 @@
   }
   function renderEmailMarketing() {
     var page = document.getElementById('page');
-    page.innerHTML = pageHead('Email Marketing', 'Five indexed links on five different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
+    page.innerHTML = pageHead('Email Marketing', 'Indexed links on different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
       '<button type="button" id="emPdf">Generate PDF report</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
@@ -4562,7 +4562,7 @@
     var h = '<p class="lead">' + escapeHtml(d.rule) + ' The link must be on the Google indexing list; a main site whose sitemap shows a problem in Search Console is skipped. ' +
       escapeHtml(d.onTopSites + ' of ' + d.indexedTotal) + ' indexed links are on those sites' + (d.skippedSitemap ? ' (' + d.skippedSitemap + ' skipped: sitemap problem)' : '') + '.' +
       (d.sitemapRead ? '' : ' <span class="muted">Sitemaps have not been read since the last Engine restart: press "Check sitemap status" on the Network reports page to include that check.</span>') + '</p>' +
-      '<p class="muted" style="margin:0 0 8px">The Editorial Article is the third article published by the admin directly on a network site (the pool of the two Admin Published Articles).</p>' +
+      '<p class="muted" style="margin:0 0 8px">The Editorial Article is the third article published by the admin directly on a network site (the pool of the two Admin Published Articles). The last three rows take one indexed link from each own domain (any of its sites, newest first).</p>' +
       '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kind</th><th>Link</th><th>Site</th><th>DA</th><th>Date</th><th>Google</th><th>Sitemap</th><th>SEO audit</th><th>Snapshot</th><th></th></tr></thead><tbody>';
     var all = [];
     d.picks.forEach(function(p){
@@ -4574,7 +4574,7 @@
       var snapCell = sn ? (sn.error ? '<span style="color:#B3261E">Failed</span>' : '<span class="badge ok">Captured</span><br><span class="muted">' + escapeHtml((sn.capturedAt || '').slice(0, 10)) + (sn.found ? '' : ' \u00b7 no result') + '</span>') : '<span class="muted">Not captured</span>';
       h += '<tr><td><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b><br><span class="muted">' + p.candidates + ' to choose from</span></td>' +
         '<td style="word-break:break-all"><a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a></td>' +
-        '<td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.host) + '</span></td><td>' + x.da + '</td><td class="muted">' + escapeHtml(x.date || '') + '</td>' +
+        '<td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.host) + '</span></td><td>' + (x.da == null ? '-' : x.da) + '</td><td class="muted">' + escapeHtml(x.date || '') + '</td>' +
         '<td><span class="badge ok" title="' + escapeHtml(x.coverage) + '">Indexed</span></td>' +
         '<td>' + (x.sitemap === 'ok' ? '<span class="badge ok">Sitemap OK</span>' : '<span class="muted">Not read yet</span>') + '</td>' +
         '<td>' + auditCell + '</td><td>' + snapCell + '</td>' +
