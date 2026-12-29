@@ -128,6 +128,7 @@ export function googleText(g: IndexBrief['google'], coverage: string, error = ''
 export function bingText(b: IndexBrief['bing'], lastCrawl: string | null, error = ''): string {
   if (b === 'crawled') return `Crawled ${day(lastCrawl)}`.trim();
   if (b === 'not_crawled') return 'Not crawled yet';
+  if (error && /^(no_site|Site not available)/.test(error)) return 'Not set up in Bing';
   return error ? 'Not available' : 'Not checked yet';
 }
 
@@ -166,3 +167,54 @@ export function indexCellsHtml(b: IndexBrief | null | undefined): string {
 }
 export const INDEX_CSV_HEAD = ['google_indexing', 'google_last_crawl', 'bing_crawl', 'bing_last_crawl'];
 export const indexCsvCells = (b: IndexBrief | null | undefined): string[] => { const x = b || NOT_CHECKED; return [x.googleText, day(x.googleLastCrawl), x.bingText, day(x.bingLastCrawl)]; };
+
+// ---------- Per-domain summary (added 2026-12-29) ----------
+// The 150 network "sites" are hosts (example.com, app.example.com, site.example.com ...) of about 50 domains. Google's Search Console
+// property is normally the whole domain, and the sitemaps are submitted per host, so the clearest view is one line per domain.
+const TWO_PART_SUFFIX = new Set(['co.in', 'net.in', 'org.in', 'co.uk', 'org.uk', 'com.au', 'co.nz', 'co.za', 'com.br']);
+export function domainOf(host: string): string {
+  const h = String(host || '').toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.$/, '');
+  const p = h.split('.').filter(Boolean);
+  if (p.length <= 2) return p.join('.');
+  return TWO_PART_SUFFIX.has(p.slice(-2).join('.')) ? p.slice(-3).join('.') : p.slice(-2).join('.');
+}
+export interface HostAgg { site: string; urls: number; indexed: number; notIndexed: number; unknown: number; noProperty: number; bingCrawled: number; bingNotSet: number; unchecked: number }
+export interface SitemapRowLike { property: string; sitemap: string; lastDownloaded: string; problem: string }
+export type SitemapKind = 'ok' | 'waiting' | 'issue';
+export const sitemapKind = (r: { problem: string }): SitemapKind => (!r.problem ? 'ok' : r.problem === 'not read by Google yet' || r.problem === 'pending' ? 'waiting' : 'issue');
+export interface DomainSitemaps { mode: 'submit' | 'status'; total: number; read: number; waiting: number; issues: number }
+export interface DomainBrief {
+  domain: string; hosts: number; urls: number; indexed: number; notIndexed: number; noProperty: number; bingCrawled: number; bingNotSet: number; unchecked: number;
+  sitemaps: DomainSitemaps | null; status: string;
+}
+export function domainStatus(d: Omit<DomainBrief, 'status'>): string {
+  if (d.urls && d.noProperty === d.urls) return 'Not in Search Console';
+  if (d.sitemaps && d.sitemaps.issues) return 'Sitemap issue';
+  if (d.noProperty) return 'Some links not in Search Console';
+  if (d.unchecked && d.unchecked === d.urls) return 'Not checked yet';
+  if (d.sitemaps && d.sitemaps.mode === 'status' && d.sitemaps.total && d.sitemaps.read === 0) return 'Waiting: Google has not read the sitemaps';
+  const checkable = d.urls - d.noProperty;
+  if (d.indexed === 0) return 'Waiting for Google to index';
+  return d.indexed < checkable ? 'Partly indexed' : 'Indexed';
+}
+const STATUS_RANK: Record<string, number> = { 'Not in Search Console': 0, 'Sitemap issue': 1, 'Some links not in Search Console': 2, 'Waiting: Google has not read the sitemaps': 3, 'Not checked yet': 4, 'Waiting for Google to index': 5, 'Partly indexed': 6, Indexed: 7 };
+export function buildDomains(hosts: HostAgg[], sitemapRows: SitemapRowLike[] = [], mode: 'submit' | 'status' | '' = ''): DomainBrief[] {
+  const by = new Map<string, Omit<DomainBrief, 'status'>>();
+  const get = (d: string) => { let o = by.get(d); if (!o) { o = { domain: d, hosts: 0, urls: 0, indexed: 0, notIndexed: 0, noProperty: 0, bingCrawled: 0, bingNotSet: 0, unchecked: 0, sitemaps: null }; by.set(d, o); } return o; };
+  for (const h of hosts) {
+    const o = get(domainOf(h.site)); o.hosts++; o.urls += h.urls; o.indexed += h.indexed; o.notIndexed += h.notIndexed; o.noProperty += h.noProperty;
+    o.bingCrawled += h.bingCrawled; o.bingNotSet += h.bingNotSet; o.unchecked += h.unchecked;
+  }
+  if (mode && sitemapRows.length) {
+    for (const r of sitemapRows) {
+      let host = '';
+      if (/^https?:\/\//i.test(r.sitemap)) { try { host = new URL(r.sitemap).hostname; } catch { host = ''; } }
+      const o = get(domainOf(host || r.property));
+      const s = o.sitemaps || (o.sitemaps = { mode, total: 0, read: 0, waiting: 0, issues: 0 });
+      s.total++; if (r.lastDownloaded) s.read++;
+      const k = sitemapKind(r); if (k === 'waiting') s.waiting++; else if (k === 'issue') s.issues++;
+    }
+  }
+  return [...by.values()].filter((d) => d.domain).map((d) => ({ ...d, status: domainStatus(d) }))
+    .sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.domain.localeCompare(b.domain));
+}

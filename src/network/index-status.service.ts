@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { IndexStatus, IndexStatusRun } from './index-status.entity';
 import {
-  GoogleProperty, IndexBrief, NOT_CHECKED, briefOf, dueRank, normalizeUrl, originOf, parseBing, parseGoogle, pickBingSite, pickGoogleProperty, urlKey,
+  GoogleProperty, IndexBrief, NOT_CHECKED, briefOf, buildDomains, dueRank, normalizeUrl, originOf, parseBing, parseGoogle, pickBingSite, pickGoogleProperty, sitemapKind, urlKey,
 } from './index-status';
 import { NETWORK_SITES } from './sites';
 
@@ -303,8 +303,11 @@ export class IndexStatusService implements OnModuleInit, OnModuleDestroy {
         }
       }
       done('done', mode === 'submit'
-        ? `Submitted ${job.ok} sitemap(s) for ${job.total} site(s)${job.failed ? `, ${job.failed} failed` : ''}. Google reads them within a few days; use "Check sitemap status" later.`
-        : `Checked ${job.total} site(s): ${job.ok} sitemap(s) fine${job.failed ? `, ${job.failed} need a look` : ''}.`);
+        ? `Submitted ${job.ok} sitemap(s) on ${job.total} Search Console site(s)${job.failed ? `, ${job.failed} failed` : ''}. Google reads them within a few days; press "Check sitemap status" later.`
+        : (() => {
+          const waiting = job.rows.filter((r) => sitemapKind(r) === 'waiting').length; const issues = job.rows.filter((r) => sitemapKind(r) === 'issue').length;
+          return `Checked ${job.rows.length} sitemap(s) on ${job.total} Search Console site(s): ${job.ok} fine${waiting ? `, ${waiting} waiting for Google to read them` : ''}${issues ? `, ${issues} with an issue` : ''}.`;
+        })());
     } catch (e) {
       if (e instanceof SigninNeeded) return done('signin_needed', 'Google sign-in needed.');
       this.log.warn(`sitemap ${mode} stopped: ${String((e as Error)?.message || e).slice(0, 160)}`);
@@ -341,17 +344,19 @@ export class IndexStatusService implements OnModuleInit, OnModuleDestroy {
     const run = await this.runs.findOne({ where: { id: 'main' } });
     const q = (sql: string): Promise<any[]> => this.repo.manager.query(sql);
     const n = (v: unknown) => Number(v) || 0;
-    const [t] = await q("SELECT COUNT(*) urls, SUM(checkedAt IS NOT NULL) checked, SUM(googleIndexed = 1) indexed, SUM(googleIndexed = 0) notIndexed, SUM(googleError = 'no_property') noProperty, SUM(bingCrawled = 1) bingCrawled, SUM(bingCrawled = 0) bingNotCrawled FROM index_status");
+    const [t] = await q("SELECT COUNT(*) urls, SUM(checkedAt IS NOT NULL) checked, SUM(googleIndexed = 1) indexed, SUM(googleIndexed = 0) notIndexed, SUM(googleIndexed = 0 AND googleCoverage LIKE 'URL is unknown%') unknown, SUM(googleError = 'no_property') noProperty, SUM(bingCrawled = 1) bingCrawled, SUM(bingCrawled = 0) bingNotCrawled, SUM(bingError = 'no_site' OR bingError LIKE 'Site not available%') bingNotSet FROM index_status");
     const reasons = await q("SELECT googleCoverage AS reason, COUNT(*) AS n FROM index_status WHERE googleIndexed = 0 GROUP BY googleCoverage ORDER BY n DESC LIMIT 15");
-    const sites = await q("SELECT site, COUNT(*) urls, SUM(googleIndexed = 1) indexed, SUM(googleIndexed = 0) notIndexed, SUM(bingCrawled = 1) bingCrawled, SUM(checkedAt IS NULL) unchecked FROM index_status GROUP BY site ORDER BY notIndexed DESC, urls DESC LIMIT 300");
+    const sites = await q("SELECT site, COUNT(*) urls, SUM(googleIndexed = 1) indexed, SUM(googleIndexed = 0) notIndexed, SUM(googleIndexed = 0 AND googleCoverage LIKE 'URL is unknown%') unknown, SUM(googleError = 'no_property') noProperty, SUM(bingCrawled = 1) bingCrawled, SUM(bingError = 'no_site' OR bingError LIKE 'Site not available%') bingNotSet, SUM(checkedAt IS NULL) unchecked FROM index_status GROUP BY site ORDER BY notIndexed DESC, urls DESC LIMIT 1000");
+    const hostRows = sites.map((s) => ({ site: String(s.site), urls: n(s.urls), indexed: n(s.indexed), notIndexed: n(s.notIndexed), unknown: n(s.unknown), noProperty: n(s.noProperty), bingCrawled: n(s.bingCrawled), bingNotSet: n(s.bingNotSet), unchecked: n(s.unchecked) }));
     return {
       switchedOff: this.switchedOff(), running: this.running,
       google: { configured: this.googleReady(), signinNeeded: run?.state === 'google_signin_needed' || this.signin },
       bing: { configured: this.bingReady() },
       run: run ? { state: run.state, startedAt: run.startedAt, finishedAt: run.finishedAt, due: run.due, checked: run.checked, quotaStopped: run.quotaStopped, message: run.message } : null,
-      totals: { urls: n(t?.urls), checked: n(t?.checked), googleIndexed: n(t?.indexed), googleNotIndexed: n(t?.notIndexed), notInSearchConsole: n(t?.noProperty), bingCrawled: n(t?.bingCrawled), bingNotCrawled: n(t?.bingNotCrawled) },
+      totals: { urls: n(t?.urls), checked: n(t?.checked), googleIndexed: n(t?.indexed), googleNotIndexed: n(t?.notIndexed), notInSearchConsole: n(t?.noProperty), bingCrawled: n(t?.bingCrawled), bingNotCrawled: n(t?.bingNotCrawled), googleUnknown: n(t?.unknown), bingNotSet: n(t?.bingNotSet) },
       notIndexedReasons: reasons.map((r) => ({ reason: String(r.reason || 'No reason given'), count: n(r.n) })),
       sites: sites.map((s) => ({ site: String(s.site), urls: n(s.urls), googleIndexed: n(s.indexed), googleNotIndexed: n(s.notIndexed), bingCrawled: n(s.bingCrawled), unchecked: n(s.unchecked) })),
+      domains: buildDomains(hostRows, this.sm.rows, this.sm.mode === 'submit' || this.sm.mode === 'status' ? this.sm.mode : ''),
     };
   }
 
