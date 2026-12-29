@@ -125,8 +125,9 @@ export class EmailReportService {
     text(clean(a && a.title) || clean(x.url), { size: 16, bold: true, color: NAVY, gap: 4 });
     text(x.url, { size: 9, color: LINKC, link: x.url, underline: true, gap: 8 });
     kv('Site', `${clean(x.name)} (${x.host})${x.da === null ? '' : ', DA ' + x.da}`);
+    kv('Authority', [x.da === null ? '' : 'DA ' + x.da, x.pa === null ? '' : 'PA ' + x.pa, x.ss === null ? '' : 'Spam score ' + x.ss].filter(Boolean).join('   |   ') || 'Not in the Master sheet');
     kv('Google indexing', clean(x.coverage) || 'Indexed');
-    kv('Sitemap', x.sitemap === 'ok' ? 'Read in Search Console, no problem' : 'Not read in this report');
+    kv('Sitemap', x.sitemap === 'ok' ? 'OK - read in Search Console, no problem' + (x.sitemapNote ? ' (' + x.sitemapNote + ')' : '') : 'Not read in Search Console yet');
     if (a && a.found) { kv('Published', a.published || '-'); kv('Last modified', a.modified || '-'); kv('Audit checked', a.checkedAt || '-'); }
     doc.y += 8;
 

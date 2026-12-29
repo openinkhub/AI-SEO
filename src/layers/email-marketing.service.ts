@@ -30,8 +30,8 @@ const ms = (v: unknown): number => { const t = v ? new Date(v as any).getTime() 
 const trimUrl = (u: string) => String(u || '').replace(/\/+$/, '');
 const snapKey = (u: string) => urlKey(normalizeUrl(u));
 
-interface Cand { pool: Pool; main: boolean; root: string; url: string; host: string; da: number | null; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
-export interface Pick { url: string; host: string; name: string; da: number | null; date: string | null; coverage: string; sitemap: 'ok' | 'not_read'; }
+interface Cand { pool: Pool; main: boolean; root: string; url: string; host: string; da: number | null; pa: number | null; ss: number | null; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
+export interface Pick { url: string; host: string; name: string; da: number | null; pa: number | null; ss: number | null; sitemapNote: string; date: string | null; coverage: string; sitemap: 'ok' | 'not_read'; }
 export interface Audit {
   found: boolean; score: number | null; band: string; title: string; kind: string;
   counts: { pass: number; warn: number; fail: number; info: number };
@@ -86,11 +86,13 @@ export class EmailMarketingService {
 
     // The sitemap of each main site as last read in Search Console (kept in memory: empty after an Engine restart).
     const sm = new Map<string, boolean>();
+    const smNote = new Map<string, string>();
     for (const r of this.indexing.sitemapState().rows) {
       const h = hostOf(r.sitemap);
       if (!h || r.sitemap.startsWith('(')) continue;
       const ok = !r.problem && !r.errors && (r.http === null || r.http < 400);
       sm.set(h, (sm.get(h) ?? true) && ok);
+      if (ok) smNote.set(h, [r.lastDownloaded ? 'read ' + String(r.lastDownloaded).slice(0, 10) : '', r.urls ? r.urls + ' URLs' : ''].filter(Boolean).join(', '));
     }
 
     const cands: Cand[] = [];
@@ -105,7 +107,8 @@ export class EmailMarketingService {
       const known = sm.has(host);
       if (known && sm.get(host) === false) { skippedSitemap++; continue; }
       const own = masterItems.get(host);
-      cands.push({ pool: k.pool, main: !!m, root, url, host, da: m ? (m.da as number) : (own && own.da !== null ? (own.da as number) : null), at: k.at || ms(r.googleLastCrawl) || ms(r.checkedAt), coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
+      const mi: any = m || own || null;
+      cands.push({ pool: k.pool, main: !!m, root, url, host, da: mi && mi.da !== null && mi.da !== undefined ? (mi.da as number) : null, pa: mi && mi.pa !== null && mi.pa !== undefined ? (mi.pa as number) : null, ss: mi && mi.ss !== null && mi.ss !== undefined ? (mi.ss as number) : null, at: k.at || ms(r.googleLastCrawl) || ms(r.checkedAt), coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
     }
     cands.sort((a, b) => (b.da ?? 0) - (a.da ?? 0) || b.at - a.at);
 
@@ -119,7 +122,7 @@ export class EmailMarketingService {
       if (c) { usedHosts.add(c.host); usedUrls.add(c.url); }
       picks.push({
         slot: i + 1, type: s.type, label: s.label, candidates: list.length,
-        pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || masterItems.get(c.host)?.name || c.host, da: c.da, date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
+        pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || masterItems.get(c.host)?.name || c.host, da: c.da, pa: c.pa, ss: c.ss, sitemapNote: smNote.get(c.host) || '', date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
         audit: null, snapshot: null,
       });
     }
