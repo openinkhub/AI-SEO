@@ -4516,36 +4516,90 @@
   // ---- Global API settings (one key set for all customers; admin only) ----
   // Strategy: the AI-search knowledge base fed into every monthly SEO Strategy (one list, kept in the Engine).
   // ---- Email Marketing: one Google-indexed link of each kind (Business Profile, Guest Post, Admin Published Article, Editorial Article) ----
+  function emDownloadPdf(setMsg) {
+    setMsg('Building the PDF\u2026');
+    fetch('/api/v1/email-marketing/report.pdf', { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+      if (!res.ok) return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(Array.isArray(j.message) ? j.message.join('; ') : (j.message || ('HTTP ' + res.status))); });
+      var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || 'email-marketing-report.pdf';
+      return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setMsg('Downloaded ' + fn); });
+    }).catch(function(e){ setMsg(e.message); });
+  }
   function renderEmailMarketing() {
     var page = document.getElementById('page');
-    page.innerHTML = pageHead('Email Marketing', 'One indexed link of each kind to use in emails \u00b7 all customers \u00b7 admin only') +
-      '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2><button type="button" id="emRefresh">Refresh</button></div><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+    page.innerHTML = pageHead('Email Marketing', 'Five indexed links on five different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
+      '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
+      '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
+      '<button type="button" id="emPdf">Generate PDF report</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+    var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
-      api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
+      return api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
         .catch(function(e){ var b = document.getElementById('emBody'); if (b) b.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
     };
-    document.getElementById('emRefresh').addEventListener('click', function(){ document.getElementById('emBody').innerHTML = '<p class="muted">Loading\u2026</p>'; load(); });
+    document.getElementById('emRefresh').addEventListener('click', function(){ document.getElementById('emBody').innerHTML = '<p class="muted">Loading\u2026</p>'; setTop(''); load(); });
+    document.getElementById('emPdf').addEventListener('click', function(){ emDownloadPdf(setTop); });
+    document.getElementById('emSnap').addEventListener('click', function(){
+      var d = window.emData || { picks: [] }, picks = d.picks.filter(function(p){ return p.pick; });
+      var todo = picks.filter(function(p){ return !p.snapshot || p.snapshot.error; }).length;
+      var force = !todo;
+      var n = force ? picks.length : todo;
+      if (!n) { setTop('No links yet.'); return; }
+      if (!window.confirm('This asks Google (SerpApi) once for each of ' + n + ' link' + (n === 1 ? '' : 's') + ' and uses ' + n + ' search' + (n === 1 ? '' : 'es') + ' of your SerpApi plan. Continue?')) return;
+      var btn = document.getElementById('emSnap'); btn.disabled = true; setTop('Asking Google\u2026');
+      api('/email-marketing/snapshots', { method: 'POST', body: { force: force } }).then(function(d){
+        if (document.getElementById('emBody')) drawEmailMarketing(d);
+        var bad = d.picks.filter(function(p){ return p.snapshot && p.snapshot.error; }).length;
+        setTop(bad ? bad + ' snapshot(s) failed: see the message below.' : 'Snapshots saved \u2713');
+      }).catch(function(e){ setTop(e.message); }).then(function(){ var b2 = document.getElementById('emSnap'); if (b2) b2.disabled = false; });
+    });
     load();
   }
   function drawEmailMarketing(d) {
+    window.emData = d;
     var b = document.getElementById('emBody');
+    var snapBtn = document.getElementById('emSnap');
+    if (snapBtn) snapBtn.textContent = d.picks.some(function(p){ return p.pick && (!p.snapshot || p.snapshot.error); }) ? 'Capture Google snapshots' : 'Capture snapshots again';
+    var scoreColor = function(n){ return n >= 80 ? '#2E7D4F' : n >= 60 ? '#B26A00' : '#B3261E'; };
     var h = '<p class="lead">' + escapeHtml(d.rule) + ' The link must be on the Google indexing list; a main site whose sitemap shows a problem in Search Console is skipped. ' +
       escapeHtml(d.onTopSites + ' of ' + d.indexedTotal) + ' indexed links are on those sites' + (d.skippedSitemap ? ' (' + d.skippedSitemap + ' skipped: sitemap problem)' : '') + '.' +
       (d.sitemapRead ? '' : ' <span class="muted">Sitemaps have not been read since the last Engine restart: press "Check sitemap status" on the Network reports page to include that check.</span>') + '</p>' +
-      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kind</th><th>Link</th><th>Site</th><th>DA</th><th>Date</th><th>Google</th><th>Sitemap</th><th></th></tr></thead><tbody>';
+      '<p class="muted" style="margin:0 0 8px">The Editorial Article is the third article published by the admin directly on a network site (the pool of the two Admin Published Articles).</p>' +
+      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kind</th><th>Link</th><th>Site</th><th>DA</th><th>Date</th><th>Google</th><th>Sitemap</th><th>SEO audit</th><th>Snapshot</th><th></th></tr></thead><tbody>';
     var all = [];
     d.picks.forEach(function(p){
       var x = p.pick;
-      if (!x) { h += '<tr><td><b>' + escapeHtml(p.label) + '</b></td><td colspan="7" class="muted">No indexed link yet on the top sites (' + p.candidates + ' found).</td></tr>'; return; }
+      if (!x) { h += '<tr><td><b>' + escapeHtml(p.label) + '</b></td><td colspan="9" class="muted">No indexed link yet on a site not used above (' + p.candidates + ' found).</td></tr>'; return; }
       all.push(x.url);
-      h += '<tr><td><b>' + escapeHtml(p.label) + '</b><br><span class="muted">' + p.candidates + ' to choose from</span></td>' +
+      var a = p.audit, sn = p.snapshot;
+      var auditCell = a && a.found ? '<b style="color:' + scoreColor(a.score) + '">' + a.score + ' / 100</b><br><span class="muted">' + a.counts.fail + ' failed \u00b7 ' + a.counts.warn + ' warnings</span>' : '<span class="muted">No audit</span>';
+      var snapCell = sn ? (sn.error ? '<span style="color:#B3261E">Failed</span>' : '<span class="badge ok">Captured</span><br><span class="muted">' + escapeHtml((sn.capturedAt || '').slice(0, 10)) + (sn.found ? '' : ' \u00b7 no result') + '</span>') : '<span class="muted">Not captured</span>';
+      h += '<tr><td><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b><br><span class="muted">' + p.candidates + ' to choose from</span></td>' +
         '<td style="word-break:break-all"><a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a></td>' +
         '<td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.host) + '</span></td><td>' + x.da + '</td><td class="muted">' + escapeHtml(x.date || '') + '</td>' +
         '<td><span class="badge ok" title="' + escapeHtml(x.coverage) + '">Indexed</span></td>' +
         '<td>' + (x.sitemap === 'ok' ? '<span class="badge ok">Sitemap OK</span>' : '<span class="muted">Not read yet</span>') + '</td>' +
+        '<td>' + auditCell + '</td><td>' + snapCell + '</td>' +
         '<td><button type="button" data-em-copy="' + escapeHtml(x.url) + '">Copy link</button></td></tr>';
     });
     h += '</tbody></table></div>' + (all.length ? '<p style="margin:10px 0 0"><button type="button" id="emCopyAll">Copy all ' + all.length + ' links</button> <span class="muted" id="emMsg"></span></p>' : '');
+    // SEO audit + Google snapshot of every link (what the PDF carries)
+    h += '<h3 style="margin:16px 0 6px">SEO audit and Google snapshot of each link</h3>';
+    d.picks.forEach(function(p){
+      if (!p.pick) return;
+      var a = p.audit, sn = p.snapshot;
+      h += '<div style="border:1px solid #E3E8F1;border-radius:8px;padding:10px 14px;margin:0 0 10px"><div><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b> \u00b7 <span style="word-break:break-all">' + escapeHtml((a && a.title) || p.pick.url) + '</span></div>';
+      if (a && a.found) {
+        h += '<p style="margin:6px 0 4px"><b style="color:' + scoreColor(a.score) + ';font-size:18px">' + a.score + '</b> <span class="muted">/ 100 \u00b7 ' + escapeHtml(a.band) + ' \u00b7 ' + a.counts.pass + ' passed \u00b7 ' + a.counts.warn + ' warnings \u00b7 ' + a.counts.fail + ' failed \u00b7 ' + a.links.broken + ' of ' + a.links.total + ' links broken \u00b7 checked ' + escapeHtml(a.checkedAt) + '</span></p>';
+        h += a.attention.length ? '<ul style="margin:0 0 6px 18px;padding:0">' + a.attention.map(function(it){ return '<li><b>' + escapeHtml(it.label) + '</b>' + (it.detail ? ' <span class="muted">' + escapeHtml(it.detail) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted" style="margin:0 0 6px">Nothing needs attention.</p>';
+      } else h += '<p class="muted" style="margin:6px 0">No SEO audit report is stored for this link yet.</p>';
+      if (sn && !sn.error && sn.found) {
+        h += '<div style="background:#F4F7FC;border-radius:6px;padding:8px 12px"><div style="color:#2E7D4F;font-size:12px;word-break:break-all">' + escapeHtml(sn.displayedLink || sn.link) + '</div>' +
+          '<div style="color:#1A4FA0;font-size:15px;font-weight:600">' + escapeHtml(sn.title) + '</div><div style="font-size:13px">' + escapeHtml(sn.snippet) + '</div>' +
+          '<div class="muted" style="font-size:11px;margin-top:4px">' + escapeHtml(sn.query) + ' \u00b7 position ' + escapeHtml(String(sn.position)) + ' \u00b7 captured ' + escapeHtml((sn.capturedAt || '').slice(0, 10)) + '</div></div>';
+      } else if (sn && sn.error) h += '<p class="net-warn bad" style="margin:0">' + escapeHtml(sn.error) + '</p>';
+      else if (sn) h += '<p class="muted" style="margin:0">Google returned no result for ' + escapeHtml(sn.query) + ' (captured ' + escapeHtml((sn.capturedAt || '').slice(0, 10)) + ').</p>';
+      else h += '<p class="muted" style="margin:0">No Google snapshot yet: press "Capture Google snapshots".</p>';
+      h += '</div>';
+    });
     h += '<h3 style="margin:16px 0 4px">Top ' + d.sites.length + ' main sites with DA 40+</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>DA</th></tr></thead><tbody>';
     d.sites.forEach(function(s, i){ h += '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(s.name) + ' <span class="muted">' + escapeHtml(s.host) + '</span></td><td>' + s.da + '</td></tr>'; });
     b.innerHTML = h + '</tbody></table></div>';

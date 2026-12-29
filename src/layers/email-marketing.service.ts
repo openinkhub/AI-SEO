@@ -1,55 +1,85 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Layer31Post } from './layer31.entities';
+import { EmailSnapshot } from './email-snapshot.entity';
 import { IndexStatusService } from '../network/index-status.service';
-import { normalizeUrl } from '../network/index-status';
+import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { GlobalApisService } from '../customer-apis/global-apis.service';
 
 export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial';
-export const PICK_LABEL: Record<PickType, string> = {
-  business_profile: 'Business Profile', guest_post: 'Guest Post', admin_article: 'Admin Published Article', editorial: 'Editorial Article',
-};
-const ORDER: PickType[] = ['business_profile', 'guest_post', 'admin_article', 'editorial'];
+type Pool = 'business_profile' | 'guest_post' | 'admin';
+const SLOTS: { type: PickType; pool: Pool; label: string }[] = [
+  { type: 'business_profile', pool: 'business_profile', label: 'Business Profile' },
+  { type: 'guest_post', pool: 'guest_post', label: 'Guest Post' },
+  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
+  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
+  { type: 'editorial', pool: 'admin', label: 'Editorial Article' },
+];
 const TOP = 20;
 const MIN_DA = 40;
 
 const hostOf = (u: string): string => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const pathOf = (u: string): string => { try { return new URL(u).pathname.replace(/\/+$/, ''); } catch { return ''; } };
 const ms = (v: unknown): number => { const t = v ? new Date(v as any).getTime() : 0; return Number.isNaN(t) ? 0 : t; };
+const trimUrl = (u: string) => String(u || '').replace(/\/+$/, '');
+const snapKey = (u: string) => urlKey(normalizeUrl(u));
 
-interface Cand { type: PickType; url: string; host: string; da: number; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
+interface Cand { pool: Pool; url: string; host: string; da: number; at: number; coverage: string; sitemap: 'ok' | 'not_read'; }
+export interface Pick { url: string; host: string; name: string; da: number; date: string | null; coverage: string; sitemap: 'ok' | 'not_read'; }
+export interface Audit {
+  found: boolean; score: number | null; band: string; title: string; kind: string;
+  counts: { pass: number; warn: number; fail: number; info: number };
+  attention: { label: string; status: string; detail: string }[];
+  live: { status: number | null; noindex: boolean | null; canonicalOk: boolean | null; h1: number | null; schema: string[] };
+  links: { total: number; broken: number; internal: number; external: number; dofollow: number };
+  published: string; modified: string; checkedAt: string;
+}
+export interface Snapshot {
+  url: string; capturedAt: string; query: string; found: boolean; position: number | null; title: string; link: string; displayedLink: string;
+  snippet: string; totalResults: number | null; googleUrl: string; results: { position: number; title: string; link: string; snippet: string }[]; error: string;
+}
+export interface PickOut { slot: number; type: PickType; label: string; candidates: number; pick: Pick | null; audit: Audit | null; snapshot: Snapshot | null; }
 
-// Email marketing (admin, all customers): ONE link for each of the four kinds, taken from the indexing list - only Google-indexed links on the
-// top 20 main sites with DA 40+ (the Master sheet numbers). A link whose site's sitemap was read in Search Console with a problem is skipped.
-// Order of choice: highest DA site first, then the newest link.
+// Email marketing (admin, all customers): FIVE links taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
+// Article (the admin's own articles on the network sites) - each on a DIFFERENT main site. Only Google-indexed links on the top 20 main sites with DA 40+; a site
+// whose Search Console sitemap shows a problem is skipped. Choice: highest DA site first, then the newest link. Each link comes with its site SEO audit and a
+// saved Google site: snapshot (SerpApi); the whole is one branded PDF.
 @Injectable()
 export class EmailMarketingService {
   constructor(
     @InjectRepository(Layer31Post) private readonly posts: Repository<Layer31Post>,
+    @InjectRepository(EmailSnapshot) private readonly snaps: Repository<EmailSnapshot>,
     private readonly indexing: IndexStatusService,
     private readonly metrics: SiteMetricsService,
+    private readonly globalApis: GlobalApisService,
   ) {}
 
+  private q(sql: string, params: unknown[] = []): Promise<any[]> { return this.posts.manager.query(sql, params); }
+
   async urls() {
-    const q = (sql: string): Promise<any[]> => this.posts.manager.query(sql);
-    // 1. the top 20 main sites with DA 40+
     const mains = this.metrics.master().items
       .filter((x) => x.kind === 'main' && x.da !== null && (x.da as number) >= MIN_DA)
       .sort((a, b) => (b.da as number) - (a.da as number) || a.host.localeCompare(b.host))
       .slice(0, TOP);
     const top = new Map(mains.map((m) => [m.host.toLowerCase(), m]));
 
-    // 2. the indexing list: Google says indexed
-    const indexed = await q("SELECT url, googleCoverage, googleLastCrawl, checkedAt FROM index_status WHERE googleIndexed = 1");
-    // 3. what each link is
+    const indexed = await this.q("SELECT url, googleCoverage, googleLastCrawl, checkedAt FROM index_status WHERE googleIndexed = 1");
     const keyOf = (u: unknown) => normalizeUrl(String(u || ''));
-    const bp = new Map<string, number>(); (await q("SELECT url, updatedAt FROM network_results WHERE kind = 'profile' AND url IS NOT NULL AND url <> ''")).forEach((r) => bp.set(keyOf(r.url), ms(r.updatedAt)));
-    const skip = new Set<string>(); (await q("SELECT url FROM network_results WHERE kind IN ('author', 'account', 'keys') AND url IS NOT NULL AND url <> ''")).forEach((r) => skip.add(keyOf(r.url)));
-    const gp = new Map<string, number>(); (await q("SELECT url, publishedAt, updatedAt FROM layer31_posts WHERE status = 'published' AND url IS NOT NULL AND url <> ''")).forEach((r) => gp.set(keyOf(r.url), ms(r.publishedAt || r.updatedAt)));
-    const art = new Map<string, number>(); (await q("SELECT url, updatedAt FROM network_articles WHERE status IN ('created', 'updated') AND url IS NOT NULL AND url <> ''")).forEach((r) => art.set(keyOf(r.url), ms(r.updatedAt)));
+    // What each link is: the SEO audit reports say it (business_profile / author_article = guest post / admin_article = published by the admin on the site).
+    const kindOf = new Map<string, { pool: Pool; at: number }>();
+    for (const r of await this.q("SELECT url, kind, JSON_UNQUOTE(JSON_EXTRACT(report, '$.published')) AS published, checkedAt FROM network_reports WHERE url <> ''")) {
+      const pool: Pool | null = r.kind === 'business_profile' ? 'business_profile' : r.kind === 'author_article' ? 'guest_post' : r.kind === 'admin_article' ? 'admin' : null;
+      if (pool) kindOf.set(keyOf(r.url), { pool, at: ms(r.published) || Number(r.checkedAt) * 1000 || 0 });
+    }
+    for (const r of await this.q("SELECT url, updatedAt FROM network_results WHERE kind = 'profile' AND url IS NOT NULL AND url <> ''")) if (!kindOf.has(keyOf(r.url))) kindOf.set(keyOf(r.url), { pool: 'business_profile', at: ms(r.updatedAt) });
+    for (const r of await this.q("SELECT url, publishedAt, updatedAt FROM layer31_posts WHERE status = 'published' AND url IS NOT NULL AND url <> ''")) kindOf.set(keyOf(r.url), { pool: 'guest_post', at: ms(r.publishedAt || r.updatedAt) });
+    for (const r of await this.q("SELECT url, ref, updatedAt FROM network_articles WHERE status IN ('created', 'updated') AND url IS NOT NULL AND url <> ''")) {
+      if (!kindOf.has(keyOf(r.url)) && !/^gp\d+/i.test(String(r.ref || ''))) kindOf.set(keyOf(r.url), { pool: 'admin', at: ms(r.updatedAt) });
+    }
 
-    // 4. the sitemap of each main site, as last read in Search Console (kept in memory: empty after an Engine restart)
+    // The sitemap of each main site as last read in Search Console (kept in memory: empty after an Engine restart).
     const sm = new Map<string, boolean>();
     for (const r of this.indexing.sitemapState().rows) {
       const h = hostOf(r.sitemap);
@@ -64,31 +94,98 @@ export class EmailMarketingService {
       const url = String(r.url || '');
       const host = hostOf(url);
       const m = top.get(host);
-      if (!m || pathOf(url).length < 2) continue; // only articles / pages on a main site, not its home page
-      const k = keyOf(url);
-      if (skip.has(k)) continue;
+      if (!m || pathOf(url).length < 2) continue; // an article / page on a main site, not its home page
+      const k = kindOf.get(keyOf(url));
+      if (!k) continue; // not an audited article / profile (template pages, author pages ...)
       const known = sm.has(host);
       if (known && sm.get(host) === false) { skippedSitemap++; continue; }
-      const type: PickType = bp.has(k) ? 'business_profile' : gp.has(k) ? 'guest_post' : art.has(k) ? 'admin_article' : 'editorial';
-      const at = bp.get(k) || gp.get(k) || art.get(k) || ms(r.googleLastCrawl) || ms(r.checkedAt);
-      cands.push({ type, url, host, da: m.da as number, at, coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
+      cands.push({ pool: k.pool, url, host, da: m.da as number, at: k.at || ms(r.googleLastCrawl) || ms(r.checkedAt), coverage: String(r.googleCoverage || ''), sitemap: known ? 'ok' : 'not_read' });
     }
     cands.sort((a, b) => b.da - a.da || b.at - a.at);
 
-    const picks = ORDER.map((t) => {
-      const list = cands.filter((c) => c.type === t);
-      const c = list[0];
-      return {
-        type: t, label: PICK_LABEL[t], candidates: list.length,
+    // One link per slot; a site is never used twice.
+    const usedHosts = new Set<string>(), usedUrls = new Set<string>();
+    const picks: PickOut[] = [];
+    for (let i = 0; i < SLOTS.length; i++) {
+      const s = SLOTS[i];
+      const list = cands.filter((c) => c.pool === s.pool);
+      const c = list.find((x) => !usedHosts.has(x.host) && !usedUrls.has(x.url));
+      if (c) { usedHosts.add(c.host); usedUrls.add(c.url); }
+      picks.push({
+        slot: i + 1, type: s.type, label: s.label, candidates: list.length,
         pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || c.host, da: c.da, date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
-      };
-    });
+        audit: null, snapshot: null,
+      });
+    }
+    // Audit + saved snapshot of each chosen link.
+    const have = new Map((await this.snaps.find()).map((x) => [x.urlKey, x]));
+    for (const p of picks) {
+      if (!p.pick) continue;
+      p.audit = await this.auditOf(p.pick.url);
+      const sn = have.get(snapKey(p.pick.url));
+      if (sn) { try { p.snapshot = { ...JSON.parse(sn.data), url: sn.url, capturedAt: sn.capturedAt.toISOString() }; } catch { /* unreadable: capture again */ } }
+    }
     return {
-      rule: `One Google-indexed link per kind, from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest).`,
+      rule: `Links on the Google indexing list from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest). Five links, each on a different site.`,
       sites: mains.map((m) => ({ host: m.host, name: m.name, da: m.da })),
-      indexedTotal: indexed.length, onTopSites: cands.length, skippedSitemap,
-      sitemapRead: sm.size > 0,
+      indexedTotal: indexed.length, onTopSites: cands.length, skippedSitemap, sitemapRead: sm.size > 0,
       picks,
     };
+  }
+
+  // The site's own SEO audit of the page (collected by the Engine from the network sites).
+  async auditOf(url: string): Promise<Audit> {
+    const empty: Audit = { found: false, score: null, band: '', title: '', kind: '', counts: { pass: 0, warn: 0, fail: 0, info: 0 }, attention: [], live: { status: null, noindex: null, canonicalOk: null, h1: null, schema: [] }, links: { total: 0, broken: 0, internal: 0, external: 0, dofollow: 0 }, published: '', modified: '', checkedAt: '' };
+    const rows = await this.q("SELECT report, score, band, title, kind, checkedAt FROM network_reports WHERE TRIM(TRAILING '/' FROM url) = ? LIMIT 1", [trimUrl(url)]);
+    if (!rows.length) return empty;
+    const r = rows[0];
+    let j: any = {}; try { j = JSON.parse(r.report); } catch { /* the score still shows */ }
+    const c = j.counts && typeof j.counts === 'object' ? j.counts : {};
+    const links: any[] = Array.isArray(j.links) ? j.links : [];
+    const live = j.live && typeof j.live === 'object' ? j.live : {};
+    const when = (v: unknown) => { const t = ms(v); return t ? new Date(t).toISOString().slice(0, 10) : ''; };
+    return {
+      found: true, score: Number(r.score) || 0, band: String(r.band || ''), title: String(r.title || j.title || ''), kind: String(r.kind || ''),
+      counts: { pass: +c.pass || 0, warn: +c.warn || 0, fail: +c.fail || 0, info: +c.info || 0 },
+      attention: (Array.isArray(j.failed) ? j.failed : []).map((x: any) => ({ label: String(x?.label || x?.key || ''), status: String(x?.status || ''), detail: String(x?.detail || '').slice(0, 500) })).filter((x: any) => x.label),
+      live: { status: live.status ?? null, noindex: typeof live.noindex === 'boolean' ? live.noindex : null, canonicalOk: typeof live.canonical_ok === 'boolean' ? live.canonical_ok : null, h1: live.h1 ?? null, schema: Array.isArray(live.schema) ? live.schema.map(String) : [] },
+      links: { total: links.length, broken: links.filter((x) => x && x.ok === false).length, internal: links.filter((x) => x && x.internal).length, external: links.filter((x) => x && x.internal === false).length, dofollow: links.filter((x) => x && x.dofollow).length },
+      published: when(j.published), modified: when(j.modified), checkedAt: Number(r.checkedAt) ? new Date(Number(r.checkedAt) * 1000).toISOString().slice(0, 10) : '',
+    };
+  }
+
+  // One Google snapshot per chosen link: SerpApi "site:<address>" search (1 search each). `force` asks again for links that already have one.
+  async capture(force: boolean) {
+    const data = await this.urls();
+    const keys = await this.globalApis.getKeys();
+    const apiKey = keys['serpapi']?.apiKey;
+    if (!apiKey) throw new BadRequestException('SerpApi has no key yet. Add and enable SerpApi in Global API Settings.');
+    const todo = data.picks.filter((p) => p.pick && (force || !p.snapshot));
+    const gl = (process.env.SERP_GL || 'in').toLowerCase();
+    const failed = new Map<number, Snapshot>();
+    for (const p of todo) {
+      const url = p.pick!.url;
+      const query = 'site:' + url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      const out: any = { query, found: false, position: null, title: '', link: '', displayedLink: '', snippet: '', totalResults: null, googleUrl: '', results: [], error: '' };
+      try {
+        const qs = new URLSearchParams({ engine: 'google', q: query, num: '3', hl: 'en', gl, api_key: apiKey });
+        const res = await fetch(`https://serpapi.com/search.json?${qs}`, { signal: AbortSignal.timeout(45000) });
+        const b: any = await res.json().catch(() => ({}));
+        const none = /hasn't returned any results|no results/i.test(String(b?.error || ''));
+        if (!res.ok && !none) throw new Error(b?.error || `HTTP ${res.status}`);
+        const org: any[] = Array.isArray(b?.organic_results) ? b.organic_results : [];
+        out.results = org.slice(0, 3).map((x, i) => ({ position: Number(x.position) || i + 1, title: String(x.title || ''), link: String(x.link || ''), snippet: String(x.snippet || '').slice(0, 400) }));
+        const first = org[0];
+        if (first) Object.assign(out, { found: true, position: Number(first.position) || 1, title: String(first.title || ''), link: String(first.link || ''), displayedLink: String(first.displayed_link || ''), snippet: String(first.snippet || '').slice(0, 400) });
+        out.totalResults = b?.search_information?.total_results ?? null;
+        out.googleUrl = String(b?.search_metadata?.google_url || '');
+      } catch (e: any) { out.error = 'Snapshot failed: ' + String(e?.message || e).slice(0, 200); }
+      if (!out.error) await this.snaps.save(this.snaps.create({ urlKey: snapKey(url), url, capturedAt: new Date(), data: JSON.stringify(out) }));
+      else failed.set(p.slot, { url, capturedAt: new Date().toISOString(), ...out });
+    }
+    const fresh = await this.urls();
+    // a failed capture keeps its error text in the answer (nothing is saved for it)
+    for (const p of fresh.picks) { const f = failed.get(p.slot); if (f && !p.snapshot) p.snapshot = f; }
+    return fresh;
   }
 }
