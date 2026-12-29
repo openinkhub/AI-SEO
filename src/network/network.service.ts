@@ -177,6 +177,21 @@ export class NetworkService implements OnApplicationBootstrap {
     return { author: authorFields(fresh.profile ?? {}), options: this.savedOptions(fresh) };
   }
 
+  // The account settings alone (ticks, account type, registration date): saved the moment they are changed, kept until edited again.
+  async saveOptions(customerId: string, options: Record<string, unknown>) {
+    const cust = await this.customers.findOne(customerId);
+    const reg = String(options.registeredAt ?? '').trim().slice(0, 10);
+    if (reg) { const bad = registeredAtProblem(reg); if (bad) throw new BadRequestException({ message: [bad] }); }
+    await this.customers.setNetworkOptions(customerId, JSON.stringify({
+      accountType: options.accountType === 'organization' ? 'organization' : 'publisher',
+      checkedOffline: options.checkedOffline === true, commsConsent: options.commsConsent === true,
+      businessReviewApproved: options.businessReviewApproved === true, sendNotification: options.sendNotification === true,
+    }));
+    await this.customers.setNetworkRegisteredAt(customerId, reg || null);
+    const fresh = await this.customers.findOne(cust.id);
+    return { options: this.savedOptions(fresh) };
+  }
+
   // Starts a call on many sites in the background (135 sites do not fit in one web request) and returns at once.
   async start(customerId: string, kind: NetworkKind, opts: NetworkOptions, scope: Scope, custom?: string[], since?: string, resume?: NetworkJob, auto = false) {
     const cred = this.credential();

@@ -47,8 +47,8 @@ var NetworkPanel = (function () {
     S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, watch: null, api: api, cust: cust, box: box, only: only || '' };
 if (S.only) {
       box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Business Profile link on the network sites</h2></div>' +
-        '<p class="lead">Admin only. Creates this customer\'s public Business Profile page on the network sites; the Engine signs each call. The details come from the Company Profile and nothing is sent while a problem is listed. The "I checked this business" tick is in the Verified Author card (Profile &gt; Account) and is saved with it.</p>' +
-        '<div id="netConn"></div><div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading...</p></div></section>';
+        '<p class="lead">Admin only. Creates this customer\'s public Business Profile page on the network sites; the Engine signs each call. The details come from the Company Profile and nothing is sent while a problem is listed. The "I checked this business" tick is kept in the Verified Author card (Profile &gt; Account): it is saved the moment you change it and stays until you edit it. This page only uses the saved value.</p>' +
+        '<div id="netSavedLine" class="muted" style="margin:0 0 8px"></div><div id="netConn"></div><div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading...</p></div></section>';
     } else {
           box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
@@ -68,6 +68,7 @@ if (S.only) {
       S.state = st;
       if (S.offline) { S.offline = false; var cn0 = $('netConn'); if (cn0) cn0.innerHTML = ''; }
       if (first) { drawOpts(); if (!S.only) drawArtForm(); }
+      drawSavedLine();
       watchProgress();
       drawAuthor(first);
       draw();
@@ -114,7 +115,7 @@ if (S.only) {
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
       '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="failed">Only sites that failed or have no result (retry)</option><option value="missing">Only sites without any result (continue a run that stopped)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
-      '<div class="muted" style="font-size:11px;align-self:end">' + (S.only ? 'The consent ticks, including "I checked this business", are in the Verified Author card (Profile &gt; Account) and are saved with it.' : 'Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.') + '</div></div>';
+      '<div class="muted" style="font-size:11px;align-self:end">' + (S.only ? 'The consent ticks, including "I checked this business", are in the Verified Author card (Profile &gt; Account) and are saved the moment you change them.' : 'Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.') + '</div></div>';
     $('netScope').addEventListener('change', function () { $('netSites').style.display = $('netScope').value === 'custom' ? '' : 'none'; });
   }
 
@@ -182,6 +183,22 @@ if (S.only) {
     return f.required ? '<span class="badge fail">missing</span> <span class="muted" style="font-size:11px">(onboarding: ' + esc(f.from) + ')</span>' : '<span class="muted" style="font-size:11px">optional</span>';
   }
 
+  // Layer 30 page: shows the saved settings the Business Profile call will use (they are changed in the Verified Author card).
+  function drawSavedLine() {
+    var el = $('netSavedLine'); if (!el) return;
+    var o = (S.state && S.state.options) || {};
+    el.innerHTML = 'Saved settings used for this call: <b>' + (o.businessReviewApproved ? 'I checked this business \u2713 (Verified Business)' : 'business not ticked as checked') + '</b> \u00b7 account type <b>' + esc(o.accountType === 'organization' ? 'Organization' : 'Publisher') + '</b>' + (o.registeredAt ? ' \u00b7 registered ' + esc(o.registeredAt) : '') + '.';
+  }
+
+  // The account settings are saved on their own the moment one is changed (no need to press the author Save button) and stay until edited again.
+  function saveOptions() {
+    var cid = S.cid, m = $('netOptMsg'); if (!m) return;
+    m.style.color = ''; m.textContent = 'Saving\u2026';
+    call('/network/customers/' + cid + '/options', { method: 'PUT', body: { data: utf8b64(JSON.stringify({ options: opts().options })) } })
+      .then(function (r) { if (cid !== S.cid) return; if (S.state && r && r.options) S.state.options = r.options; var mm = $('netOptMsg'); if (mm) { mm.style.color = ''; mm.textContent = 'Saved \u2713 (kept until you change it)'; } })
+      .catch(function (err) { var mm = $('netOptMsg'); if (!mm) return; var e = err.message; mm.style.color = 'var(--fail)'; mm.innerHTML = 'Not saved: ' + (Array.isArray(e) ? e.map(esc).join('; ') : esc(e)); });
+  }
+
   function drawAuthor(force) {
     var box = $('netAuthor'), st = S.state;
     if (!box || !st || !st.author) return;
@@ -202,13 +219,15 @@ if (S.only) {
       ck('netChecked', o.checkedOffline, 'I checked this person myself and they accepted the Terms &amp; Privacy (logged as a consent record)') +
       ck('netComms', o.commsConsent, 'The person agreed to email &amp; WhatsApp messages (logged as a consent record)') +
       ck('netBiz', o.businessReviewApproved, 'I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)') +
-      ck('netNotify', o.sendNotification, 'Email the person their login details from each site');
+      ck('netNotify', o.sendNotification, 'Email the person their login details from each site') +
+      '<div style="grid-column:1/-1"><span id="netOptMsg" class="muted" style="font-size:12px">Saved: these settings are kept as soon as you change them.</span></div>';
     h += '</div><div class="net-row"><button type="button" class="primary' + (S.authorSaved ? ' saved' : '') + '" id="netAuSave">' + (S.authorSaved ? 'Saved \u2713' : 'Save author details &amp; settings') + '</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
     box.innerHTML = h;
     S.authorDirty = false;
     var form = $('netAuForm');
-    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function () { S.authorDirty = true; S.authorSaved = false; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
+    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function (e) { if (e.target && /^net(Type|RegAt|Checked|Comms|Biz|Notify)$/.test(e.target.id || '')) return; S.authorDirty = true; S.authorSaved = false; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
     $('netAuSave').addEventListener('click', saveAuthor);
+    ['netType', 'netRegAt', 'netChecked', 'netComms', 'netBiz', 'netNotify'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', saveOptions); });
     Array.prototype.forEach.call(form.querySelectorAll('[data-au-file]'), function (inp) { inp.addEventListener('change', function () { uploadAuthorPhoto(inp); }); });
   }
 

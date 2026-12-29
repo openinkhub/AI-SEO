@@ -114,6 +114,17 @@ export class NetworkController {
   @Get('customers/:customerId')
   state(@Param('customerId') customerId: string) { return this.service.state(customerId); }
 
+  // Account settings only (same base64 JSON text in `data`: { options }); saved as soon as a tick is changed.
+  @Put('customers/:customerId/options')
+  saveOptions(@Param('customerId') customerId: string, @Body() body: { data?: string }) {
+    let options: Record<string, unknown> | undefined;
+    if (body && typeof body.data === 'string') {
+      try { options = JSON.parse(Buffer.from(body.data, 'base64').toString('utf8')).options; } catch { throw new BadRequestException('The settings could not be read.'); }
+    }
+    if (!options || typeof options !== 'object' || Array.isArray(options)) throw new BadRequestException('Nothing to save.');
+    return this.service.saveOptions(customerId, options);
+  }
+
   // Verified Author details (admin only): one base64 JSON text in `data` ({ values }) - the hosting edge refuses bodies with many values.
   @Put('customers/:customerId/author')
   saveAuthor(@Param('customerId') customerId: string, @Body() body: { data?: string }) {
