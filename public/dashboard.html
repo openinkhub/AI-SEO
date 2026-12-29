@@ -4582,7 +4582,7 @@
       if (!x) { h += '<tr><td><b>' + escapeHtml(p.label) + '</b></td><td colspan="11" class="muted">No indexed link yet on a site not used above (' + p.candidates + ' found).</td></tr>'; return; }
       all.push(x.url);
       var a = p.audit, sn = p.snapshot;
-      var auditCell = a && a.found ? '<b style="color:' + scoreColor(a.score) + '">' + a.score + ' / 100</b><br><span class="muted">' + a.counts.fail + ' failed \u00b7 ' + a.counts.warn + ' warnings</span>' : '<span class="muted">No audit</span>';
+      var auditCell = a && a.found ? '<b style="color:' + scoreColor(a.score) + '">' + a.score + ' / 100</b><br><span class="muted">' + a.counts.pass + ' passed</span>' : '<span class="muted">No audit</span>';
       var snapCell = sn ? (sn.error ? '<span style="color:#B3261E">Failed</span>' : '<span class="badge ok">Captured</span><br><span class="muted">' + escapeHtml((sn.capturedAt || '').slice(0, 10)) + (sn.found ? '' : ' \u00b7 no result') + '</span>') : '<span class="muted">Not captured</span>';
       h += '<tr><td><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b><br><span class="muted">' + p.candidates + ' to choose from</span></td>' +
         '<td style="word-break:break-all"><a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a></td>' +
@@ -4600,8 +4600,7 @@
       var a = p.audit, sn = p.snapshot;
       h += '<div style="border:1px solid #E3E8F1;border-radius:8px;padding:10px 14px;margin:0 0 10px"><div><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b> \u00b7 <span style="word-break:break-all">' + escapeHtml((a && a.title) || p.pick.url) + '</span></div>';
       if (a && a.found) {
-        h += '<p style="margin:6px 0 4px"><b style="color:' + scoreColor(a.score) + ';font-size:18px">' + a.score + '</b> <span class="muted">/ 100 \u00b7 ' + escapeHtml(a.band) + ' \u00b7 ' + a.counts.pass + ' passed \u00b7 ' + a.counts.warn + ' warnings \u00b7 ' + a.counts.fail + ' failed \u00b7 ' + a.links.broken + ' of ' + a.links.total + ' links broken \u00b7 checked ' + escapeHtml(a.checkedAt) + '</span></p>';
-        h += a.attention.length ? '<ul style="margin:0 0 6px 18px;padding:0">' + a.attention.map(function(it){ return '<li><b>' + escapeHtml(it.label) + '</b>' + (it.detail ? ' <span class="muted">' + escapeHtml(it.detail) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted" style="margin:0 0 6px">Nothing needs attention.</p>';
+        h += '<p style="margin:6px 0 4px"><b style="color:' + scoreColor(a.score) + ';font-size:18px">' + a.score + '</b> <span class="muted">/ 100 \u00b7 ' + escapeHtml(a.band) + ' \u00b7 ' + a.counts.pass + ' passed \u00b7 checked ' + escapeHtml(a.checkedAt) + '</span></p>';
       } else h += '<p class="muted" style="margin:6px 0">No SEO audit report is stored for this link yet.</p>';
       if (sn && !sn.error && sn.found) {
         h += '<div style="background:#F4F7FC;border-radius:6px;padding:8px 12px"><div style="color:#2E7D4F;font-size:12px;word-break:break-all">' + escapeHtml(sn.displayedLink || sn.link) + '</div>' +
