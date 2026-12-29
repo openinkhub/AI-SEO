@@ -269,6 +269,7 @@
     { key: 'local', label: 'Local SEO', subs: [['gmb-audit', 'GMB Audit'], ['gmb-profile', 'GMB Profile']], layers: [70, 71, 72] },
     { key: 'international', label: 'International SEO', subs: [], layers: [] },
     { key: 'strategy', label: 'Strategy', subs: [], layers: [] },
+    { key: 'email-marketing', label: 'Email Marketing (all customers)', subs: [], layers: [] },
     { key: 'api-settings', label: 'API Settings (all customers)', subs: [], layers: [] },
     { key: 'global-settings', label: 'Global API Settings', subs: [], layers: [] },
     { key: 'social', label: 'Social Media', subs: [['social-blog', 'Social Blog'], ['social-analytics', 'Social Analytics'], ['social-post', 'Social Post']],
@@ -432,6 +433,7 @@
     if (parseRoute().sec.key === 'api-settings') return renderApiOverview();
     if (parseRoute().sec.key === 'global-settings') return renderGlobalApis();
     if (parseRoute().sec.key === 'strategy') return renderStrategyKnowledge();
+    if (parseRoute().sec.key === 'email-marketing') return renderEmailMarketing();
     var cust = curCustomer();
     if (!cust) {
       page.innerHTML = '<div class="card empty"><h2>No customer selected</h2>' +
@@ -4513,6 +4515,51 @@
 
   // ---- Global API settings (one key set for all customers; admin only) ----
   // Strategy: the AI-search knowledge base fed into every monthly SEO Strategy (one list, kept in the Engine).
+  // ---- Email Marketing: one Google-indexed link of each kind (Business Profile, Guest Post, Admin Published Article, Editorial Article) ----
+  function renderEmailMarketing() {
+    var page = document.getElementById('page');
+    page.innerHTML = pageHead('Email Marketing', 'One indexed link of each kind to use in emails \u00b7 all customers \u00b7 admin only') +
+      '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2><button type="button" id="emRefresh">Refresh</button></div><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+    var load = function(){
+      api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
+        .catch(function(e){ var b = document.getElementById('emBody'); if (b) b.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
+    };
+    document.getElementById('emRefresh').addEventListener('click', function(){ document.getElementById('emBody').innerHTML = '<p class="muted">Loading\u2026</p>'; load(); });
+    load();
+  }
+  function drawEmailMarketing(d) {
+    var b = document.getElementById('emBody');
+    var h = '<p class="lead">' + escapeHtml(d.rule) + ' The link must be on the Google indexing list; a main site whose sitemap shows a problem in Search Console is skipped. ' +
+      escapeHtml(d.onTopSites + ' of ' + d.indexedTotal) + ' indexed links are on those sites' + (d.skippedSitemap ? ' (' + d.skippedSitemap + ' skipped: sitemap problem)' : '') + '.' +
+      (d.sitemapRead ? '' : ' <span class="muted">Sitemaps have not been read since the last Engine restart: press "Check sitemap status" on the Network reports page to include that check.</span>') + '</p>' +
+      '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kind</th><th>Link</th><th>Site</th><th>DA</th><th>Date</th><th>Google</th><th>Sitemap</th><th></th></tr></thead><tbody>';
+    var all = [];
+    d.picks.forEach(function(p){
+      var x = p.pick;
+      if (!x) { h += '<tr><td><b>' + escapeHtml(p.label) + '</b></td><td colspan="7" class="muted">No indexed link yet on the top sites (' + p.candidates + ' found).</td></tr>'; return; }
+      all.push(x.url);
+      h += '<tr><td><b>' + escapeHtml(p.label) + '</b><br><span class="muted">' + p.candidates + ' to choose from</span></td>' +
+        '<td style="word-break:break-all"><a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a></td>' +
+        '<td>' + escapeHtml(x.name) + '<br><span class="muted">' + escapeHtml(x.host) + '</span></td><td>' + x.da + '</td><td class="muted">' + escapeHtml(x.date || '') + '</td>' +
+        '<td><span class="badge ok" title="' + escapeHtml(x.coverage) + '">Indexed</span></td>' +
+        '<td>' + (x.sitemap === 'ok' ? '<span class="badge ok">Sitemap OK</span>' : '<span class="muted">Not read yet</span>') + '</td>' +
+        '<td><button type="button" data-em-copy="' + escapeHtml(x.url) + '">Copy link</button></td></tr>';
+    });
+    h += '</tbody></table></div>' + (all.length ? '<p style="margin:10px 0 0"><button type="button" id="emCopyAll">Copy all ' + all.length + ' links</button> <span class="muted" id="emMsg"></span></p>' : '');
+    h += '<h3 style="margin:16px 0 4px">Top ' + d.sites.length + ' main sites with DA 40+</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>DA</th></tr></thead><tbody>';
+    d.sites.forEach(function(s, i){ h += '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(s.name) + ' <span class="muted">' + escapeHtml(s.host) + '</span></td><td>' + s.da + '</td></tr>'; });
+    b.innerHTML = h + '</tbody></table></div>';
+    var copy = function(text, done){
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function(){ window.prompt('Copy the link:', text); });
+      else window.prompt('Copy the link:', text);
+    };
+    Array.prototype.forEach.call(b.querySelectorAll('[data-em-copy]'), function(btn){
+      btn.addEventListener('click', function(){ copy(btn.getAttribute('data-em-copy'), function(){ btn.textContent = 'Copied \u2713'; setTimeout(function(){ btn.textContent = 'Copy link'; }, 1500); }); });
+    });
+    var ca = document.getElementById('emCopyAll');
+    if (ca) ca.addEventListener('click', function(){ copy(all.join('\n'), function(){ var m = document.getElementById('emMsg'); if (m) m.textContent = 'Copied ' + all.length + ' links.'; }); });
+  }
+
   function renderStrategyKnowledge() {
     var page = document.getElementById('page');
     page.innerHTML = pageHead('Strategy', 'AI-search knowledge base · all customers · admin only') +
