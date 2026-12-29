@@ -22,4 +22,11 @@ export class EmailMarketingController {
     const f = await this.report.build();
     return new StreamableFile(f.buffer, { type: 'application/pdf', disposition: `attachment; filename="${f.filename}"` });
   }
+
+  // The same report as one email-safe HTML document (inline styles, tables only).
+  @Get('report.html')
+  async html() {
+    const f = await this.report.buildHtml();
+    return new StreamableFile(Buffer.from(f.html, 'utf8'), { type: 'text/html; charset=utf-8', disposition: `attachment; filename="${f.filename}"` });
+  }
 }
