@@ -8,18 +8,17 @@ import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
 import { GlobalApisService } from '../customer-apis/global-apis.service';
 
-export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial' | 'own_site';
-type Pool = 'business_profile' | 'guest_post' | 'admin' | 'own';
-// The three own domains (any of their sites): one indexed link from each, on a site not used above.
+export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial';
+type Pool = 'business_profile' | 'guest_post' | 'admin';
+// The three own domains (any of their sites) carry the admin-published articles: openinkhub.io -> Admin Published Article, openinkhub.cloud -> Admin Published Article, seedtosearch.blog -> Editorial Article.
 const OWN_ROOTS = ['openinkhub.io', 'openinkhub.cloud', 'seedtosearch.blog'];
 const rootOf = (h: string): string => OWN_ROOTS.find((r) => h === r || h.endsWith('.' + r)) || '';
 const SLOTS: { type: PickType; pool: Pool; label: string; root?: string }[] = [
   { type: 'business_profile', pool: 'business_profile', label: 'Business Profile' },
   { type: 'guest_post', pool: 'guest_post', label: 'Guest Post' },
-  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
-  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article' },
-  { type: 'editorial', pool: 'admin', label: 'Editorial Article' },
-  ...OWN_ROOTS.map((r) => ({ type: 'own_site' as PickType, pool: 'own' as Pool, label: 'Own site: ' + r, root: r })),
+  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article', root: OWN_ROOTS[0] },
+  { type: 'admin_article', pool: 'admin', label: 'Admin Published Article', root: OWN_ROOTS[1] },
+  { type: 'editorial', pool: 'admin', label: 'Editorial Article', root: OWN_ROOTS[2] },
 ];
 const TOP = 20;
 const MIN_DA = 40;
@@ -46,7 +45,7 @@ export interface Snapshot {
 }
 export interface PickOut { slot: number; type: PickType; label: string; candidates: number; pick: Pick | null; audit: Audit | null; snapshot: Snapshot | null; }
 
-// Email marketing (admin, all customers): EIGHT links - five on the top main sites (see below) plus one from each own domain (openinkhub.io, openinkhub.cloud, seedtosearch.blog) - taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
+// Email marketing (admin, all customers): FIVE links - Business Profile and Guest Post from the top main sites, the two Admin Published Articles and the Editorial Article from the own domains (openinkhub.io, openinkhub.cloud, seedtosearch.blog) - taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
 // Article (the admin's own articles on the network sites) - each on a DIFFERENT main site. Only Google-indexed links on the top 20 main sites with DA 40+; a site
 // whose Search Console sitemap shows a problem is skipped. Choice: highest DA site first, then the newest link. Each link comes with its site SEO audit and a
 // saved Google site: snapshot (SerpApi); the whole is one branded PDF.
@@ -117,7 +116,8 @@ export class EmailMarketingService {
     const picks: PickOut[] = [];
     for (let i = 0; i < SLOTS.length; i++) {
       const s = SLOTS[i];
-      const list = s.pool === 'own' ? cands.filter((c) => c.root === s.root).sort((a, b) => b.at - a.at) : cands.filter((c) => c.main && c.pool === s.pool);
+      // an own-domain slot takes the newest audited article of that domain (any of its sites); the others take the top main sites (highest DA, then newest)
+      const list = s.root ? cands.filter((c) => c.root === s.root && c.pool === s.pool).sort((a, b) => b.at - a.at) : cands.filter((c) => c.main && c.pool === s.pool);
       const c = list.find((x) => !usedHosts.has(x.host) && !usedUrls.has(x.url));
       if (c) { usedHosts.add(c.host); usedUrls.add(c.url); }
       picks.push({
@@ -135,7 +135,7 @@ export class EmailMarketingService {
       if (sn) { try { p.snapshot = { ...JSON.parse(sn.data), url: sn.url, capturedAt: sn.capturedAt.toISOString() }; } catch { /* unreadable: capture again */ } }
     }
     return {
-      rule: `Links on the Google indexing list from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest). Plus one link from each of ${OWN_ROOTS.join(', ')}. Every link is on a different site.`,
+      rule: `Links on the Google indexing list from the top ${TOP} main sites with DA ${MIN_DA}+ (highest DA first, then newest). The Admin Published Articles and the Editorial Article come from ${OWN_ROOTS.join(', ')} (newest first). Every link is on a different site.`,
       sites: mains.map((m) => ({ host: m.host, name: m.name, da: m.da })),
       indexedTotal: indexed.length, onTopSites: cands.length, skippedSitemap, sitemapRead: sm.size > 0,
       picks,

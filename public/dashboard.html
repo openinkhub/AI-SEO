@@ -4574,7 +4574,7 @@
     var h = '<p class="lead">' + escapeHtml(d.rule) + ' The link must be on the Google indexing list; a main site whose sitemap shows a problem in Search Console is skipped. ' +
       escapeHtml(d.onTopSites + ' of ' + d.indexedTotal) + ' indexed links are on those sites' + (d.skippedSitemap ? ' (' + d.skippedSitemap + ' skipped: sitemap problem)' : '') + '.' +
       (d.sitemapRead ? '' : ' <span class="muted">Sitemaps have not been read since the last Engine restart: press "Check sitemap status" on the Network reports page to include that check.</span>') + '</p>' +
-      '<p class="muted" style="margin:0 0 8px">The Editorial Article is the third article published by the admin directly on a network site (the pool of the two Admin Published Articles). The last three rows take one indexed link from each own domain (any of its sites, newest first).</p>' +
+      '<p class="muted" style="margin:0 0 8px">The Editorial Article is the third article published by the admin directly on a network site (the pool of the two Admin Published Articles). The Admin and Editorial links come from openinkhub.io, openinkhub.cloud and seedtosearch.blog (any of their sites, newest first); the Business Profile and Guest Post links come from the top main sites.</p>' +
       '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kind</th><th>Link</th><th>Site</th><th>DA</th><th>PA</th><th>SS</th><th>Date</th><th>Google</th><th>Sitemap</th><th>SEO audit</th><th>Snapshot</th><th></th></tr></thead><tbody>';
     var all = [];
     d.picks.forEach(function(p){
