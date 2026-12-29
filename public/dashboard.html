@@ -131,6 +131,16 @@
   .l1-edit-grid label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px;}
   .empty{padding:40px 10px; text-align:center;}
   .danger-zone{border-color:#ecd0d0;}
+/* Collapse / open: every section and every titled table (added by the script at the end of this page) */
+.cx-title{cursor:pointer;user-select:none}
+.cx-chev::before{content:'\25BE';display:inline-block;width:1.1em;color:var(--accent-dark)}
+.cx-closed > .cx-title .cx-chev::before,.cx-closed > .cx-chev::before,.cx-chev.cx-sub-closed::before{content:'\25B8'}
+.cx-closed > :not(.cx-title){display:none !important}
+.card.cx-closed{padding-bottom:12px}
+.card.cx-closed > .cx-title,.card.cx-closed > .cx-title h1,.card.cx-closed > .cx-title h2,.card.cx-closed > .cx-title h3{margin-bottom:0}
+.cx-hide{display:none !important}
+#cxBar{position:fixed;right:16px;bottom:16px;z-index:60;display:none;gap:6px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:6px 8px;box-shadow:0 4px 14px rgba(33,44,102,.15)}
+#cxBar button{font-size:12px;padding:4px 10px;border-radius:999px}
 </style>
 </head>
 <body>
@@ -1160,6 +1170,16 @@
     var csv = rows.map(function(r){ return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'layer30-checklist-' + d.month + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
+  // Layers 30-34: the published URLs of a Layer as an Excel file (the Engine builds it; the admin token goes in the header).
+  function downloadPublishedUrls(cid, layer, month, setMsg) {
+    setMsg('Preparing\u2026');
+    fetch('/api/v1/customers/' + encodeURIComponent(cid) + '/published-urls?layer=' + layer + '&month=' + encodeURIComponent(month || ''), { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+      if (!res.ok) return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(Array.isArray(j.message) ? j.message.join('; ') : (j.message || ('HTTP ' + res.status))); });
+      var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || ('layer-' + layer + '-published-urls.xlsx');
+      return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setMsg('Downloaded ' + fn); });
+    }).catch(function(e){ setMsg(e.message); });
+  }
+
   function drawLayer30(box, d) {
     var cust = curCustomer(), groups = d.groups || [], job = d.checkJob, running = job && !job.finishedAt, sm = d.summary || { checked: 0, items: [], google: {} };
     var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 30 · Day 1</span>Business Profile Link</h2>' +
@@ -1170,6 +1190,7 @@
       '<button type="button" id="l30Check"' + (running || !d.linked ? ' disabled' : '') + '>' + (running ? (job.kind === 'google' ? 'Asking Google… ' : 'Checking… ') + job.done + ' / ' + job.total : 'Run checklist (all ' + d.linked + ' links)') + '</button> ' +
       '<button type="button" id="l30Google"' + (running || !d.linked ? ' disabled' : '') + ' title="One SerpApi search per link, only for links without a Google answer yet">Confirm in Google</button> ' +
       (sm.checked ? '<button type="button" id="l30Csv">Download report (CSV)</button> ' : '') +
+      (d.linked ? '<button type="button" id="l30Xlsx">Download published URLs (Excel)</button> ' : '') +
       '<span class="muted">To publish, update or remove the links, use the "Business Profile link" section above.</span> <span class="muted" id="l30Msg">' + escapeHtml(l30.msg || '') + '</span></p>';
     if (job && job.error) h += '<p class="net-warn bad" style="margin:0 0 8px">' + escapeHtml(job.error) + '</p>';
     if (sm.checked) {
@@ -1193,6 +1214,8 @@
     });
     box.innerHTML = h + '</tbody></table></div></section>';
     document.getElementById('l30Refresh').addEventListener('click', function(){ l30.msg = ''; mountLayer30(curCustomer()); });
+    var xl30 = document.getElementById('l30Xlsx');
+    if (xl30) xl30.addEventListener('click', function(){ downloadPublishedUrls(curCustomer().id, 30, d.month, function(m){ var e = document.getElementById('l30Msg'); if (e) e.textContent = m; }); });
     var run = function(path, body, ask){
       if (ask && !window.confirm(ask)) return;
       l30.msg = 'Starting…'; drawLayer30(box, d);
@@ -1489,7 +1512,7 @@
     var paint = function(){
       var h = '<div style="border:1px solid var(--line,#d8dee9);border-radius:8px;padding:10px 12px;margin:0 0 12px">' +
         '<b>Plan sheet and articles</b> <span class="muted">· 1. Download the sheet (the customer’s seed keywords and website pages are already in it) · 2. Fill it and upload the Excel sheet here · 3. Write each article in Word and upload it with the Upload button in that blog’s row below</span>' +
-        '<p style="margin:8px 0"><button type="button" id="gpDl' + layer + '"' + (st.busy ? ' disabled' : '') + '>Download sheet (Excel)</button> ' +
+        '<p style="margin:8px 0"><button type="button" id="gpDl' + layer + '"' + (st.busy ? ' disabled' : '') + '>Download sheet (Excel)</button> <button type="button" id="gpUrls' + layer + '">Download published URLs (Excel)</button> ' +
         '<input type="file" id="gpFiles' + layer + '" accept=".xlsx" style="max-width:260px"> ' +
         '<button type="button" id="gpUp' + layer + '"' + (st.busy ? ' disabled' : '') + '>Upload sheet (Excel)</button> <label style="font-size:12px"><input type="checkbox" id="gpLive' + layer + '"' + (st.live ? ' checked' : '') + '> also save the changes of blogs that are already published (they go live only with “Update live post” in the row)</label> <span class="muted" id="gpMsg' + layer + '">' + escapeHtml(st.msg) + '</span></p>' +
         '<p class="muted" style="margin:0">Only the Excel sheet is uploaded here; it saves every blog’s plan details. Then upload each Word file (any file name) with the Upload button in that blog’s row. Each upload saves the article as a draft with its SEO score; then press “Publish all ready posts”. A published post is never changed by an upload, unless you tick the box next to Upload sheet or use “Replace (update live)”; even then it reaches the guest site only when you press “Update live post”.</p>';
@@ -1515,6 +1538,10 @@
           var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || ('guest-post-' + layer + '.xlsx');
           return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); st.msg = 'Downloaded ' + fn; paint(); });
         }).catch(function(e){ st.msg = e.message; paint(); });
+      });
+      document.getElementById('gpUrls' + layer).addEventListener('click', function(){
+        var cm = /\/customers\/([^\/]+)/.exec(base);
+        downloadPublishedUrls(cm ? cm[1] : '', layer, month, function(m){ st.msg = m; var e = document.getElementById('gpMsg' + layer); if (e) e.textContent = m; });
       });
       document.getElementById('gpUp' + layer).addEventListener('click', function(){
         var fl = document.getElementById('gpFiles' + layer).files;
@@ -5073,6 +5100,92 @@
 
   renderNav();
   loadCustomers();
+})();
+</script>
+<script>
+// Collapse / open for every section (card) and every titled table inside it. Open by default; the choice is remembered in this browser.
+// Works on whatever the page draws (also after the pages redraw themselves), so no page needs its own code.
+(function () {
+  var KEY = 'oh_cx_v1', st = {}, cur = [], bar = null;
+  try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { st = {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function pageKey() { return (location.hash || '#').split('?')[0].slice(0, 120); }
+  function norm(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 70); }
+  var SKIP = 'button,a,input,select,textarea,label,summary,option';
+
+  function cardTitle(card) {
+    var f = card.firstElementChild;
+    if (!f) return null;
+    if (f.classList.contains('page-head')) return { title: f, chev: f.querySelector('h1,h2,h3') || f };
+    if (/^H[1-3]$/.test(f.tagName)) return { title: f, chev: f };
+    return null;
+  }
+  function add(units, el, chev, key, kind) {
+    el.classList.add('cx-title'); chev.classList.add('cx-chev');
+    el.setAttribute('data-cx', key); el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
+    units.push({ el: el, chev: chev, key: key, kind: kind });
+  }
+  function mark() {
+    var page = document.getElementById('page');
+    if (!page) return;
+    var pk = pageKey(), seen = {}, units = [];
+    function keyFor(txt) { var k = pk + '|' + txt; seen[k] = (seen[k] || 0) + 1; return seen[k] > 1 ? k + '#' + seen[k] : k; }
+    Array.prototype.forEach.call(page.querySelectorAll('.card'), function (card) {
+      var t = cardTitle(card);
+      if (!t || card.children.length < 2) return;
+      add(units, t.title, t.chev, keyFor('c:' + norm(t.chev)), 'card');
+      units[units.length - 1].card = card;
+    });
+    // titled tables / sub sections: an h3 with something after it (not inside a table, a details, or a card header)
+    Array.prototype.forEach.call(page.querySelectorAll('h3'), function (h) {
+      if (h.classList.contains('cx-title') || h.closest('table,details,.page-head')) return;
+      if (!h.nextElementSibling || !h.closest('.card')) return;
+      add(units, h, h, keyFor('s:' + norm(h)), 'sub');
+    });
+    cur = units;
+    apply();
+  }
+  function apply() {
+    cur.forEach(function (u) {
+      var closed = !!st[u.key];
+      if (u.kind === 'card') {
+        u.card.classList.toggle('cx-closed', closed);
+      } else {
+        u.el.classList.toggle('cx-sub-closed', closed);
+        var s = u.el.nextElementSibling;
+        while (s && !/^H[1-3]$/.test(s.tagName)) { s.classList.toggle('cx-hide', closed); s = s.nextElementSibling; }
+      }
+      u.el.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    });
+    if (bar) bar.style.display = cur.length >= 2 ? 'flex' : 'none';
+  }
+  function toggle(key) { if (st[key]) delete st[key]; else st[key] = 1; save(); apply(); }
+  function all(closed) { cur.forEach(function (u) { if (closed) st[u.key] = 1; else delete st[u.key]; }); save(); apply(); }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('.cx-title');
+    if (!t) return;
+    var inner = e.target.closest(SKIP);
+    if (inner && t.contains(inner)) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    toggle(t.getAttribute('data-cx'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList || !e.target.classList.contains('cx-title')) return;
+    e.preventDefault(); toggle(e.target.getAttribute('data-cx'));
+  });
+
+  bar = document.createElement('div');
+  bar.id = 'cxBar';
+  bar.innerHTML = '<button type="button" id="cxCollapse">Collapse all</button><button type="button" id="cxOpen">Open all</button>';
+  document.body.appendChild(bar);
+  document.getElementById('cxCollapse').addEventListener('click', function () { all(true); });
+  document.getElementById('cxOpen').addEventListener('click', function () { all(false); });
+
+  var page = document.getElementById('page');
+  if (page && window.MutationObserver) new MutationObserver(function () { mark(); }).observe(page, { childList: true, subtree: true });
+  window.addEventListener('hashchange', mark);
+  mark();
 })();
 </script>
 </body>
