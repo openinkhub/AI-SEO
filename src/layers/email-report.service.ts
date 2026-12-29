@@ -140,7 +140,7 @@ export class EmailReportService {
       doc.roundedRect(M, sy, 120, 74, 6).fill(TINT);
       doc.font('Helvetica-Bold').fontSize(30).fillColor(col).text(String(a.score), M, sy + 12, { width: 120, align: 'center', lineBreak: false });
       doc.font('Helvetica').fontSize(9).fillColor(MUTED).text('Score - ' + (clean(a.band) || 'audit'), M, sy + 52, { width: 120, align: 'center', lineBreak: false });
-      const items: [string, number, string][] = [['Passed', a.counts.pass, GOOD], ['Info', a.counts.info, MUTED]];
+      const items: [string, number, string][] = [['Passed', a.counts.pass, GOOD], ['Warnings', a.counts.warn, WARN], ['Failed', a.counts.fail, BAD], ['Info', a.counts.info, MUTED]];
       items.forEach((it, i) => {
         const bx = M + 132 + i * 92;
         doc.roundedRect(bx, sy, 84, 74, 6).lineWidth(0.8).strokeColor(LINE).stroke();
@@ -149,6 +149,18 @@ export class EmailReportService {
       });
       doc.y = sy + 74 + 14;
 
+      text('What needs attention', { bold: true, size: 10, color: NAVY, gap: 3 });
+      if (!a.attention.length) text('Nothing needs attention: every check passed.', { color: GOOD, gap: 6 });
+      a.attention.slice(0, 14).forEach((it) => {
+        const label = clean(it.label) + (it.status ? '  (' + it.status + ')' : ''), det = clean(it.detail);
+        ensure(heightOf(label, 9.5, true, CW - 16) + (det ? heightOf(det, 9, false, CW - 16) : 0) + 10);
+        const y0 = doc.y;
+        doc.circle(M + 4, y0 + 5, 3).fill(it.status === 'fail' ? BAD : WARN);
+        doc.font('Helvetica-Bold').fontSize(9.5).fillColor(NAVY).text(label, M + 16, y0, { width: CW - 16 });
+        if (det) doc.font('Helvetica').fontSize(9).fillColor(INK).text(det, M + 16, doc.y, { width: CW - 16 });
+        doc.y += 5;
+      });
+      if (a.attention.length > 14) text('... and ' + (a.attention.length - 14) + ' more in the full audit.', { size: 8.5, color: MUTED, gap: 4 });
 
       doc.y += 4;
       text('Page checks', { bold: true, size: 10, color: NAVY, gap: 3 });
@@ -157,7 +169,7 @@ export class EmailReportService {
       kv('Canonical link', a.live.canonicalOk === null ? '-' : a.live.canonicalOk ? 'Correct' : 'Needs a fix');
       kv('H1 headings', a.live.h1 === null ? '-' : String(a.live.h1));
       kv('Structured data', a.live.schema.length ? a.live.schema.join(', ') : 'None found');
-      kv('Links on the page', `${a.links.total} in total: ${a.links.internal} internal, ${a.links.external} external, ${a.links.dofollow} dofollow`);
+      kv('Links on the page', `${a.links.total} in total: ${a.links.internal} internal, ${a.links.external} external, ${a.links.dofollow} dofollow, ${a.links.broken} broken`);
     }
 
     // ---- Google snapshot
