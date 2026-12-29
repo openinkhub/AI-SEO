@@ -7,6 +7,8 @@ import { SITE_METRICS_MONTH, SITE_METRICS_SEED } from './site-metrics-data';
 import { MetricRow, SiteMetric, hostOf, lookup, metricCells, monthKey, monthsBetween, parseMetricRows, rootOf, show } from './site-metrics';
 import { MasterSite, buildMaster } from './site-master';
 
+// A blank spam score is 0 by the Admin's rule (for any site that has a measured DA).
+const ssOf = (da: number | null, ss: number | null): number | null => (ss === null || ss === undefined ? (da === null || da === undefined ? null : 0) : ss);
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const runs = (ls: number[]): string => {
   const out: string[] = []; let i = 0;
@@ -21,7 +23,7 @@ export class SiteMetricsService implements OnModuleInit {
   private map = new Map<string, MetricRow>();
 
   constructor(@InjectRepository(SiteMetricRow) private readonly repo: Repository<SiteMetricRow>) {
-    for (const s of SITE_METRICS_SEED) this.map.set(s.host, { host: s.host, da: s.da, pa: s.pa, ss: s.ss, tb: s.tb, qb: s.qb, month: SITE_METRICS_MONTH });
+    for (const s of SITE_METRICS_SEED) this.map.set(s.host, { host: s.host, da: s.da, pa: s.pa, ss: ssOf(s.da, s.ss), tb: s.tb, qb: s.qb, month: SITE_METRICS_MONTH });
   }
 
   async onModuleInit() {
@@ -37,8 +39,8 @@ export class SiteMetricsService implements OnModuleInit {
   private async load() {
     const rows = await this.repo.find();
     const m = new Map<string, MetricRow>();
-    for (const s of SITE_METRICS_SEED) m.set(s.host, { host: s.host, da: s.da, pa: s.pa, ss: s.ss, tb: s.tb, qb: s.qb, month: SITE_METRICS_MONTH });
-    for (const r of rows) m.set(r.host, { host: r.host, da: r.da, pa: r.pa, ss: r.ss, tb: r.tb, qb: r.qb, month: r.month });
+    for (const s of SITE_METRICS_SEED) m.set(s.host, { host: s.host, da: s.da, pa: s.pa, ss: ssOf(s.da, s.ss), tb: s.tb, qb: s.qb, month: SITE_METRICS_MONTH });
+    for (const r of rows) m.set(r.host, { host: r.host, da: r.da, pa: r.pa, ss: ssOf(r.da, r.ss), tb: r.tb, qb: r.qb, month: r.month });
     this.map = m;
   }
 

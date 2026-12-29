@@ -43,7 +43,7 @@ export interface SheetResult { rows: Omit<MetricRow, 'month'>[]; skipped: string
 const num = (v: unknown): number | null => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, '').trim()); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : null; };
 const text = (v: unknown): string | null => { const s = String(v ?? '').trim(); return s ? s : null; };
 
-// Takes the sheet as rows of cells (first row with "URL" and "DA" in it is the header). SS -1 (or empty) = no data.
+// Takes the sheet as rows of cells (first row with "URL" and "DA" in it is the header). SS blank or -1 = 0.
 export function parseMetricRows(cells: unknown[][]): SheetResult {
   const out: SheetResult = { rows: [], skipped: [] };
   const lower = (v: unknown) => String(v ?? '').trim().toLowerCase();
@@ -60,7 +60,7 @@ export function parseMetricRows(cells: unknown[][]): SheetResult {
     if (seen.has(host)) { out.skipped.push(`row ${i + 1}: ${host} is listed twice (the first one is used)`); continue; }
     const da = num(r[cd]); const pa = cp >= 0 ? num(r[cp]) : null;
     if (da === null || da < 0 || da > 100 || (pa !== null && (pa < 0 || pa > 100))) { out.skipped.push(`row ${i + 1}: ${host} has no valid DA / PA (0-100)`); continue; }
-    const ssRaw = cs >= 0 ? num(r[cs]) : null; const ss = ssRaw === null || ssRaw < 0 ? null : ssRaw; // Moz writes -1 when it has no data
+    const ssRaw = cs >= 0 ? num(r[cs]) : null; const ss = ssRaw === null || ssRaw < 0 ? 0 : ssRaw; // a blank SS (or Moz's -1 = no data) is 0 by the Admin's rule
     seen.add(host);
     out.rows.push({ host, da, pa, ss, tb: ct >= 0 ? text(r[ct]) : null, qb: cq >= 0 ? text(r[cq]) : null });
   }
