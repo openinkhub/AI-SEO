@@ -17,6 +17,10 @@ export class EmailMarketingController {
   @Post('snapshots')
   snapshots(@Body() body: { force?: boolean }) { return this.service.capture(!!body?.force); }
 
+  // Asks the sites to run the SEO audit again for the five current links only.
+  @Post('reaudit')
+  reaudit() { return this.service.reaudit(); }
+
   @Get('report.pdf')
   async pdf() {
     const f = await this.report.build();

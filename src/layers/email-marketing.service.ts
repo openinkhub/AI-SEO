@@ -6,6 +6,7 @@ import { EmailSnapshot } from './email-snapshot.entity';
 import { IndexStatusService } from '../network/index-status.service';
 import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
+import { NetworkReportsService } from '../network/network-reports.service';
 import { GlobalApisService } from '../customer-apis/global-apis.service';
 
 export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial';
@@ -57,6 +58,7 @@ export class EmailMarketingService {
     private readonly indexing: IndexStatusService,
     private readonly metrics: SiteMetricsService,
     private readonly globalApis: GlobalApisService,
+    private readonly reports: NetworkReportsService,
   ) {}
 
   private q(sql: string, params: unknown[] = []): Promise<any[]> { return this.posts.manager.query(sql, params); }
@@ -143,6 +145,27 @@ export class EmailMarketingService {
   }
 
   // The site's own SEO audit of the page (collected by the Engine from the network sites).
+  // Asks the sites to run the SEO audit again for the current picks only; the next sync (started here after two minutes) stores the new reports.
+  async reaudit() {
+    const d = await this.urls();
+    const items: { slot: number; label: string; url: string; state: string }[] = [];
+    const sites = new Set<string>();
+    let ok = 0;
+    for (const p of d.picks) {
+      if (!p.pick) { items.push({ slot: p.slot, label: p.label, url: '', state: 'No link picked' }); continue; }
+      const rows = await this.q("SELECT site, type, itemId FROM network_reports WHERE TRIM(TRAILING '/' FROM url) = ? LIMIT 1", [trimUrl(p.pick.url)]);
+      if (!rows.length) { items.push({ slot: p.slot, label: p.label, url: p.pick.url, state: 'No stored audit to re-run' }); continue; }
+      try {
+        const r = await this.reports.recheck({ site: rows[0].site, type: rows[0].type, id: Number(rows[0].itemId) });
+        const good = r.ok > 0;
+        if (good) { ok++; sites.add(String(rows[0].site)); }
+        items.push({ slot: p.slot, label: p.label, url: p.pick.url, state: good ? 'Asked the site to re-audit' : (r.errors[0] || 'The site did not answer') });
+      } catch (e) { items.push({ slot: p.slot, label: p.label, url: p.pick.url, state: (e as Error).message }); }
+    }
+    if (sites.size) setTimeout(() => { this.reports.start([...sites], false).catch(() => undefined); }, 120000);
+    return { asked: items.length, ok, items };
+  }
+
   async auditOf(url: string): Promise<Audit> {
     const empty: Audit = { found: false, score: null, band: '', title: '', kind: '', counts: { pass: 0, warn: 0, fail: 0, info: 0 }, attention: [], live: { status: null, noindex: null, canonicalOk: null, h1: null, schema: [] }, links: { total: 0, broken: 0, internal: 0, external: 0, dofollow: 0 }, published: '', modified: '', checkedAt: '' };
     const rows = await this.q("SELECT report, score, band, title, kind, checkedAt FROM network_reports WHERE TRIM(TRAILING '/' FROM url) = ? LIMIT 1", [trimUrl(url)]);

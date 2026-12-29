@@ -4545,13 +4545,22 @@
     page.innerHTML = pageHead('Email Marketing', 'Indexed links on different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
-      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emHtmlDl">Email HTML (download)</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emHtmlDl">Email HTML (download)</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
       return api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
         .catch(function(e){ var b = document.getElementById('emBody'); if (b) b.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
     };
     document.getElementById('emRefresh').addEventListener('click', function(){ document.getElementById('emBody').innerHTML = '<p class="muted">Loading\u2026</p>'; setTop(''); load(); });
+    document.getElementById('emReaudit').addEventListener('click', function(){
+      var btn = document.getElementById('emReaudit');
+      if (!window.confirm('Ask the sites to run the SEO audit again for these 5 links? The new scores appear in a few minutes (press Refresh).')) return;
+      btn.disabled = true; setTop('Asking the sites\u2026');
+      api('/email-marketing/reaudit', { method: 'POST', body: {} }).then(function(r){
+        btn.disabled = false;
+        setTop('Asked ' + r.ok + ' of ' + r.items.length + ' sites. ' + r.items.filter(function(i){ return i.state !== 'Asked the site to re-audit'; }).map(function(i){ return i.slot + ': ' + i.state; }).join(' | ') + ' New scores in a few minutes - press Refresh.');
+      }).catch(function(e){ btn.disabled = false; setTop(e.message); });
+    });
     document.getElementById('emPdf').addEventListener('click', function(){ emDownloadPdf(setTop); });
     document.getElementById('emHtmlDl').addEventListener('click', function(){ emHtml(false, setTop); });
     document.getElementById('emHtmlCp').addEventListener('click', function(){ emHtml(true, setTop); });
