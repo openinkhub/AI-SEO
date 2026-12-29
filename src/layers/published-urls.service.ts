@@ -35,12 +35,10 @@ export class PublishedUrlsService {
       label = 'Business Profile Link';
       cols = [
         { header: 'No.', key: 'no', width: 6 }, { header: 'Network site', key: 'site', width: 34 }, { header: 'Site name', key: 'name', width: 26 },
-        { header: 'Business Profile URL', key: 'url', width: 70 }, { header: 'Status', key: 'status', width: 12 },
-        { header: 'Google', key: 'google', width: 26 }, { header: 'Bing', key: 'bing', width: 22 }, { header: 'Updated', key: 'updated', width: 12 },
+        { header: 'Business Profile URL', key: 'url', width: 70 }, { header: 'Status', key: 'status', width: 12 }, { header: 'Updated', key: 'updated', width: 12 },
       ];
       rows = (v.items as any[]).filter((x) => x.url).map((x) => ({
-        no: x.no, site: x.site, name: x.name, url: link(x.url), status: x.status,
-        google: x.index?.googleText || '', bing: x.index?.bingText || '', updated: day(x.updatedAt),
+        no: x.no, site: x.site, name: x.name, url: link(x.url), status: x.status, updated: day(x.updatedAt),
       }));
     } else {
       const v: any = await this.gp.view(layer, customerId, month);
@@ -50,11 +48,10 @@ export class PublishedUrlsService {
         { header: 'No.', key: 'no', width: 6 }, { header: 'Blog site', key: 'site', width: 34 }, { header: 'Blog name', key: 'name', width: 26 },
         { header: 'Published URL', key: 'url', width: 70 }, { header: 'Title', key: 'title', width: 50 }, { header: 'Keyword', key: 'keyword', width: 24 },
         { header: 'Category', key: 'category', width: 18 }, { header: 'Published on', key: 'published', width: 13 }, { header: 'SEO score', key: 'score', width: 10 },
-        { header: 'Google', key: 'google', width: 26 }, { header: 'Bing', key: 'bing', width: 22 },
       ];
       rows = (v.posts as any[]).filter((p) => p.url && p.status === 'published').map((p) => ({
         no: p.no, site: p.site, name: p.name, url: link(p.url), title: p.title || '', keyword: p.keyword || '', category: p.category || '',
-        published: day(p.publishedAt), score: p.seoScore ?? '', google: p.index?.googleText || '', bing: p.index?.bingText || '',
+        published: day(p.publishedAt), score: p.seoScore ?? '',
       }));
     }
 
