@@ -12,6 +12,8 @@ const clean = (s: unknown): string => String(s ?? '')
   .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u2022/g, '-')
   .replace(/[^\x20-\x7E\u00A0-\u00FF]+/g, ' ').replace(/\s+/g, ' ').trim();
 const scoreColor = (n: number | null) => (n === null ? MUTED : n >= 80 ? GOOD : n >= 60 ? WARN : BAD);
+// Wording used in the PDF only.
+const labelOf = (l: string): string => (l === 'Admin Published Article' ? 'Blog/Article' : l);
 const day = (iso: string | null | undefined) => (iso ? String(iso).slice(0, 10) : '');
 
 @Injectable()
@@ -21,7 +23,7 @@ export class EmailReportService {
   async build(): Promise<{ buffer: Buffer; filename: string }> {
     const d = await this.email.urls();
     const today = new Date().toISOString().slice(0, 10);
-    const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: 'Email Marketing Link Report', Author: 'Openink Hub', Subject: 'Indexed links with SEO audit and Google snapshot' } });
+    const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: 'SEO Audit Report Backlinks', Author: 'Openink Hub', Subject: 'Indexed links with SEO audit and Google snapshot' } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((res) => doc.on('end', () => res(Buffer.concat(chunks))));
@@ -56,7 +58,7 @@ export class EmailReportService {
     doc.y = 64;
     doc.font('Helvetica-Bold').fontSize(11).fillColor(BRASS_TEXT).text('OPENINK HUB', M, doc.y, { characterSpacing: 3, width: CW });
     doc.y += 10;
-    text('Email Marketing Link Report', { size: 27, bold: true, color: NAVY, gap: 6 });
+    text('SEO Audit Report Backlinks', { size: 27, bold: true, color: NAVY, gap: 6 });
     text('Indexed links on different sites, each with its SEO audit and a Google snapshot.', { size: 11, color: MUTED, gap: 4 });
     text('Prepared ' + today, { size: 9.5, color: MUTED, gap: 18 });
 
@@ -72,8 +74,8 @@ export class EmailReportService {
       doc.rect(M, y + 31.5, CW, 0.6).fill(LINE);
       const a = p.audit, sn = p.snapshot;
       const cells = [
-        String(p.slot), p.label,
-        p.pick ? clean(p.pick.name) + ' (' + p.pick.host + ')' : 'No indexed link yet',
+        String(p.slot), labelOf(p.label),
+        p.pick ? 'https://' + p.pick.host : 'No indexed link yet',
         p.pick ? (p.pick.da === null ? '-' : String(p.pick.da)) : '-',
         a && a.found ? a.score + ' / 100' : (p.pick ? 'No audit' : '-'),
         sn ? (sn.error ? 'Failed' : 'Captured ' + day(sn.capturedAt)) : (p.pick ? 'Not captured' : '-'),
@@ -87,8 +89,6 @@ export class EmailReportService {
       y += 32;
     });
     doc.y = y + 16;
-    text('How the links are chosen', { bold: true, size: 10.5, color: NAVY, gap: 2 });
-    text(clean(d.rule) + ' Each link must be on the Google indexing list; a site whose sitemap shows a problem in Search Console is skipped. The SEO audit is the Openink audit of the page, collected from the site. The Google snapshot is a "site:" search of the exact address, saved on the date shown.', { size: 9, color: MUTED });
 
     // ---- One page per link
     for (const p of d.picks) { doc.addPage(); this.linkPage(doc, p, { text, h2, kv, ensure, heightOf, CW }); }
@@ -104,7 +104,7 @@ export class EmailReportService {
       doc.font('Helvetica').fontSize(8).fillColor(MUTED).text('Page ' + (i + 1) + ' of ' + range.count, W - M - 80, fy, { width: 80, align: 'right', lineBreak: false });
     }
     doc.end();
-    return { buffer: await done, filename: `openink-email-marketing-report-${today}.pdf` };
+    return { buffer: await done, filename: `openink-seo-audit-report-backlinks-${today}.pdf` };
   }
 
   private linkPage(doc: PDFKit.PDFDocument, p: PickOut, u: {
@@ -114,7 +114,7 @@ export class EmailReportService {
     const { text, h2, kv, ensure, heightOf, CW } = u;
     doc.y = 40;
     // chip
-    const chip = p.slot + '  -  ' + p.label;
+    const chip = p.slot + '  -  ' + labelOf(p.label);
     doc.font('Helvetica-Bold').fontSize(9);
     const cw = doc.widthOfString(chip) + 20;
     doc.roundedRect(M, doc.y, cw, 20, 10).fill(BRASS_SOFT);
@@ -124,7 +124,7 @@ export class EmailReportService {
     const x = p.pick, a = p.audit;
     text(clean(a && a.title) || clean(x.url), { size: 16, bold: true, color: NAVY, gap: 4 });
     text(x.url, { size: 9, color: LINKC, link: x.url, underline: true, gap: 8 });
-    kv('Site', `${clean(x.name)} (${x.host})${x.da === null ? '' : ', DA ' + x.da}`);
+    kv('Site', 'https://' + x.host);
     kv('Authority', [x.da === null ? '' : 'DA ' + x.da, x.pa === null ? '' : 'PA ' + x.pa, x.ss === null ? '' : 'Spam score ' + x.ss].filter(Boolean).join('   |   ') || 'Not in the Master sheet');
     kv('Google indexing', clean(x.coverage) || 'Indexed');
     kv('Sitemap', x.sitemap === 'ok' ? 'OK - read in Search Console, no problem' + (x.sitemapNote ? ' (' + x.sitemapNote + ')' : '') : 'Not read in Search Console yet');
