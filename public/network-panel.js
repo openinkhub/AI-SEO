@@ -1,6 +1,6 @@
-// Profile > Account > "Openink Network": create the person's login account, the Verified Author, the Business Profile
-// link and the article-publishing API keys on the 135 Openink network sites. The Engine signs and sends every call
-// (src/network/); this file only draws the panel. NetworkPanel.render(boxEl, customer, api, opts)
+// Profile > Account > "Openink Network": create the person's login account, the Verified Author and the article-publishing API keys on the 135 Openink network sites. The Engine signs and sends every call
+// (src/network/); this file only draws the panel. NetworkPanel.render(boxEl, customer, api, only)
+//   only = 'profile' draws just the Business Profile step: that is how the Layer 30 page uses it (the step is no longer on Profile > Account).
 //   api(path, {method, body}) -> Promise (the dashboard's authenticated fetch helper)
 var NetworkPanel = (function () {
   var S = { cid: null, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false };
@@ -42,14 +42,20 @@ var NetworkPanel = (function () {
 
   function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
 
-  function render(box, cust, api) {
+  function render(box, cust, api, only) {
     stop();
-    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, watch: null, api: api, cust: cust, box: box };
-    box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author, Business Profile &amp; article publishing</h2>' +
+    S = { cid: cust.id, timer: null, state: null, busy: {}, msg: {}, open: {}, arts: [], aopen: {}, amsg: '', authorDirty: false, authorSaved: false, watch: null, api: api, cust: cust, box: box, only: only || '' };
+if (S.only) {
+      box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Business Profile link on the network sites</h2></div>' +
+        '<p class="lead">Admin only. Creates this customer\'s public Business Profile page on the network sites; the Engine signs each call. The details come from the Company Profile and nothing is sent while a problem is listed. The "I checked this business" tick is in the Verified Author card (Profile &gt; Account) and is saved with it.</p>' +
+        '<div id="netConn"></div><div id="netConfig"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading...</p></div></section>';
+    } else {
+          box.innerHTML = '<section class="card" id="netCard"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Openink Network</span>Account, Verified Author &amp; article publishing</h2>' +
       '<button type="button" id="netPingBtn">Check all sites</button></div>' +
       '<p class="lead">Admin only. The Engine signs each call with the network private key (kept in the server settings, never on this page) and sends it to the Openink network sites. Details come from this customer\'s Company Profile; nothing is sent while a call still has problems listed.</p>' +
       '<div id="netConn"></div><div id="netConfig"></div><div id="netAuthor"></div><div id="netOpts"></div><div id="netSteps"><p class="muted">Loading…</p></div><div id="netArt"></div></section>';
-    $('netPingBtn').addEventListener('click', ping);
+    }
+    var pingBtn = $('netPingBtn'); if (pingBtn) pingBtn.addEventListener('click', ping);
     load(true);
   }
 
@@ -61,11 +67,11 @@ var NetworkPanel = (function () {
       if (!st || !st.config) throw new Error('The Engine gave no data');
       S.state = st;
       if (S.offline) { S.offline = false; var cn0 = $('netConn'); if (cn0) cn0.innerHTML = ''; }
-      if (first) { drawOpts(); drawArtForm(); }
+      if (first) { drawOpts(); if (!S.only) drawArtForm(); }
       watchProgress();
       drawAuthor(first);
       draw();
-      loadArts();
+      if (!S.only) loadArts();
       var running = (st.job && !st.job.finishedAt) || (st.pingJob && !st.pingJob.finishedAt);
       if ((running || S.watch) && !S.timer) S.timer = setInterval(function () { load(false); }, running ? 2000 : 4000);
       if (!running && !S.watch) stop();
@@ -86,16 +92,17 @@ var NetworkPanel = (function () {
   }
 
   function opts() {
-    function ch(id) { var e = $(id); return !!(e && e.checked); }
+    var sv = (S.state && S.state.options) || {}; // saved settings: used when the Verified Author card (with the ticks) is not on this page
+    function ch(id, k) { var e = $(id); return e ? !!e.checked : !!sv[k]; }
     var scope = ($('netScope') || {}).value || 'all';
     return {
       scope: scope,
       sites: scope === 'custom' ? ($('netSites') || {}).value || '' : '',
       options: {
-        accountType: ($('netType') || {}).value || 'publisher',
-        checkedOffline: ch('netChecked'), commsConsent: ch('netComms'),
-        businessReviewApproved: ch('netBiz'), sendNotification: ch('netNotify'),
-        registeredAt: (($('netRegAt') || {}).value || '').trim()
+        accountType: ($('netType') || {}).value || sv.accountType || 'publisher',
+        checkedOffline: ch('netChecked', 'checkedOffline'), commsConsent: ch('netComms', 'commsConsent'),
+        businessReviewApproved: ch('netBiz', 'businessReviewApproved'), sendNotification: ch('netNotify', 'sendNotification'),
+        registeredAt: String($('netRegAt') ? $('netRegAt').value : (sv.registeredAt || '')).trim()
       }
     };
   }
@@ -107,7 +114,7 @@ var NetworkPanel = (function () {
       '<div><b>Login email</b><div id="netEmail" class="muted" style="font-size:13px"></div><div class="muted" style="font-size:11px">From Layer 1 &gt; Registered Email.</div></div>' +
       '<div><label>Sites <select id="netScope"><option value="all">All network sites</option><option value="live">Only live sites</option><option value="failed">Only sites that failed or have no result (retry)</option><option value="missing">Only sites without any result (continue a run that stopped)</option><option value="custom">Only the sites I list (test run)</option></select></label>' +
       '<textarea id="netSites" rows="3" placeholder="One site per line, e.g. https://startupseo.blog" style="display:none;margin-top:4px"></textarea></div>' +
-      '<div class="muted" style="font-size:11px;align-self:end">Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.</div></div>';
+      '<div class="muted" style="font-size:11px;align-self:end">' + (S.only ? 'The consent ticks, including "I checked this business", are in the Verified Author card (Profile &gt; Account) and are saved with it.' : 'Account type, registration date and the consent ticks are in the Verified Author card above and are saved with it.') + '</div></div>';
     $('netScope').addEventListener('change', function () { $('netSites').style.display = $('netScope').value === 'custom' ? '' : 'none'; });
   }
 
@@ -126,19 +133,19 @@ var NetworkPanel = (function () {
     var warn = '';
     if (c.signing === 'none') warn = '<div class="net-warn bad">The network signing key is not set on the server' + (c.problem ? ' (' + esc(c.problem) + ')' : '') + '. Add <b>OPENINK_NETWORK_PRIVATE_KEY</b> (the private key from openink-keygen.php) to the server settings and restart. Nothing can be sent until then.</div>';
     else warn = '<div class="net-warn good">Signing key set (' + (c.signing === 'ed25519' ? 'Ed25519' : 'older shared secret') + ') · ' + (c.guestLayer ? c.sites + ' predefined Guest Post sites of this plan (Layer ' + c.guestLayer + ') - the other network sites are not used for this customer' : c.sites + ' network sites') + ' (' + c.liveSites + ' live)' + (c.keyStorage ? '' : ' · <b>API_KEYS_SECRET missing: publishing keys cannot be stored</b>') + '</div>';
-    warn += pingHtml(st) + autoHtml(st);
+    warn += (S.only ? '' : pingHtml(st)) + autoHtml(st);
     $('netConfig').innerHTML = warn;
     var pb = $('netPingBtn'); if (pb) pb.disabled = c.signing === 'none' || !!(st.pingJob && !st.pingJob.finishedAt);
 
     var h = '';
-    STEPS.forEach(function (s) {
+    STEPS.filter(function (s) { return S.only ? s.kind === S.only : s.kind !== 'profile'; }).forEach(function (s, ix) {
       var rows = st.results[s.kind] || [];
       var cn = counts(rows);
       var job = st.job && st.job.kind.replace('-remove', '') === s.kind ? st.job : null;
       var running = job && !job.finishedAt;
       var anyRunning = st.job && !st.job.finishedAt;
       var problems = st.problems[s.kind] || [];
-      h += '<div class="net-step"><h3>' + s.n + '. ' + esc(s.title) + '</h3><p class="lead">' + esc(s.text) + '</p>';
+      h += '<div class="net-step"><h3>' + (S.only ? '' : (ix + 1) + '. ') + esc(s.title) + '</h3><p class="lead">' + esc(s.text) + '</p>';
       h += '<div class="net-row"><button type="button" class="primary" data-net-run="' + s.kind + '"' + (c.signing === 'none' || anyRunning || S.busy[s.kind] ? ' disabled' : '') + '>' + esc(s.btn) + '</button>';
       if (s.kind === 'profile') h += '<button type="button" data-net-run="profile-remove"' + (c.signing === 'none' || anyRunning ? ' disabled' : '') + ' title="Takes an unverified business link offline (a verified one is kept)">Remove unverified link</button>';
       if (s.kind === 'keys') h += '<button type="button" id="netDlKeys"' + (rows.some(function (r) { return r.hasKey; }) ? '' : ' disabled') + '>Download keys (JSON)</button>';
@@ -241,7 +248,7 @@ var NetworkPanel = (function () {
   ];
 
   function drawArtForm() {
-    var h = '<div class="net-step"><h3>5. Publish article</h3>' +
+    var h = '<div class="net-step"><h3>4. Publish article</h3>' +
       '<p class="lead">Signed by the Engine as this customer\'s <b>Verified Author</b> (step 2 must be done on each site). No API key. Each site screens the article, credits the author, and allows <b>one published article per author per day</b>: a second one that day is saved as a draft (&quot;daily limit&quot;). Send the same ref again the next day to publish it. Sending the same ref again always <b>edits</b> that article.</p>' +
       '<div class="net-opts" id="netAForm">';
     AFIELDS.forEach(function (f) { h += '<label style="display:block">' + esc(f[1]) + '<input type="text" id="netA_' + f[0] + '" style="width:100%"></label>'; });
@@ -377,7 +384,7 @@ var NetworkPanel = (function () {
     return '';
   }
   function autoHtml(st) {
-    var c = st.config || {}, rows = [].concat(st.ping || [], st.results ? [].concat(st.results.account || [], st.results.author || [], st.results.profile || [], st.results.keys || []) : []);
+    var c = st.config || {}, rows = S.only ? [].concat((st.results || {})[S.only] || []) : [].concat(st.ping || [], st.results ? [].concat(st.results.account || [], st.results.author || [], st.results.keys || []) : []);
     var pend = rows.filter(function (r) { return r.status === 'error' && r.nextRetryAt; });
     var rec = rows.filter(function (r) { return r.status !== 'error' && r.retries > 0; }).length;
     var h = '';

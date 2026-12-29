@@ -154,7 +154,7 @@
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
 <script src="profile-fields.js?v=20261223a"></script>
-<script src="network-panel.js?v=20261222d"></script>
+<script src="network-panel.js?v=20261229a"></script>
 <script src="network-settings.js?v=20261222d"></script>
 <script src="network-reports.js?v=20261229a"></script>
 <script>
@@ -1017,7 +1017,7 @@
     var hasL30 = r.sec.key === 'off-page' && r.sub && r.sub[0] === 'backlinks';
     if (hasL30) {
       html += '<div id="blPlan"></div>';
-      if (cust.backlinkPlan === 'business_profile') html += '<div id="l30Box"></div>';
+      if (cust.backlinkPlan === 'business_profile') html += '<div id="l30NetBox"></div><div id="l30Box"></div>';
       if (cust.backlinkPlan === 'guest_post' && cust.guestPostLayer) html += '<div id="l' + cust.guestPostLayer + 'Box"></div>';
       if (cust.backlinkPlan === 'backlinks_1000' || cust.backlinkPlan === 'backlinks_500') html += '<div id="b1000Box"></div>';
     }
@@ -1105,6 +1105,9 @@
     var cm = currentMonth(), box = document.getElementById('l30Box');
     if (!box || !cm) return;
     var cid = cust.id;
+    // The Business Profile publish / remove controls (network API) live here, in Layer 30. Drawn once per customer: the 3-second refresh below must not reset them.
+    var nb = document.getElementById('l30NetBox');
+    if (nb && typeof NetworkPanel !== 'undefined' && nb.getAttribute('data-cid') !== String(cid)) { nb.setAttribute('data-cid', String(cid)); NetworkPanel.render(nb, cust, api, 'profile'); }
     if (l30.timer) { clearTimeout(l30.timer); l30.timer = null; }
     if (l30.cid !== cid) { l30.cid = cid; l30.data = null; l30.msg = ''; }
     if (!l30.data) box.innerHTML = '<section class="card"><p class="muted">Loading Layer 30…</p></section>';
@@ -1167,7 +1170,7 @@
       '<button type="button" id="l30Check"' + (running || !d.linked ? ' disabled' : '') + '>' + (running ? (job.kind === 'google' ? 'Asking Google… ' : 'Checking… ') + job.done + ' / ' + job.total : 'Run checklist (all ' + d.linked + ' links)') + '</button> ' +
       '<button type="button" id="l30Google"' + (running || !d.linked ? ' disabled' : '') + ' title="One SerpApi search per link, only for links without a Google answer yet">Confirm in Google</button> ' +
       (sm.checked ? '<button type="button" id="l30Csv">Download report (CSV)</button> ' : '') +
-      '<a href="#profile/account" class="muted">Publish / update the Business Profile (Network card, Profile › Account)</a> <span class="muted" id="l30Msg">' + escapeHtml(l30.msg || '') + '</span></p>';
+      '<span class="muted">To publish, update or remove the links, use the "Business Profile link" section above.</span> <span class="muted" id="l30Msg">' + escapeHtml(l30.msg || '') + '</span></p>';
     if (job && job.error) h += '<p class="net-warn bad" style="margin:0 0 8px">' + escapeHtml(job.error) + '</p>';
     if (sm.checked) {
       h += '<h3 style="margin:10px 0 4px">Checklist report · ' + sm.checked + ' of ' + d.linked + ' links checked' + (sm.google.asked ? ' · Google index: ' + sm.google.indexed + ' indexed, ' + sm.google.notIndexed + ' not found' : '') + '</h3>' +
