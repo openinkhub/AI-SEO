@@ -21,7 +21,7 @@ export const AUTHOR_FIELDS: AuthorFieldDef[] = [
   { key: 'author_experience', label: 'Experience (e.g. 8 years in B2B marketing)', kind: 'text', required: true, from: 'Contact Person Experience' },
   { key: 'author_expertise', label: 'Expertise / topics (one per line)', kind: 'list', required: true, from: 'Contact Person Expertise' },
   { key: 'author_company', label: 'Works at (company name)', kind: 'text', required: true, from: 'Brand Name' },
-  { key: 'author_linkedin_url', label: 'LinkedIn profile (https://www.linkedin.com/in/...)', kind: 'text', required: true, from: 'Contact Person LinkedIn Profile' },
+  { key: 'author_linkedin_url', label: 'LinkedIn profile (optional, any linkedin.com link)', kind: 'text', required: false, from: 'Contact Person LinkedIn Profile' },
   { key: 'author_photo_url', label: 'Photo (https link to a JPG, PNG or WebP)', kind: 'photo', required: true, from: 'Contact Person Photo' },
 ];
 

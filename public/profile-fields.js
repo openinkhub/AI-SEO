@@ -55,7 +55,7 @@ var ProfileFields = (function () {
       ['contact_qualification', 'Contact Person Qualification'],
       ['contact_experience', 'Contact Person Experience (e.g. 8 years in B2B marketing)'],
       ['contact_expertise', 'Contact Person Expertise / Topics'],
-      ['contact_linkedin_url', 'Contact Person LinkedIn Profile (https://www.linkedin.com/in/...)'],
+      ['contact_linkedin_url', 'Contact Person LinkedIn Profile (optional, any linkedin.com link)'],
       ['contact_photo_url', 'Contact Person Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] },
     { title: 'Web & Keywords', fields: [
       ['domain', 'Primary Website'], ['target_page', 'Target Page'],
@@ -146,7 +146,7 @@ var ProfileFields = (function () {
     // from the Primary Contact fields (mandatory below) or are typed by the admin (Openink Network panel).
     'registration_status',
     // Primary contact details that also become the Verified Author (the admin can still override them in the Openink Network panel).
-    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
+    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   // Legal & Certifications: the section needs at least one field filled (a value, or NA).
@@ -163,7 +163,7 @@ var ProfileFields = (function () {
     'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
     'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
     'address_line_1', 'ownership', 'founded_year', 'team_size',
-    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
+    'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_photo_url',
     'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7'
   ];
   var NO_NA_KEYS = API_REQUIRED_KEYS;
@@ -189,7 +189,7 @@ var ProfileFields = (function () {
   // Short form (Guest Post / Backlinks 500 / 1000): Verified Author details + website pages + seed keywords, `slots` of each (repeats allowed, except 1000 Backlinks: all different).
   // Mirrors LIGHT_KEYS / validateLightProfile in src/customers/profile-required.ts.
   var LIGHT_KEYS = ['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
-    'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
+    'contact_experience', 'contact_expertise', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords'];
   // Guest Post plans also need the business classification and location (mirrors GUEST_EXTRA_KEYS on the server).
   var GUEST_EXTRA_KEYS = ['industry', 'business_domain', 'sector', 'primary_business_category', 'secondary_business_categories', 'business_model', 'service_area', 'areas_served', 'country', 'state', 'town'];
   var mode = 'full', slots = 6, guest = false, unique = false, tagline = true;
@@ -206,7 +206,7 @@ var ProfileFields = (function () {
     PROFILE_FIELD_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { by[f[0]] = f; }); });
     function pick(keys) { return keys.map(function (k) { return by[k]; }); }
     return [
-      { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility']) },
+      { title: 'Verified Author details (13 fields on the Openink network)', fields: pick(['brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_photo_url', 'content_responsibility']) },
       ].concat(guest ? [{ title: 'Business details (needed for your Guest Post author and business pages)', fields: pick(GUEST_EXTRA_KEYS) }] : []).concat([
       { title: 'Website pages', fields: [['target_pages', plural(slots, 'page link') + ' of your website we should build links to (one full https link per line; ' + (unique ? 'every page must be different' : 'the same page may be repeated') + '). Page 1 goes with keyword 1, page 2 with keyword 2, and so on']] },
       { title: 'Seed keywords', fields: [['seed_keywords', plural(slots, 'seed keyword') + ' (one per line; ' + (unique ? 'every keyword must be different' : 'the same keyword may be repeated') + '). Keyword 1 goes with page 1, keyword 2 with page 2, and so on']] }
@@ -261,7 +261,7 @@ var ProfileFields = (function () {
   var FORMAT_RULES = [
     { keys: ['contact_age_confirm'], test: function (t) { return t === 'adult'; }, msg: 'must be confirmed as adult' },
     { keys: ['contact_bio'], test: function (t) { return t.length >= 50 && t.length <= 1000; }, msg: 'must be 50-1,000 characters' },
-    { keys: ['contact_linkedin_url'], test: function (t) { return /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i.test(t); }, msg: 'must look like https://www.linkedin.com/in/...' },
+    { keys: ['contact_linkedin_url'], test: function (t) { return /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/\S+/i.test(t); }, msg: 'must be a https://www.linkedin.com/... profile link' },
     { keys: ['contact_photo_url'], test: function (t) { return /^https:\/\/\S+$/i.test(t); }, msg: 'must be an https link to a JPG, PNG or WebP image' }
   ];
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).

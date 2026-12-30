@@ -10,7 +10,7 @@ export const MANDATORY_KEYS = [
   // Required by the Openink network API (Business Profile): see API_REQUIRED_KEYS. The Verified Author details themselves are admin only: they come from the Primary Contact fields (contact_*, mandatory below) or are typed by the admin in Profile > Account > Openink Network.
   'registration_status',
   // Primary contact details that also become the Verified Author (the admin can still override them in the Openink Network panel).
-  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
+  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 // Legal & Certifications: at least one of these must be filled (a value, or NA).
@@ -26,7 +26,7 @@ export const API_REQUIRED_KEYS = [
   'business_about', 'tagline', 'seed_keywords', 'products_services', 'product_short_description', 'content_responsibility',
   'logo_url', 'brand_usps', 'mission_statement', 'brand_slogan', 'company_profile', 'domain', 'public_email', 'phone',
   'address_line_1', 'ownership', 'founded_year', 'team_size',
-  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url',
+  'contact_age_confirm', 'contact_bio', 'contact_qualification', 'contact_experience', 'contact_expertise', 'contact_photo_url',
   'founder_qa_1', 'founder_qa_2', 'founder_qa_3', 'founder_qa_4', 'founder_qa_5', 'founder_qa_6', 'founder_qa_7',
 ];
 const NO_NA_KEYS = API_REQUIRED_KEYS;
@@ -44,13 +44,14 @@ type Profile = Record<string, unknown>;
 
 // Primary Contact / Verified Author details: a value that is given must have the right shape (the contact_* ones are also mandatory above).
 // contact_* = filled by the customer (onboarding), author_* = filled by the admin (Openink Network panel).
-const LINKEDIN_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i;
+// The LinkedIn link is optional (decided 2026-12-30); when given, any https linkedin.com profile link is accepted (/in/, /pub/, ...).
+const LINKEDIN_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/\S+/i;
 export const FORMAT_RULES: { keys: string[]; test: (t: string) => boolean; msg: string }[] = [
   { keys: ['author_mobile'], test: (t) => /^\d{10}$/.test(t), msg: 'must be 10 digits, no country code' },
   { keys: ['author_phone_country'], test: (t) => /^\(?\+?\d{1,4}\)?$/.test(t.trim()), msg: 'must look like +91' },
   { keys: ['author_age_confirm', 'contact_age_confirm'], test: (t) => t === 'adult', msg: 'must be confirmed as adult' },
   { keys: ['author_bio', 'contact_bio'], test: (t) => t.length >= 50 && t.length <= 1000, msg: 'must be 50-1,000 characters' },
-  { keys: ['author_linkedin_url', 'contact_linkedin_url'], test: (t) => LINKEDIN_RE.test(t), msg: 'must look like https://www.linkedin.com/in/...' },
+  { keys: ['author_linkedin_url', 'contact_linkedin_url'], test: (t) => LINKEDIN_RE.test(t), msg: 'must be a https://www.linkedin.com/... profile link' },
   { keys: ['author_photo_url', 'contact_photo_url'], test: (t) => /^https:\/\/\S+$/i.test(t), msg: 'must be an https link to a JPG, PNG or WebP image' },
 ];
 const val = (p: Profile, k: string): string | string[] => {
@@ -128,7 +129,7 @@ export function validateProfile(profile: Profile, partial: boolean, tagline = tr
 // Mirrors LIGHT_KEYS / validateLight() in public/profile-fields.js.
 export const LIGHT_KEYS = [
   'brand_name', 'contact_person', 'contact_designation', 'contact_whatsapp', 'contact_age_confirm', 'contact_bio', 'contact_qualification',
-  'contact_experience', 'contact_expertise', 'contact_linkedin_url', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords',
+  'contact_experience', 'contact_expertise', 'contact_photo_url', 'content_responsibility', 'target_pages', 'seed_keywords',
 ];
 // Guest Post plans also need the business classification and location (the Openink network refuses NA for these): same checks as the full form.
 export const GUEST_EXTRA_KEYS = [
