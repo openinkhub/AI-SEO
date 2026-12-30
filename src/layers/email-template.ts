@@ -99,9 +99,9 @@ export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }):
   const shown = (l: ReportLink) => { const t = (l.title || l.host || l.url).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 89).trimEnd() + '\u2026' : t; };
   const list = links.length
     ? `<p style="margin:0 0 8px;font-size:14px;font-weight:700;color:${C.ink}">The ${links.length} links in the report</p>` +
-      links.map((l) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5"><a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('') + '<div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>'
+      links.map((l, i) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5;color:${C.slate}">${i + 1}. ${esc(l.label)} \u00b7 <a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('') + '<div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>'
     : '';
-  const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
+  const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${l.label} \u00b7 ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
   const head = `<tr><td class="pad" style="padding:22px 32px 6px;font-family:${FONT}"><a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a></td></tr>`;
   const main =
     `<tr><td class="pad" style="padding:18px 32px 26px;font-family:${FONT};font-size:16px;line-height:1.7;color:${C.slate}">` +
