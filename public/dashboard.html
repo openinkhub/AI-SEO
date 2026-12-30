@@ -4547,6 +4547,7 @@
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
       '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emLinkCp">Copy live link</button> <button type="button" id="emLinkOpen">Open live page</button> <button type="button" id="emLinkNew">New link</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>' +
       '<div class="card" id="emTplCard"><div class="page-head" style="margin-bottom:6px"><h2>Email templates</h2></div><div id="emTpl"><p class="muted">Loading\u2026</p></div></div>' +
+      '<div class="card" id="emCampCard"><div class="page-head" style="margin-bottom:6px"><h2>Campaigns (sending and tracking)</h2></div><div id="emCamp"><p class="muted">Loading\u2026</p></div></div>' +
       '<div class="card" id="emDirCard"><div class="page-head" style="margin-bottom:6px"><h2>Contact directory</h2></div><div id="emDir"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
@@ -4615,8 +4616,92 @@
       }).catch(function(e){ setTop(e.message); }).then(function(){ var b2 = document.getElementById('emSnap'); if (b2) b2.disabled = false; });
     });
     emTplInit();
+    emCampInit();
     emDirInit();
     load();
+  }
+  // Campaigns: send a template to a directory category under the sending rule, with tracking (opens, clicks, unsubscribes, bounces).
+  var emCampSel = 0, emCampPage = 1;
+  function emCampInit() { emCampSel = 0; emCampPage = 1; emCampLoad(); }
+  function emCampLoad() {
+    var p = emCampSel ? api('/email-marketing/campaigns/' + emCampSel + '?page=' + emCampPage).then(emCampDetail) : api('/email-marketing/campaigns').then(emCampList);
+    return p.catch(function(e){ var el = document.getElementById('emCamp'); if (el) el.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
+  }
+  function emCampMsg(m) { var e = document.getElementById('emCampMsg'); if (e) e.textContent = m; }
+  function emCampRule(r) {
+    return 'Sending rule: ' + r.perMailboxPerDay + ' mails per mailbox per day (' + (r.perMailboxPerDay * r.senders.length) + ' in all from ' + escapeHtml(r.senders.join(' and ')) + '), one at a time, a few minutes apart, between ' + r.windowStart + ' and ' + r.windowEnd + ' India time, Monday to Saturday. Unsubscribed and bounced addresses are never mailed again.';
+  }
+  function emCampTile(v, l, tip) { return '<div title="' + escapeHtml(tip || '') + '" style="border:1px solid #E3E8F1;border-radius:8px;padding:6px 12px;min-width:84px;text-align:center"><div style="font-size:20px;font-weight:700;color:#12264A">' + v + '</div><div class="muted" style="font-size:11px">' + escapeHtml(l) + '</div></div>'; }
+  function emCampStatus(s) { var c = s === 'running' ? '#2E7D4F' : s === 'paused' ? '#B26A00' : s === 'done' ? '#12264A' : '#5F6F8C'; return '<b style="color:' + c + '">' + escapeHtml(s) + '</b>'; }
+  function emCampList(d) {
+    var el = document.getElementById('emCamp'); if (!el) return;
+    var keep = document.getElementById('emCampMsg') ? document.getElementById('emCampMsg').textContent : '';
+    var h = '<p class="muted" style="margin:0 0 10px;font-size:12px">' + emCampRule(d.rule) + '</p>' +
+      '<p style="margin:0 0 10px"><input type="text" id="emCampName" placeholder="Campaign name, e.g. Startup mails - company addresses" style="min-width:320px"> ' +
+      '<select id="emCampAud"><option value="company">Startup: company e-mail addresses only</option><option value="all">Startup: all addresses (Gmail etc. too)</option></select> ' +
+      '<button type="button" id="emCampNew">New campaign</button> <span class="muted" id="emCampMsg">' + escapeHtml(keep) + '</span></p>';
+    if (!d.campaigns.length) h += '<p class="muted">No campaign yet. Create one, send a test mail to yourself, then press Start.</p>';
+    else h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th>Sent</th><th>Waiting</th><th>Opened</th><th>Clicked</th><th>Unsubscribed</th><th>Bounced</th><th></th></tr></thead><tbody>' +
+      d.campaigns.map(function(c){ var s = c.stats; return '<tr><td>' + escapeHtml(c.name) + '</td><td>' + emCampStatus(c.status) + '</td><td>' + s.sent.toLocaleString() + '</td><td>' + s.queued.toLocaleString() + '</td><td>' + s.opened.toLocaleString() + '</td><td>' + s.clicked.toLocaleString() + '</td><td>' + s.unsubscribed.toLocaleString() + '</td><td>' + s.bounced.toLocaleString() + '</td><td><button type="button" data-open="' + c.id + '">Open</button></td></tr>'; }).join('') + '</tbody></table></div>';
+    el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-open]'), function(b){ b.addEventListener('click', function(){ emCampSel = Number(b.getAttribute('data-open')); emCampPage = 1; emCampLoad(); }); });
+    document.getElementById('emCampNew').addEventListener('click', function(){
+      var name = document.getElementById('emCampName').value.trim(); if (name.length < 3) { emCampMsg('Give the campaign a name first.'); return; }
+      api('/email-marketing/campaigns', { method: 'POST', body: { name: name, audience: document.getElementById('emCampAud').value } }).then(function(c){ emCampSel = c.id; emCampPage = 1; emCampLoad(); }).catch(function(e){ emCampMsg(e.message); });
+    });
+  }
+  function emCampDetail(d) {
+    var el = document.getElementById('emCamp'); if (!el) return;
+    var keep = document.getElementById('emCampMsg') ? document.getElementById('emCampMsg').textContent : '';
+    var c = d.campaign, s = d.stats, pct = function(n){ return s.sent ? ' (' + Math.round(n * 1000 / s.sent) / 10 + '%)' : ''; };
+    var h = '<p style="margin:0 0 8px"><button type="button" id="emCampBack">\u2190 All campaigns</button> <b>' + escapeHtml(c.name) + '</b> \u00b7 ' + emCampStatus(c.status) + ' \u00b7 <span class="muted">' + (c.audience === 'company' ? 'company addresses only' : 'all addresses') + ' \u00b7 ' + c.perMailboxPerDay + ' per mailbox per day</span></p>' +
+      '<p class="muted" style="margin:0 0 10px;font-size:12px">' + emCampRule(d.rule) + '</p>';
+    if (c.lastError) h += '<p class="net-warn bad">Stopped: ' + escapeHtml(c.lastError) + ' Fix the cause, then press Resume.</p>';
+    h += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px">' +
+      emCampTile(s.total.toLocaleString(), 'Recipients') + emCampTile(s.sent.toLocaleString(), 'Sent') + emCampTile(s.sentToday.toLocaleString(), 'Sent today', 'Counted from midnight India time') + emCampTile(s.queued.toLocaleString(), 'Waiting') +
+      emCampTile(s.opened.toLocaleString() + pct(s.opened), 'Opened', 'Approximate: some mail programs hide or pre-load pictures') + emCampTile(s.clicked.toLocaleString() + pct(s.clicked), 'Clicked', 'Security scanners can add a few clicks') +
+      emCampTile(s.unsubscribed.toLocaleString(), 'Unsubscribed') + emCampTile(s.bounced.toLocaleString(), 'Bounced', 'The mail server refused the address') + emCampTile(s.failed.toLocaleString(), 'Failed') + '</div>' +
+      '<p style="margin:0 0 10px"><button type="button" id="emCampTest">Send test mail to ceo@epanipuricart.com</button> ' +
+      (c.status === 'draft' ? '<button type="button" id="emCampStart">Start campaign (' + (d.eligible == null ? '?' : d.eligible.toLocaleString()) + ' recipients)</button> ' : '') +
+      (c.status === 'running' ? '<button type="button" id="emCampPause">Pause</button> ' : '') + (c.status === 'paused' ? '<button type="button" id="emCampResume">Resume</button> ' : '') +
+      '<button type="button" id="emCampRefresh">Refresh</button> <button type="button" id="emCampXls">Download Excel</button> <span class="muted" id="emCampMsg">' + escapeHtml(keep) + '</span></p>';
+    if (d.linkClicks.length) h += '<p style="margin:10px 0 4px"><b>Clicks by link</b></p><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Link</th><th>Clicks</th><th>People</th></tr></thead><tbody>' + d.linkClicks.map(function(x){ return '<tr><td>' + escapeHtml(x.url) + '</td><td>' + x.clicks + '</td><td>' + x.people + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    if (d.items.length) {
+      var t = function(x){ return x ? escapeHtml(String(x).slice(0, 16).replace('T', ' ')) : ''; };
+      h += '<p style="margin:10px 0 4px"><b>Recipients</b> <span class="muted">(times in UTC)</span></p><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Email</th><th>Status</th><th>Sent from</th><th>Sent</th><th>Opens</th><th>Clicks</th><th>Unsubscribed</th><th>Note</th></tr></thead><tbody>' +
+        d.items.map(function(i){ return '<tr><td>' + escapeHtml(i.email) + '</td><td>' + escapeHtml(i.status) + '</td><td>' + escapeHtml(i.sender || '') + '</td><td>' + t(i.sentAt) + '</td><td>' + (i.opens || '') + '</td><td>' + (i.clicks || '') + '</td><td>' + t(i.unsubscribedAt) + '</td><td>' + escapeHtml(i.error || '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<p style="margin:8px 0 0"><button type="button" id="emCampPrev"' + (d.page <= 1 ? ' disabled' : '') + '>Previous</button> Page ' + d.page + ' of ' + d.pages + ' <button type="button" id="emCampNext"' + (d.page >= d.pages ? ' disabled' : '') + '>Next</button></p>';
+    }
+    el.innerHTML = h;
+    var on = function(id, fn){ var b = document.getElementById(id); if (b) b.addEventListener('click', fn); };
+    var act = function(path, busy, ok, confirmText){
+      if (confirmText && !window.confirm(confirmText)) return;
+      emCampMsg(busy);
+      api('/email-marketing/campaigns/' + c.id + '/' + path, { method: 'POST', body: {} }).then(function(){ return emCampLoad().then(function(){ emCampMsg(ok); }); }).catch(function(e){ emCampMsg(e.message); });
+    };
+    on('emCampBack', function(){ emCampSel = 0; emCampLoad(); });
+    on('emCampRefresh', function(){ emCampLoad(); });
+    on('emCampPrev', function(){ emCampPage--; emCampLoad(); });
+    on('emCampNext', function(){ emCampPage++; emCampLoad(); });
+    on('emCampTest', function(){ emTestMail('startup', emCampMsg); });
+    on('emCampStart', function(){ act('start', 'Starting\u2026', 'Campaign started. It sends by itself inside the daily window.', 'Start this campaign now? ' + (d.eligible || 0).toLocaleString() + ' addresses are queued and mailed ' + c.perMailboxPerDay + ' per mailbox per day inside the window. You can pause at any time.'); });
+    on('emCampPause', function(){ act('pause', 'Pausing\u2026', 'Paused.'); });
+    on('emCampResume', function(){ act('resume', 'Resuming\u2026', 'Resumed.'); });
+    on('emCampXls', function(){
+      emCampMsg('Building the Excel\u2026');
+      fetch('/api/v1/email-marketing/campaigns/' + c.id + '/export', { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+        if (!res.ok) return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(j.message || ('HTTP ' + res.status)); });
+        var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || 'campaign.xlsx';
+        return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); emCampMsg('Downloaded ' + fn); });
+      }).catch(function(e){ emCampMsg(e.message); });
+    });
+  }
+  // The built-in test address (ceo@epanipuricart.com) for every category: one mail from each sending mailbox, no tracking, no contact touched.
+  function emTestMail(category, say) {
+    say('Sending the ' + category + ' test mail\u2026');
+    api('/email-marketing/campaigns/test/' + encodeURIComponent(category), { method: 'POST', body: {} }).then(function(r){
+      say('Test mail to ' + r.to + ': ' + r.results.map(function(x){ return x.sender + ' ' + (x.ok ? 'sent \u2713' : 'FAILED (' + x.error + ')'); }).join(' | '));
+    }).catch(function(e){ say(e.message); });
   }
   // Email template for Startup contacts: the permanent live report link is inserted; copy the HTML into your mail program.
   function emTplInit() {
@@ -4630,12 +4715,14 @@
       el.innerHTML = '<p style="margin:0 0 8px"><b>Startup</b> \u00b7 one paragraph on our services and why they matter, the live report link to review, and the Openink Hub footer.</p>' +
         '<p style="margin:0 0 8px"><span class="muted">Subject:</span> ' + escapeHtml(t.subject) + '</p>' +
         '<p style="margin:0 0 10px"><button type="button" id="emTplSub">Copy subject</button> <button type="button" id="emTplHtml">Copy HTML</button> <button type="button" id="emTplText">Copy plain text</button> <span class="muted" id="emTplMsg"></span></p>' +
+        '<p style="margin:0 0 10px"><span class="muted">Test mail to ceo@epanipuricart.com (one from each sending mailbox):</span> <button type="button" data-test="startup">Send test mail: Startup</button> <button type="button" data-test="investor">Send test mail: Investor</button> <button type="button" data-test="incubator">Send test mail: Incubator</button></p>' +
         '<iframe id="emTplFrame" sandbox="" style="width:100%;height:760px;border:1px solid #E3E8F1;border-radius:8px;background:#fff"></iframe>' +
         '<p class="muted" style="margin:8px 0 0;font-size:12px">The report link is your permanent live link, so the report always shows the latest links and checks. Paste the HTML into the HTML source of your mail program (the same way as the report email).</p>';
       document.getElementById('emTplFrame').srcdoc = t.html;
       document.getElementById('emTplSub').addEventListener('click', function(){ cp(t.subject, 'Subject'); });
       document.getElementById('emTplHtml').addEventListener('click', function(){ cp(t.html, 'HTML'); });
       document.getElementById('emTplText').addEventListener('click', function(){ cp(t.text, 'Plain text'); });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-test]'), function(b){ b.addEventListener('click', function(){ emTestMail(b.getAttribute('data-test'), function(m){ var e = document.getElementById('emTplMsg'); if (e) e.textContent = m; }); }); });
     }).catch(function(e){ el.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
   }
   // Contact directory: Investor / Incubator / Startup, filled and updated by Excel upload (add new, update by email, nothing deleted).
@@ -4652,12 +4739,13 @@
     var h = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px">' + ['Investor', 'Incubator', 'Startup'].map(tile).join('') + '</div>' +
       '<p style="margin:0 0 8px">Upload Excel for <select id="emDirCat"><option value="">each sheet / group column</option><option>Investor</option><option>Incubator</option><option>Startup</option></select> ' +
       '<input type="file" id="emDirFile" accept=".xlsx"> <button type="button" id="emDirUp">Upload</button> <button type="button" id="emDirDl">Download Excel</button> <span class="muted" id="emDirMsg">' + escapeHtml(keep) + '</span></p>' +
+      (d.suppressed && (d.suppressed.unsubscribed || d.suppressed.bounced) ? '<p class="muted" style="margin:0 0 8px;font-size:12px">Never mailed again: ' + d.suppressed.unsubscribed.toLocaleString() + ' unsubscribed, ' + d.suppressed.bounced.toLocaleString() + ' bounced. An upload does not bring them back.</p>' : '') +
       '<p class="muted" style="margin:0 0 10px;font-size:12px">Columns: email, name, phone (and optionally group: Investor / Incubator / Startup). New addresses are added, an address already in the directory is updated, nothing is deleted. Sheets that are not one of the three (e.g. SEO prospects) are skipped.</p>' +
       '<p style="margin:0 0 8px"><input type="search" id="emDirQ" placeholder="Search email, name or phone" value="' + escapeHtml(emDirState.q) + '" style="min-width:260px"> <button type="button" id="emDirGo">Search</button> ' + (emDirState.category ? '<button type="button" id="emDirAll">Show all categories</button> ' : '') + '<span class="muted">' + d.total.toLocaleString() + ' contact' + (d.total === 1 ? '' : 's') + (emDirState.category ? ' in ' + emDirState.category : '') + (d.lastUpdated ? ' \u00b7 last change ' + escapeHtml(String(d.lastUpdated).slice(0, 16).replace('T', ' ')) : '') + '</span></p>';
     if (!d.total) h += '<p class="muted">No contacts yet. Upload the Excel list to fill the directory.</p>';
     else {
-      h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Email</th><th>Name</th><th>Phone</th><th>Category</th><th>Mailbox</th></tr></thead><tbody>' +
-        d.items.map(function(i){ return '<tr><td>' + escapeHtml(i.email) + '</td><td>' + escapeHtml(i.name || '') + '</td><td>' + escapeHtml(i.phone || '') + '</td><td>' + escapeHtml(i.category) + '</td><td>' + (i.mailbox === 'personal' ? 'Gmail etc.' : 'Company') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Email</th><th>Name</th><th>Phone</th><th>Category</th><th>Mailbox</th><th>Status</th></tr></thead><tbody>' +
+        d.items.map(function(i){ return '<tr><td>' + escapeHtml(i.email) + '</td><td>' + escapeHtml(i.name || '') + '</td><td>' + escapeHtml(i.phone || '') + '</td><td>' + escapeHtml(i.category) + '</td><td>' + (i.mailbox === 'personal' ? 'Gmail etc.' : 'Company') + '</td><td>' + (i.status && i.status !== 'active' ? '<b style="color:#B3261E">' + escapeHtml(i.status) + '</b>' : 'active') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
         '<p style="margin:8px 0 0"><button type="button" id="emDirPrev"' + (d.page <= 1 ? ' disabled' : '') + '>Previous</button> Page ' + d.page + ' of ' + d.pages + ' <button type="button" id="emDirNext"' + (d.page >= d.pages ? ' disabled' : '') + '>Next</button></p>';
     }
     el.innerHTML = h;

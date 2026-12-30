@@ -74,6 +74,38 @@ export class EmailService {
     return list.length ? list : ['info@openinkhub.blog', 'info@openinkhub.cloud'];
   }
 
+  /** The mailboxes of the rule, in their configured order. */
+  senderAddresses(): string[] { return this.senders(); }
+
+  /**
+   * One marketing / campaign mail from a chosen mailbox (the campaign keeps the per-mailbox daily count, so there is no fallback here).
+   * permanent = the server refused the recipient address itself (user unknown, invalid); auth = the mailbox login failed.
+   */
+  async sendMarketing(o: { to: string; subject: string; html: string; text: string; sender: string; unsubscribeUrl?: string }): Promise<{ ok: boolean; error?: string; permanent?: boolean; auth?: boolean }> {
+    if (!this.isConfigured()) return { ok: false, error: 'SMTP_HOST/SMTP_PASS not configured' };
+    try {
+      await this.transportFor(o.sender).sendMail({
+        from: { name: this.fromName(), address: o.sender },
+        to: o.to,
+        replyTo: this.replyToAddress(),
+        subject: o.subject,
+        html: o.html,
+        text: o.text,
+        headers: o.unsubscribeUrl ? { 'List-Unsubscribe': `<${o.unsubscribeUrl}>, <mailto:info@openinkhub.io?subject=Unsubscribe>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
+      });
+      this.logger.log(`Campaign mail sent to ${o.to} from ${o.sender}`);
+      return { ok: true };
+    } catch (err: any) {
+      const code = Number(err?.responseCode) || 0;
+      const auth = err?.code === 'EAUTH' || code === 535;
+      const refused = String(err?.command || '') === 'RCPT TO' || err?.code === 'EENVELOPE' || (Array.isArray(err?.rejected) && err.rejected.length > 0);
+      const permanent = !auth && refused && [550, 551, 553].includes(code);
+      const msg = String(err?.response || err?.message || err).replace(/\s+/g, ' ').slice(0, 250);
+      this.logger.error(`Campaign mail to ${o.to} from ${o.sender} failed: ${msg}`);
+      return { ok: false, error: msg, permanent, auth };
+    }
+  }
+
   private fromName(): string {
     return (this.config.get<string>('SMTP_FROM_NAME') || '').replace(/["<>\r\n]/g, ' ').replace(/\s+/g, ' ').trim() || 'Openink Hub Network';
   }

@@ -61,7 +61,9 @@ export class EmailDirectoryService {
     const pages = Math.max(1, Math.ceil(total / size));
     const p = Math.min(Math.max(1, Math.floor(page) || 1), pages);
     const items = await qb.orderBy('c.category', 'ASC').addOrderBy('c.email', 'ASC').skip((p - 1) * size).take(size).getMany();
-    return { counts, lastUpdated: last?.at || null, page: p, pages, total, items: items.map((i) => ({ id: i.id, email: i.email, category: i.category, name: i.name, phone: i.phone, mailbox: i.mailbox, updatedAt: i.updatedAt })) };
+    const sup: { status: string; n: string }[] = await this.repo.createQueryBuilder('c').select('c.status', 'status').addSelect('COUNT(*)', 'n').where("c.status <> 'active'").groupBy('c.status').getRawMany();
+    const suppressed = { unsubscribed: 0, bounced: 0 }; for (const r of sup) if (r.status in suppressed) (suppressed as any)[r.status] = Number(r.n) || 0;
+    return { counts, suppressed, lastUpdated: last?.at || null, page: p, pages, total, items: items.map((i) => ({ id: i.id, email: i.email, category: i.category, name: i.name, phone: i.phone, mailbox: i.mailbox, status: i.status, updatedAt: i.updatedAt })) };
   }
 
   /** Reads the workbook (one sheet per group, or a "group" column) and adds / updates the contacts. `forced` puts every row into one category. */

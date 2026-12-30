@@ -10,6 +10,9 @@ export class EmailContact {
   @Column({ type: 'varchar', length: 60, nullable: true }) phone: string | null;
   // 'personal' (Gmail, Yahoo, Outlook ...) or 'company' (own domain), worked out from the address.
   @Column({ type: 'varchar', length: 10, default: 'company' }) mailbox: string;
+  // 'active' | 'unsubscribed' | 'bounced': an upload never reactivates an address that unsubscribed or bounced.
+  @Index() @Column({ type: 'varchar', length: 15, default: 'active' }) status: string;
+  @Column({ type: 'datetime', nullable: true }) statusAt: Date | null;
   @CreateDateColumn() createdAt: Date;
   @UpdateDateColumn() updatedAt: Date;
 }
