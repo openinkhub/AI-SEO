@@ -1,15 +1,17 @@
-import { Body, Controller, Get, Header, NotFoundException, Param, Post, StreamableFile, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Post, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { EmailMarketingService } from './email-marketing.service';
 import { EmailReportService } from './email-report.service';
 import { EmailShareService } from './email-share.service';
+import { EmailDirectoryService } from './email-directory.service';
 
 // Admin only: the five links for email marketing (Business Profile, Guest Post, 2 Admin Published Articles, Editorial Article), each with its SEO audit,
 // a saved Google snapshot (one SerpApi search per link, on request) and one branded PDF report.
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/email-marketing')
 export class EmailMarketingController {
-  constructor(private readonly service: EmailMarketingService, private readonly report: EmailReportService, private readonly share: EmailShareService) {}
+  constructor(private readonly service: EmailMarketingService, private readonly report: EmailReportService, private readonly share: EmailShareService, private readonly dir: EmailDirectoryService) {}
 
   @Get('urls')
   urls() { return this.service.urls(); }
@@ -30,6 +32,23 @@ export class EmailMarketingController {
   async pdf() {
     const f = await this.report.build();
     return new StreamableFile(f.buffer, { type: 'application/pdf', disposition: `attachment; filename="${f.filename}"` });
+  }
+
+  // Contact directory (Investor / Incubator / Startup): counts and one page of contacts, Excel upload (add / update by email) and Excel download.
+  @Get('directory')
+  directory(@Query('category') category?: string, @Query('q') q?: string, @Query('page') page?: string) { return this.dir.overview(category, q, Number(page) || 1); }
+
+  @Post('directory/upload')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 } }))
+  directoryUpload(@UploadedFile() file: Express.Multer.File, @Query('category') category?: string) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the Excel file (.xlsx).');
+    return this.dir.importWorkbook(file.buffer, category);
+  }
+
+  @Get('directory/export')
+  async directoryExport(@Query('category') category?: string) {
+    const f = await this.dir.exportXlsx(category);
+    return new StreamableFile(f.buffer, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="${f.filename}"` });
   }
 
   // The permanent live link of the report (created on first use) and a new link that switches the old one off.

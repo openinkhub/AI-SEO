@@ -4545,7 +4545,8 @@
     page.innerHTML = pageHead('Email Marketing', 'Indexed links on different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
-      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emLinkCp">Copy live link</button> <button type="button" id="emLinkOpen">Open live page</button> <button type="button" id="emLinkNew">New link</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emLinkCp">Copy live link</button> <button type="button" id="emLinkOpen">Open live page</button> <button type="button" id="emLinkNew">New link</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>' +
+      '<div class="card" id="emDirCard"><div class="page-head" style="margin-bottom:6px"><h2>Contact directory</h2></div><div id="emDir"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
       return api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
@@ -4612,7 +4613,58 @@
         setTop(bad ? bad + ' snapshot(s) failed: see the message below.' : 'Snapshots saved \u2713');
       }).catch(function(e){ setTop(e.message); }).then(function(){ var b2 = document.getElementById('emSnap'); if (b2) b2.disabled = false; });
     });
+    emDirInit();
     load();
+  }
+  // Contact directory: Investor / Incubator / Startup, filled and updated by Excel upload (add new, update by email, nothing deleted).
+  var emDirState = { category: '', q: '', page: 1 };
+  function emDirInit() { emDirState = { category: '', q: '', page: 1 }; emDirLoad(); }
+  function emDirLoad() {
+    var qs = '?page=' + emDirState.page + (emDirState.category ? '&category=' + encodeURIComponent(emDirState.category) : '') + (emDirState.q ? '&q=' + encodeURIComponent(emDirState.q) : '');
+    return api('/email-marketing/directory' + qs).then(emDirDraw).catch(function(e){ var el = document.getElementById('emDir'); if (el) el.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
+  }
+  function emDirDraw(d) {
+    var el = document.getElementById('emDir'); if (!el) return;
+    var keep = document.getElementById('emDirMsg') ? document.getElementById('emDirMsg').textContent : '';
+    var tile = function(k){ var c = d.counts[k]; var sel = emDirState.category === k; return '<div data-cat="' + k + '" style="cursor:pointer;border:1px solid ' + (sel ? '#B8863B' : '#E3E8F1') + ';background:' + (sel ? '#FBF5EA' : '#fff') + ';border-radius:8px;padding:8px 16px;min-width:130px;text-align:center"><div style="font-size:22px;font-weight:700;color:#12264A">' + c.total.toLocaleString() + '</div><div>' + k + '</div>' + (k === 'Startup' ? '<div class="muted" style="font-size:11px">' + c.company.toLocaleString() + ' company \u00b7 ' + c.personal.toLocaleString() + ' Gmail etc.</div>' : '') + '</div>'; };
+    var h = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px">' + ['Investor', 'Incubator', 'Startup'].map(tile).join('') + '</div>' +
+      '<p style="margin:0 0 8px">Upload Excel for <select id="emDirCat"><option value="">each sheet / group column</option><option>Investor</option><option>Incubator</option><option>Startup</option></select> ' +
+      '<input type="file" id="emDirFile" accept=".xlsx"> <button type="button" id="emDirUp">Upload</button> <button type="button" id="emDirDl">Download Excel</button> <span class="muted" id="emDirMsg">' + escapeHtml(keep) + '</span></p>' +
+      '<p class="muted" style="margin:0 0 10px;font-size:12px">Columns: email, name, phone (and optionally group: Investor / Incubator / Startup). New addresses are added, an address already in the directory is updated, nothing is deleted. Sheets that are not one of the three (e.g. SEO prospects) are skipped.</p>' +
+      '<p style="margin:0 0 8px"><input type="search" id="emDirQ" placeholder="Search email, name or phone" value="' + escapeHtml(emDirState.q) + '" style="min-width:260px"> <button type="button" id="emDirGo">Search</button> ' + (emDirState.category ? '<button type="button" id="emDirAll">Show all categories</button> ' : '') + '<span class="muted">' + d.total.toLocaleString() + ' contact' + (d.total === 1 ? '' : 's') + (emDirState.category ? ' in ' + emDirState.category : '') + (d.lastUpdated ? ' \u00b7 last change ' + escapeHtml(String(d.lastUpdated).slice(0, 16).replace('T', ' ')) : '') + '</span></p>';
+    if (!d.total) h += '<p class="muted">No contacts yet. Upload the Excel list to fill the directory.</p>';
+    else {
+      h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Email</th><th>Name</th><th>Phone</th><th>Category</th><th>Mailbox</th></tr></thead><tbody>' +
+        d.items.map(function(i){ return '<tr><td>' + escapeHtml(i.email) + '</td><td>' + escapeHtml(i.name || '') + '</td><td>' + escapeHtml(i.phone || '') + '</td><td>' + escapeHtml(i.category) + '</td><td>' + (i.mailbox === 'personal' ? 'Gmail etc.' : 'Company') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<p style="margin:8px 0 0"><button type="button" id="emDirPrev"' + (d.page <= 1 ? ' disabled' : '') + '>Previous</button> Page ' + d.page + ' of ' + d.pages + ' <button type="button" id="emDirNext"' + (d.page >= d.pages ? ' disabled' : '') + '>Next</button></p>';
+    }
+    el.innerHTML = h;
+    var msg = function(m){ var e = document.getElementById('emDirMsg'); if (e) e.textContent = m; };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-cat]'), function(t){ t.addEventListener('click', function(){ var k = t.getAttribute('data-cat'); emDirState.category = emDirState.category === k ? '' : k; emDirState.page = 1; emDirLoad(); }); });
+    var go = function(){ emDirState.q = document.getElementById('emDirQ').value.trim(); emDirState.page = 1; emDirLoad(); };
+    document.getElementById('emDirGo').addEventListener('click', go);
+    document.getElementById('emDirQ').addEventListener('keydown', function(ev){ if (ev.key === 'Enter') go(); });
+    var all = document.getElementById('emDirAll'); if (all) all.addEventListener('click', function(){ emDirState.category = ''; emDirState.page = 1; emDirLoad(); });
+    var pv = document.getElementById('emDirPrev'), nx = document.getElementById('emDirNext');
+    if (pv) pv.addEventListener('click', function(){ emDirState.page--; emDirLoad(); });
+    if (nx) nx.addEventListener('click', function(){ emDirState.page++; emDirLoad(); });
+    document.getElementById('emDirUp').addEventListener('click', function(){
+      var f = document.getElementById('emDirFile').files[0]; if (!f) { msg('Choose the Excel file first.'); return; }
+      var cat = document.getElementById('emDirCat').value, btn = document.getElementById('emDirUp'); btn.disabled = true; msg('Uploading\u2026');
+      var fd = new FormData(); fd.append('file', f, f.name);
+      api('/email-marketing/directory/upload' + (cat ? '?category=' + encodeURIComponent(cat) : ''), { method: 'POST', body: fd }).then(function(r){
+        var m = 'Done: ' + r.added + ' added, ' + r.updated + ' updated, ' + r.unchanged + ' unchanged' + (r.moved ? ', ' + r.moved + ' moved to another category' : '') + (r.invalid ? ', ' + r.invalid + ' invalid address(es) skipped' : '') + (r.duplicatesInFile ? ', ' + r.duplicatesInFile + ' repeated in the file' : '') + (r.skipped.length ? '. Skipped: ' + r.skipped.map(function(s){ return s.label + ' (' + s.rows + ')'; }).join(', ') : '') + '.';
+        return emDirLoad().then(function(){ var e = document.getElementById('emDirMsg'); if (e) e.textContent = m; });
+      }).catch(function(e){ btn.disabled = false; msg(e.message); });
+    });
+    document.getElementById('emDirDl').addEventListener('click', function(){
+      msg('Building the Excel\u2026');
+      fetch('/api/v1/email-marketing/directory/export' + (emDirState.category ? '?category=' + encodeURIComponent(emDirState.category) : ''), { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
+        if (!res.ok) return res.json().catch(function(){ return {}; }).then(function(j){ throw new Error(j.message || ('HTTP ' + res.status)); });
+        var fn = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || 'email-directory.xlsx';
+        return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); msg('Downloaded ' + fn); });
+      }).catch(function(e){ msg(e.message); });
+    });
   }
   function drawEmailMarketing(d) {
     window.emData = d;
