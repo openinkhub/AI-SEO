@@ -3,6 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Layer31Post } from './layer31.entities';
 import { EmailSnapshot } from './email-snapshot.entity';
+import { EmailPageSpeed } from './email-pagespeed.entity';
+import { scoreCards, ScoreCards } from './email-score';
+import { runPageSpeed } from '../customer-apis/pagespeed';
 import { IndexStatusService } from '../network/index-status.service';
 import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
@@ -39,12 +42,19 @@ export interface Audit {
   live: { status: number | null; noindex: boolean | null; canonicalOk: boolean | null; h1: number | null; schema: string[] };
   links: { total: number; broken: number; internal: number; external: number; dofollow: number };
   published: string; modified: string; checkedAt: string;
+  // SEO / AEO / GEO / AIO cards and the E-E-A-T score, worked out from this audit's checks
+  cards: ScoreCards | null;
+}
+export interface PageSpeedOut {
+  url: string; capturedAt: string; strategy: string;
+  scores: { performance: number | null; accessibility: number | null; bestPractices: number | null; seo: number | null };
+  metrics: { label: string; value: string }[];
 }
 export interface Snapshot {
   url: string; capturedAt: string; query: string; found: boolean; position: number | null; title: string; link: string; displayedLink: string;
   snippet: string; totalResults: number | null; googleUrl: string; results: { position: number; title: string; link: string; snippet: string }[]; error: string;
 }
-export interface PickOut { slot: number; type: PickType; label: string; candidates: number; pick: Pick | null; audit: Audit | null; snapshot: Snapshot | null; }
+export interface PickOut { slot: number; type: PickType; label: string; candidates: number; pick: Pick | null; audit: Audit | null; snapshot: Snapshot | null; pagespeed: PageSpeedOut | null; }
 
 // Email marketing (admin, all customers): FIVE links - Business Profile and Guest Post from the top main sites, the two Admin Published Articles and the Editorial Article from the own domains (openinkhub.io, openinkhub.cloud, seedtosearch.blog) - taken from the indexing list - Business Profile, Guest Post, two Admin Published Articles and one Editorial
 // Article (the admin's own articles on the network sites) - each on a DIFFERENT main site. Only Google-indexed links on the top 20 main sites with DA 40+; a site
@@ -55,6 +65,7 @@ export class EmailMarketingService {
   constructor(
     @InjectRepository(Layer31Post) private readonly posts: Repository<Layer31Post>,
     @InjectRepository(EmailSnapshot) private readonly snaps: Repository<EmailSnapshot>,
+    @InjectRepository(EmailPageSpeed) private readonly pspeed: Repository<EmailPageSpeed>,
     private readonly indexing: IndexStatusService,
     private readonly metrics: SiteMetricsService,
     private readonly globalApis: GlobalApisService,
@@ -125,14 +136,17 @@ export class EmailMarketingService {
       picks.push({
         slot: i + 1, type: s.type, label: s.label, candidates: list.length,
         pick: c ? { url: c.url, host: c.host, name: top.get(c.host)?.name || masterItems.get(c.host)?.name || c.host, da: c.da, pa: c.pa, ss: c.ss, sitemapNote: smNote.get(c.host) || '', date: c.at ? new Date(c.at).toISOString().slice(0, 10) : null, coverage: c.coverage, sitemap: c.sitemap } : null,
-        audit: null, snapshot: null,
+        audit: null, snapshot: null, pagespeed: null,
       });
     }
     // Audit + saved snapshot of each chosen link.
     const have = new Map((await this.snaps.find()).map((x) => [x.urlKey, x]));
+    const haveSpeed = new Map((await this.pspeed.find()).map((x) => [x.urlKey, x]));
     for (const p of picks) {
       if (!p.pick) continue;
       p.audit = await this.auditOf(p.pick.url);
+      const ps = haveSpeed.get(snapKey(p.pick.url));
+      if (ps) { try { p.pagespeed = { ...JSON.parse(ps.data), url: ps.url, capturedAt: ps.capturedAt.toISOString() }; } catch { /* unreadable: run it again */ } }
       const sn = have.get(snapKey(p.pick.url));
       if (sn) { try { p.snapshot = { ...JSON.parse(sn.data), url: sn.url, capturedAt: sn.capturedAt.toISOString() }; } catch { /* unreadable: capture again */ } }
     }
@@ -167,7 +181,7 @@ export class EmailMarketingService {
   }
 
   async auditOf(url: string): Promise<Audit> {
-    const empty: Audit = { found: false, score: null, band: '', title: '', kind: '', counts: { pass: 0, warn: 0, fail: 0, info: 0 }, attention: [], live: { status: null, noindex: null, canonicalOk: null, h1: null, schema: [] }, links: { total: 0, broken: 0, internal: 0, external: 0, dofollow: 0 }, published: '', modified: '', checkedAt: '' };
+    const empty: Audit = { found: false, score: null, band: '', title: '', kind: '', counts: { pass: 0, warn: 0, fail: 0, info: 0 }, attention: [], live: { status: null, noindex: null, canonicalOk: null, h1: null, schema: [] }, links: { total: 0, broken: 0, internal: 0, external: 0, dofollow: 0 }, published: '', modified: '', checkedAt: '', cards: null };
     const rows = await this.q("SELECT report, score, band, title, kind, checkedAt FROM network_reports WHERE TRIM(TRAILING '/' FROM url) = ? LIMIT 1", [trimUrl(url)]);
     if (!rows.length) return empty;
     const r = rows[0];
@@ -183,7 +197,33 @@ export class EmailMarketingService {
       live: { status: live.status ?? null, noindex: typeof live.noindex === 'boolean' ? live.noindex : null, canonicalOk: typeof live.canonical_ok === 'boolean' ? live.canonical_ok : null, h1: live.h1 ?? null, schema: Array.isArray(live.schema) ? live.schema.map(String) : [] },
       links: { total: links.length, broken: links.filter((x) => x && x.ok === false).length, internal: links.filter((x) => x && x.internal).length, external: links.filter((x) => x && x.internal === false).length, dofollow: links.filter((x) => x && x.dofollow).length },
       published: when(j.published), modified: when(j.modified), checkedAt: Number(r.checkedAt) ? new Date(Number(r.checkedAt) * 1000).toISOString().slice(0, 10) : '',
+      cards: scoreCards({
+        kind: String(r.kind || ''), failed: Array.isArray(j.failed) ? j.failed : [],
+        authorVerified: j.author && typeof j.author === 'object' ? !!j.author.verified : null,
+        businessLinkFound: j.business_link && typeof j.business_link === 'object' ? !!j.business_link.found : null,
+      }),
     };
+  }
+
+  // Google PageSpeed Insights (mobile) for the chosen links: Performance, Accessibility, Best Practices, SEO and the main timings. Uses the key from Global API Settings.
+  async capturePagespeed(force: boolean) {
+    const keys = await this.globalApis.getKeys();
+    const apiKey = keys['pagespeed']?.apiKey;
+    if (!apiKey) throw new BadRequestException('PageSpeed has no key yet. Add and enable PageSpeed in Global API Settings.');
+    const data = await this.urls();
+    const todo = data.picks.filter((p) => p.pick && (force || !p.pagespeed));
+    const items: { slot: number; label: string; state: string }[] = [];
+    for (let i = 0; i < todo.length; i += 3) {
+      await Promise.all(todo.slice(i, i + 3).map(async (p) => {
+        const url = p.pick!.url;
+        try {
+          const r = await runPageSpeed(url, apiKey as string, 90000);
+          await this.pspeed.save(this.pspeed.create({ urlKey: snapKey(url), url, capturedAt: new Date(), data: JSON.stringify({ strategy: r.strategy, scores: r.scores, metrics: r.metrics }) }));
+          items.push({ slot: p.slot, label: p.label, state: 'ok' });
+        } catch (e) { items.push({ slot: p.slot, label: p.label, state: (e as Error).message.slice(0, 220) }); }
+      }));
+    }
+    return { asked: todo.length, ok: items.filter((x) => x.state === 'ok').length, items: items.sort((a, b) => a.slot - b.slot) };
   }
 
   // One Google snapshot per chosen link: SerpApi "site:<address>" search (1 search each). `force` asks again for links that already have one.

@@ -4545,13 +4545,21 @@
     page.innerHTML = pageHead('Email Marketing', 'Indexed links on different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
-      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emHtmlDl">Email HTML (download)</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emHtmlDl">Email HTML (download)</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
       return api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
         .catch(function(e){ var b = document.getElementById('emBody'); if (b) b.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
     };
     document.getElementById('emRefresh').addEventListener('click', function(){ document.getElementById('emBody').innerHTML = '<p class="muted">Loading\u2026</p>'; setTop(''); load(); });
+    document.getElementById('emPsi').addEventListener('click', function(){
+      var btn = document.getElementById('emPsi'); btn.disabled = true; setTop('Running Google PageSpeed Insights for the 5 links (about a minute)\u2026');
+      api('/email-marketing/pagespeed', { method: 'POST', body: { force: true } }).then(function(r){
+        btn.disabled = false;
+        setTop('PageSpeed done for ' + r.ok + ' of ' + r.asked + ' links. ' + r.items.filter(function(i){ return i.state !== 'ok'; }).map(function(i){ return i.slot + ': ' + i.state; }).join(' | '));
+        load();
+      }).catch(function(e){ btn.disabled = false; setTop(e.message); });
+    });
     document.getElementById('emReaudit').addEventListener('click', function(){
       var btn = document.getElementById('emReaudit');
       if (!window.confirm('Ask the sites to run the SEO audit again for these 5 links? The new scores appear in a few minutes (press Refresh).')) return;
@@ -4598,6 +4606,19 @@
     var snapBtn = document.getElementById('emSnap');
     if (snapBtn) snapBtn.textContent = d.picks.some(function(p){ return p.pick && (!p.snapshot || p.snapshot.error); }) ? 'Capture Google snapshots' : 'Capture snapshots again';
     var scoreColor = function(n){ return n >= 80 ? '#2E7D4F' : n >= 60 ? '#B26A00' : '#B3261E'; };
+    var tile = function(v, l, c, tip){ return '<div title="' + escapeHtml(tip || '') + '" style="border:1px solid #E3E8F1;border-radius:8px;padding:6px 12px;min-width:76px;text-align:center"><div style="font-size:20px;font-weight:700;color:' + c + '">' + v + '</div><div class="muted" style="font-size:11px">' + escapeHtml(l) + '</div></div>'; };
+    var psColor = function(n){ return n == null ? '#5F6F8C' : n >= 90 ? '#2E7D4F' : n >= 50 ? '#B26A00' : '#B3261E'; };
+    var HELP = { seo: 'Search basics: title, meta description, slug, canonical, links, sitemap, indexing rules', aeo: 'Answer engines: FAQ, direct answer, intent match, readable short sentences and paragraphs', geo: 'Generative engines: entities, topic coverage, uniqueness, schema and share image', aio: 'AI discovery: llms.txt, IndexNow, indexing, sitemap, schema, FAQ', eeat: 'Experience, Expertise, Authoritativeness, Trust' };
+    var emCards = function(p){
+      var x = p.pick, a = p.audit, c = a && a.cards, ps = p.pagespeed, o = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px">';
+      o += tile(x.da == null ? '-' : x.da, 'DA', '#12264A', 'Domain Authority') + tile(x.pa == null ? '-' : x.pa, 'PA', '#12264A', 'Page Authority') + tile(x.ss == null ? '-' : x.ss, 'Spam score', x.ss == null ? '#5F6F8C' : x.ss <= 5 ? '#2E7D4F' : x.ss <= 15 ? '#B26A00' : '#B3261E', 'Spam score (SS), lower is better');
+      if (c) [['seo', 'SEO'], ['aeo', 'AEO'], ['geo', 'GEO'], ['aio', 'AIO'], ['eeat', 'E-E-A-T']].forEach(function(k){ var cd = c[k[0]]; o += tile(cd.score == null ? 'n/a' : cd.score, k[1], cd.score == null ? '#5F6F8C' : scoreColor(cd.score), HELP[k[0]] + (cd.issues.length ? '. To fix: ' + cd.issues.join(', ') : '') + ' (' + cd.checks + ' checks)'); });
+      if (ps) o += tile(ps.scores.performance == null ? '-' : ps.scores.performance, 'Performance', psColor(ps.scores.performance), 'Google PageSpeed (mobile)') + tile(ps.scores.accessibility == null ? '-' : ps.scores.accessibility, 'Accessibility', psColor(ps.scores.accessibility)) + tile(ps.scores.bestPractices == null ? '-' : ps.scores.bestPractices, 'Best practices', psColor(ps.scores.bestPractices)) + tile(ps.scores.seo == null ? '-' : ps.scores.seo, 'PSI SEO', psColor(ps.scores.seo));
+      o += '</div>';
+      if (c && c.eeat.score != null) { var ep = c.eeatParts, v = function(n){ return n == null ? '-' : n; }; o += '<div class="muted" style="font-size:12px">E-E-A-T: Experience ' + v(ep.experience) + ' \u00b7 Expertise ' + v(ep.expertise) + ' \u00b7 Authoritativeness ' + v(ep.authority) + ' \u00b7 Trust ' + v(ep.trust) + ' \u00b7 scores come from the audit checks (hover a card)</div>'; }
+      o += ps ? '<div class="muted" style="font-size:12px">PageSpeed (mobile, ' + escapeHtml((ps.capturedAt || '').slice(0, 10)) + '): ' + ps.metrics.map(function(m){ return escapeHtml(m.label + ' ' + m.value); }).join(' \u00b7 ') + '</div>' : '<div class="muted" style="font-size:12px">PageSpeed not run yet: press "Run PageSpeed".</div>';
+      return o;
+    };
     var h = '<p class="lead">' + escapeHtml(d.rule) + ' The link must be on the Google indexing list; a main site whose sitemap shows a problem in Search Console is skipped. ' +
       escapeHtml(d.onTopSites + ' of ' + d.indexedTotal) + ' indexed links are on those sites' + (d.skippedSitemap ? ' (' + d.skippedSitemap + ' skipped: sitemap problem)' : '') + '.' +
       (d.sitemapRead ? '' : ' <span class="muted">Sitemaps have not been read since the last Engine restart: press "Check sitemap status" on the Network reports page to include that check.</span>') + '</p>' +
@@ -4625,7 +4646,7 @@
     d.picks.forEach(function(p){
       if (!p.pick) return;
       var a = p.audit, sn = p.snapshot;
-      h += '<div style="border:1px solid #E3E8F1;border-radius:8px;padding:10px 14px;margin:0 0 10px"><div><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b> \u00b7 <span style="word-break:break-all">' + escapeHtml((a && a.title) || p.pick.url) + '</span></div>';
+      h += '<div style="border:1px solid #E3E8F1;border-radius:8px;padding:10px 14px;margin:0 0 10px"><div><b>' + escapeHtml(p.slot + '. ' + p.label) + '</b> \u00b7 <span style="word-break:break-all">' + escapeHtml((a && a.title) || p.pick.url) + '</span></div>' + emCards(p);
       if (a && a.found) {
         h += '<p style="margin:6px 0 4px"><b style="color:' + scoreColor(a.score) + ';font-size:18px">' + a.score + '</b> <span class="muted">/ 100 \u00b7 ' + escapeHtml(a.band) + ' \u00b7 ' + a.counts.pass + ' passed \u00b7 ' + a.counts.warn + ' warnings \u00b7 ' + a.counts.fail + ' failed \u00b7 ' + a.links.broken + ' of ' + a.links.total + ' links broken \u00b7 checked ' + escapeHtml(a.checkedAt) + '</span></p>';
         h += a.attention.length ? '<ul style="margin:0 0 6px 18px;padding:0">' + a.attention.map(function(it){ return '<li><b>' + escapeHtml(it.label) + '</b>' + (it.detail ? ' <span class="muted">' + escapeHtml(it.detail) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted" style="margin:0 0 6px">Nothing needs attention.</p>';

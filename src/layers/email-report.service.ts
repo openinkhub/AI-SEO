@@ -97,9 +97,40 @@ export class EmailReportService {
     const x = p.pick, a = p.audit;
     text(clean(a && a.title) || clean(x.url), { size: 15, bold: true, color: NAVY, gap: 3, lines: 2 });
     text(x.url, { size: 8.5, color: LINKC, link: x.url, underline: true, gap: 6, lines: 1 });
-    kv('Site', ['https://' + x.host, x.da === null ? '' : 'DA ' + x.da, x.pa === null ? '' : 'PA ' + x.pa, x.ss === null ? '' : 'Spam score ' + x.ss].filter(Boolean).join('   |   '));
+    kv('Site', 'https://' + x.host);
     kv('Indexing', (clean(x.coverage) || 'Indexed') + '   |   Sitemap: ' + (x.sitemap === 'ok' ? 'OK, no problem' + (x.sitemapNote ? ' (' + clean(x.sitemapNote) + ')' : '') : 'not read in Search Console yet'));
     if (a && a.found) kv('Dates', `Published ${a.published || '-'}   |   Last modified ${a.modified || '-'}   |   Audit checked ${a.checkedAt || '-'}`);
+
+    // ---- Authority, PageSpeed and score cards
+    const mini = (bx: number, by: number, w: number, val: string, label: string, col: string) => {
+      doc.roundedRect(bx, by, w, 40, 6).lineWidth(0.8).strokeColor(LINE).stroke();
+      doc.font('Helvetica-Bold').fontSize(16).fillColor(col).text(val, bx, by + 6, { width: w, align: 'center', lineBreak: false });
+      doc.font('Helvetica').fontSize(7.5).fillColor(MUTED).text(label, bx, by + 27, { width: w, align: 'center', lineBreak: false });
+    };
+    const caption = (s: string, cx: number, cy: number) => doc.font('Helvetica-Bold').fontSize(7).fillColor(BRASS_TEXT).text(s, cx, cy, { characterSpacing: 1, width: CW, lineBreak: false });
+    const num = (n: number | null | undefined) => (n === null || n === undefined ? '-' : String(n));
+    const psC = (n: number | null | undefined) => (n === null || n === undefined ? MUTED : n >= 90 ? GOOD : n >= 50 ? WARN : BAD);
+    doc.y += 6;
+    const r1 = doc.y;
+    caption('AUTHORITY', M, r1); caption('GOOGLE PAGESPEED INSIGHTS (MOBILE)', M + 206, r1);
+    mini(M, r1 + 10, 60, num(x.da), 'DA', NAVY); mini(M + 66, r1 + 10, 60, num(x.pa), 'PA', NAVY);
+    mini(M + 132, r1 + 10, 60, num(x.ss), 'Spam score', x.ss === null ? MUTED : x.ss <= 5 ? GOOD : x.ss <= 15 ? WARN : BAD);
+    const pss = p.pagespeed;
+    ([['Performance', pss && pss.scores.performance], ['Accessibility', pss && pss.scores.accessibility], ['Best practices', pss && pss.scores.bestPractices], ['SEO', pss && pss.scores.seo]] as [string, number | null | undefined][])
+      .forEach((s, i) => mini(M + 206 + i * 74, r1 + 10, 68, num(s[1]), s[0], psC(s[1])));
+    doc.y = r1 + 54;
+    const short: Record<string, string> = { 'First Contentful Paint': 'FCP', 'Largest Contentful Paint': 'LCP', 'Total Blocking Time': 'TBT', 'Cumulative Layout Shift': 'CLS', 'Speed Index': 'Speed Index' };
+    text(pss ? 'Mobile  |  ' + pss.metrics.map((m) => (short[m.label] || m.label) + ' ' + clean(m.value)).join('  |  ') + '  |  run ' + day(pss.capturedAt) : 'PageSpeed Insights has not been run for this link yet.', { size: 8, color: MUTED, gap: 4, lines: 1 });
+    const cds = a && a.cards;
+    if (cds) {
+      const r2 = doc.y;
+      caption('SEO  |  AEO  |  GEO  |  AIO  |  E-E-A-T  SCORES  (FROM THE AUDIT CHECKS)', M, r2);
+      ([['SEO', cds.seo], ['AEO', cds.aeo], ['GEO', cds.geo], ['AIO', cds.aio], ['E-E-A-T', cds.eeat]] as [string, { score: number | null }][])
+        .forEach((s, i) => mini(M + i * 101, r2 + 10, 95, s[1].score === null ? 'n/a' : String(s[1].score), s[0], s[1].score === null ? MUTED : scoreColor(s[1].score)));
+      doc.y = r2 + 54;
+      const ep = cds.eeatParts;
+      text(`E-E-A-T parts:  Experience ${num(ep.experience)}  |  Expertise ${num(ep.expertise)}  |  Authoritativeness ${num(ep.authority)}  |  Trust ${num(ep.trust)}`, { size: 8, color: MUTED, gap: 2, lines: 1 });
+    }
 
     // The Google snapshot is measured first so the audit lists can use the room that is left.
     const sn = p.snapshot;
@@ -119,17 +150,17 @@ export class EmailReportService {
     if (!a || !a.found) { text('No SEO audit report is stored for this link yet.', { color: MUTED, gap: 6 }); }
     else {
       const sy = doc.y, col = scoreColor(a.score);
-      doc.roundedRect(M, sy, 110, 58, 6).fill(TINT);
-      doc.font('Helvetica-Bold').fontSize(26).fillColor(col).text(String(a.score), M, sy + 8, { width: 110, align: 'center', lineBreak: false });
-      doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('Score - ' + (clean(a.band) || 'audit'), M, sy + 40, { width: 110, align: 'center', lineBreak: false });
+      doc.roundedRect(M, sy, 110, 44, 6).fill(TINT);
+      doc.font('Helvetica-Bold').fontSize(21).fillColor(col).text(String(a.score), M, sy + 5, { width: 110, align: 'center', lineBreak: false });
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text('Score - ' + (clean(a.band) || 'audit'), M, sy + 30, { width: 110, align: 'center', lineBreak: false });
       const items: [string, number, string][] = [['Passed', a.counts.pass, GOOD], ['Warnings', a.counts.warn, WARN], ['Failed', a.counts.fail, BAD], ['Info', a.counts.info, MUTED]];
       items.forEach((it, i) => {
         const bx = M + 122 + i * 95;
-        doc.roundedRect(bx, sy, 87, 58, 6).lineWidth(0.8).strokeColor(LINE).stroke();
-        doc.font('Helvetica-Bold').fontSize(20).fillColor(it[2]).text(String(it[1]), bx, sy + 10, { width: 87, align: 'center', lineBreak: false });
-        doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(it[0], bx, sy + 38, { width: 87, align: 'center', lineBreak: false });
+        doc.roundedRect(bx, sy, 87, 44, 6).lineWidth(0.8).strokeColor(LINE).stroke();
+        doc.font('Helvetica-Bold').fontSize(17).fillColor(it[2]).text(String(it[1]), bx, sy + 6, { width: 87, align: 'center', lineBreak: false });
+        doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(it[0], bx, sy + 28, { width: 87, align: 'center', lineBreak: false });
       });
-      doc.y = sy + 58 + 10;
+      doc.y = sy + 44 + 8;
 
       text('What needs attention', { bold: true, size: 10, color: NAVY, gap: 3 });
       const att = byStatus(a.attention);
@@ -201,8 +232,24 @@ export class EmailReportService {
       if (!x) return h + `<p style="${F}font-size:13px;color:${MUTED};margin:12px 0 0">No Google-indexed link of this kind was found yet.</p></td></tr></table></td></tr>`;
       h += `<p style="${F}font-size:17px;font-weight:bold;color:${NAVY};margin:12px 0 4px;line-height:1.3">${esc((a && a.title) || x.url)}</p>`;
       h += `<p style="${F}font-size:12px;margin:0 0 10px;word-break:break-all"><a href="${esc(x.url)}" style="color:${LINKC}">${esc(x.url)}</a></p>`;
-      const auth = [x.da === null ? '' : 'DA ' + x.da, x.pa === null ? '' : 'PA ' + x.pa, x.ss === null ? '' : 'Spam score ' + x.ss].filter(Boolean).join(' &nbsp;|&nbsp; ');
-      h += `<p style="${F}font-size:12px;color:${INK};margin:0 0 12px;line-height:1.6">${auth ? '<b>Authority:</b> ' + auth + '<br>' : ''}<b>Google indexing:</b> ${esc(x.coverage || 'Indexed')}<br><b>Sitemap:</b> ${x.sitemap === 'ok' ? 'OK, no problem' : 'not read in Search Console yet'}</p>`;
+      h += `<p style="${F}font-size:12px;color:${INK};margin:0 0 12px;line-height:1.6"><b>Google indexing:</b> ${esc(x.coverage || 'Indexed')}<br><b>Sitemap:</b> ${x.sitemap === 'ok' ? 'OK, no problem' : 'not read in Search Console yet'}</p>`;
+      const tile = (v: string, l: string, c: string, w: string) => `<td align="center" style="${F}border:1px solid ${LINE};border-radius:6px;padding:7px 2px;width:${w}"><div style="font-size:18px;font-weight:bold;color:${c}">${esc(v)}</div><div style="font-size:10px;color:${MUTED}">${esc(l)}</div></td>`;
+      const nv = (n: number | null | undefined) => (n === null || n === undefined ? '-' : String(n));
+      const psCol = (n: number | null | undefined) => (n === null || n === undefined ? MUTED : n >= 90 ? GOOD : n >= 50 ? WARN : BAD);
+      const cap = (s: string) => `<p style="${F}font-size:10px;letter-spacing:1px;font-weight:bold;color:${BRASS_TEXT};margin:10px 0 4px">${s}</p>`;
+      const ps = p.pagespeed, cds = a && a.cards;
+      h += cap('AUTHORITY AND GOOGLE PAGESPEED INSIGHTS (MOBILE)') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="4" style="margin:0 -4px"><tr>` +
+        tile(nv(x.da), 'DA', NAVY, '12%') + tile(nv(x.pa), 'PA', NAVY, '12%') + tile(nv(x.ss), 'Spam score', x.ss === null ? MUTED : x.ss <= 5 ? GOOD : x.ss <= 15 ? WARN : BAD, '14%') +
+        tile(nv(ps && ps.scores.performance), 'Performance', psCol(ps && ps.scores.performance), '15.5%') + tile(nv(ps && ps.scores.accessibility), 'Accessibility', psCol(ps && ps.scores.accessibility), '15.5%') +
+        tile(nv(ps && ps.scores.bestPractices), 'Best practices', psCol(ps && ps.scores.bestPractices), '15.5%') + tile(nv(ps && ps.scores.seo), 'PSI SEO', psCol(ps && ps.scores.seo), '15.5%') + `</tr></table>`;
+      const short: Record<string, string> = { 'First Contentful Paint': 'FCP', 'Largest Contentful Paint': 'LCP', 'Total Blocking Time': 'TBT', 'Cumulative Layout Shift': 'CLS' };
+      h += `<p style="${F}font-size:11px;color:${MUTED};margin:2px 0 0">${ps ? esc(ps.metrics.map((m) => (short[m.label] || m.label) + ' ' + m.value).join(' | ')) + ' | run ' + esc(day(ps.capturedAt)) : 'PageSpeed Insights has not been run for this link yet.'}</p>`;
+      if (cds) {
+        const sc = (n: number | null) => (n === null ? MUTED : scoreColor(n));
+        h += cap('SEO, AEO, GEO, AIO AND E-E-A-T SCORES') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="4" style="margin:0 -4px"><tr>` +
+          ([['SEO', cds.seo], ['AEO', cds.aeo], ['GEO', cds.geo], ['AIO', cds.aio], ['E-E-A-T', cds.eeat]] as [string, { score: number | null }][]).map((s) => tile(s[1].score === null ? 'n/a' : String(s[1].score), s[0], sc(s[1].score), '20%')).join('') + `</tr></table>` +
+          `<p style="${F}font-size:11px;color:${MUTED};margin:2px 0 0">E-E-A-T parts: Experience ${nv(cds.eeatParts.experience)} | Expertise ${nv(cds.eeatParts.expertise)} | Authoritativeness ${nv(cds.eeatParts.authority)} | Trust ${nv(cds.eeatParts.trust)}</p>`;
+      }
       if (a && a.found) {
         const box = (n: number, l: string, c: string) => `<td align="center" style="${F}border:1px solid ${LINE};border-radius:6px;padding:8px 4px;width:25%"><div style="font-size:20px;font-weight:bold;color:${c}">${n}</div><div style="font-size:11px;color:${MUTED}">${l}</div></td>`;
         h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin:0 -6px 8px"><tr><td align="center" style="${F}background:${TINT};border-radius:6px;padding:8px 4px;width:25%"><div style="font-size:24px;font-weight:bold;color:${scoreColor(a.score)}">${a.score}</div><div style="font-size:11px;color:${MUTED}">Score${a.band ? ' - ' + esc(a.band) : ''}</div></td>` +

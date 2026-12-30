@@ -17,6 +17,10 @@ export class EmailMarketingController {
   @Post('snapshots')
   snapshots(@Body() body: { force?: boolean }) { return this.service.capture(!!body?.force); }
 
+  // Runs Google PageSpeed Insights (mobile) for the links that have none (or all of them with force:true).
+  @Post('pagespeed')
+  pagespeed(@Body() body: { force?: boolean }) { return this.service.capturePagespeed(!!body?.force); }
+
   // Asks the sites to run the SEO audit again for the five current links only.
   @Post('reaudit')
   reaudit() { return this.service.reaudit(); }
