@@ -69,7 +69,7 @@ export function footerHtml(): string {
     `<tr><td class="pad" bgcolor="${C.dark}" style="background:${C.dark};padding:20px 32px;font-family:${FONT};font-size:13px;line-height:1.7;color:${C.mute}">` +
     `<div style="margin:0 0 8px">\u00a9 2026 openink Hub. All rights reserved.</div>` +
     `<div style="margin:0 0 8px">${LEGAL.map(([t, h]) => a(h, t, { color: C.mute })).join(' \u00b7 ')}</div>` +
-    `<div>You are receiving this email because your business is listed as a startup contact. If you do not want to hear from us, reply \u201cunsubscribe\u201d to ${a('mailto:info@openinkhub.io?subject=Unsubscribe', 'info@openinkhub.io', { color: C.mute, underline: true })} and we will remove you.</div></td></tr>`;
+    `<div>${a('mailto:info@openinkhub.io?subject=Unsubscribe', 'Unsubscribe', { color: C.mute, underline: true })}</div></td></tr>`;
 
   return cta + body + bar;
 }
@@ -99,6 +99,6 @@ export function startupTemplate(o: { reportUrl: string }): MailTemplate {
     button(o.reportUrl, 'Review the report', C.blue, '#ffffff', C.blue) +
     `<p style="margin:6px 0 0;font-size:13.5px;color:${C.slate}">If the button does not open, copy this link into your browser:<br><a href="${esc(o.reportUrl)}" style="color:${C.blue};word-break:break-all">${esc(o.reportUrl)}</a></p>` +
     `<p style="margin:22px 0 0">Warm regards,<br><b style="color:${C.ink}">Team Openink Hub Network</b></p></td></tr>`;
-  const text = `Hello,\n\n${para}review it here: ${o.reportUrl}\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nIf you do not want to hear from us, reply "unsubscribe" to info@openinkhub.io and we will remove you.\n`;
+  const text = `Hello,\n\n${para}review it here: ${o.reportUrl}\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
   return { subject, preheader, html: wrap(subject, preheader, head + main + footerHtml()), text };
 }
