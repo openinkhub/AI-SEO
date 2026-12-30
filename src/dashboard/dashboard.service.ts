@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { Invoice } from '../billing/invoice.entity';
-import { BillingGateService } from '../billing/billing-gate.service';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { planById } from '../portal/service-plans';
@@ -42,7 +41,6 @@ export class DashboardService {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     @InjectRepository(Invoice) private readonly invoices: Repository<Invoice>,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
-    private readonly gate: BillingGateService,
   ) {}
 
   async summary(full = false) {
@@ -105,26 +103,10 @@ export class DashboardService {
     }
     upcoming.sort((a, b) => a.date.localeCompare(b.date));
 
-    // ---- pending work for the Admin
+    // ---- pending work for the Admin (onboarding only: bills and payments are not collected from here, see the bill cards)
     const work: Array<{ type: string; customerId: string; customer: string; text: string }> = [];
     for (const c of custs) {
       if (c.status === CustomerStatus.ONBOARDING) work.push({ type: 'onboarding', customerId: c.id, customer: nameOf(c), text: 'Onboarding not complete: finish the profile or wait for the customer' });
-    }
-    const liveMonth = new Map<string, Project>();
-    for (const p of projs) {
-      if (p.monthStartDate && p.monthEndDate && p.monthStartDate <= today && today <= p.monthEndDate) liveMonth.set(p.customerId, p);
-    }
-    for (const [cid, p] of liveMonth) {
-      const c = byId.get(cid);
-      if (!c || c.status !== CustomerStatus.ACTIVE || isOneTime(c)) continue;
-      let s;
-      try { s = await this.gate.state(cid, p.monthIndex); } catch { continue; }
-      if (s.reason === 'no-bill') work.push({ type: 'bill', customerId: cid, customer: nameOf(c), text: 'Month ' + p.monthCode + ' has started and has no bill: raise the bill' });
-      else if (s.reason === 'unpaid' && s.invoice && !(Number(s.invoice.amount) > 0)) work.push({ type: 'bill', customerId: cid, customer: nameOf(c), text: 'Month ' + p.monthCode + ' bill has no amount: fill it in' });
-    }
-    for (const i of overdue) {
-      const c = byId.get(i.customerId);
-      if (c) work.push({ type: 'payment', customerId: i.customerId, customer: nameOf(c), text: 'Bill ' + i.invoiceNo + ' (' + i.monthCode + ') is unpaid: balance ' + owed(i).toLocaleString('en-IN') + ' ' + (i.currency || 'INR') });
     }
     const workCounts: Record<string, number> = {};
     for (const w of work) workCounts[w.type] = (workCounts[w.type] || 0) + 1;
