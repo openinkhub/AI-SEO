@@ -55,7 +55,7 @@ var ProfileFields = (function () {
       ['contact_qualification', 'Contact Person Qualification'],
       ['contact_experience', 'Contact Person Experience (e.g. 8 years in B2B marketing)'],
       ['contact_expertise', 'Contact Person Expertise / Topics'],
-      ['contact_linkedin_url', 'Contact Person LinkedIn Profile (personal https://www.linkedin.com/in/... or company https://www.linkedin.com/company/...)'],
+      ['contact_linkedin_url', 'Contact Person LinkedIn Profile link (personal or company)'],
       ['contact_photo_url', 'Contact Person Photo (https link, or upload JPG/PNG/WebP up to 2 MB)'] ] },
     { title: 'Web & Keywords', fields: [
       ['domain', 'Primary Website'], ['target_page', 'Target Page'],
@@ -261,7 +261,7 @@ var ProfileFields = (function () {
   var FORMAT_RULES = [
     { keys: ['contact_age_confirm'], test: function (t) { return t === 'adult'; }, msg: 'must be confirmed as adult' },
     { keys: ['contact_bio'], test: function (t) { return t.length >= 50 && t.length <= 1000; }, msg: 'must be 50-1,000 characters' },
-    { keys: ['contact_linkedin_url'], test: function (t) { return /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|company)\/\S+/i.test(t); }, msg: 'must be a LinkedIn personal (linkedin.com/in/...) or company (linkedin.com/company/...) link' },
+    { keys: ['contact_linkedin_url'], test: function (t) { return /^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/(in|company|pub)\/\S+/i.test(t); }, msg: 'must be a LinkedIn profile link, personal (linkedin.com/in/...) or company (linkedin.com/company/...)' },
     { keys: ['contact_photo_url'], test: function (t) { return /^https:\/\/\S+$/i.test(t); }, msg: 'must be an https link to a JPG, PNG or WebP image' }
   ];
   // Returns [{ key, label, msg }]; partial=true checks only the keys present (and never the cross-field rules).

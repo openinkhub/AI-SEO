@@ -109,7 +109,7 @@ function person(p: Profile, k: Collector, opts: NetworkOptions): Record<string, 
   if (age !== 'adult') k.problems.push('Age confirmation must be "adult" (minors need guardian details, which the Engine does not collect yet)');
   const full = k.req('author_full_name', 'Author full name');
   const photo = k.req('author_photo_url', 'Author photo (https link)', { re: /^https:\/\/\S+$/i, reMsg: 'must be an https link to a JPG, PNG or WebP image' });
-  const linkedin = k.req('author_linkedin_url', 'Author LinkedIn profile', { re: /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|company)\/\S+/i, reMsg: 'must be a LinkedIn personal (linkedin.com/in/...) or company (linkedin.com/company/...) link' });
+  const linkedin = k.req('author_linkedin_url', 'Author LinkedIn profile', { re: /^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/(in|company|pub)\/\S+/i, reMsg: 'must be a LinkedIn profile link, personal (linkedin.com/in/...) or company (linkedin.com/company/...)' });
   const expertise = k.reqList('author_expertise', 'Author expertise / topics');
   const out: Record<string, unknown> = {
     full_name: full,
@@ -123,7 +123,7 @@ function person(p: Profile, k: Collector, opts: NetworkOptions): Record<string, 
     experience: k.req('author_experience', 'Author experience'),
     expertise,
     company: k.req('author_company', 'Author works-at company'),
-    linkedin_url: linkedin,
+    linkedin_url: 'https://' + linkedin.replace(/^https?:\/\//i, ''), // the sites need https
     photo,
     checked_offline: opts.checkedOffline === true,
     comms_consent: opts.commsConsent === true,
