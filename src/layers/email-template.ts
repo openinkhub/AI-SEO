@@ -24,7 +24,6 @@ const LEGAL: [string, string][] = [
   ['Refunds & Cancellation', 'https://openinkhub.io/refund/'], ['Shipping & Delivery', 'https://openinkhub.io/shipping/'], ['Terms & Condition', 'https://openinkhub.io/terms/'],
   ['Disclaimer', 'https://openinkhub.io/disclaimer/'], ['Editorial Policy', 'https://openinkhub.io/editorial-policy/'], ['Cookies', 'https://openinkhub.io/cookie/'],
 ];
-const ICON_BASE = 'https://app.openinkhub.cloud/mail/';
 const SOCIAL: [string, string][] = [
   ['Instagram', 'https://www.instagram.com/openinkhub'], ['Facebook', 'https://www.facebook.com/openinkhub.io'], ['LinkedIn', 'https://www.linkedin.com/company/openinkhub/'], ['X', 'https://x.com/Openinkhub'],
 ];
@@ -60,7 +59,7 @@ export function footerHtml(): string {
     `<div style="margin:0 0 6px">${a('https://www.google.com/maps?cid=15648998726756542630', '203, Liya Complex, Main Road, Ranchi, Jharkhand-834001')}</div>` +
     `<div style="margin:0 0 6px">${a('tel:+917366904004', '+91 7366 904004')}</div>` +
     `<div style="margin:0 0 6px">${a('mailto:info@openinkhub.io', 'info@openinkhub.io')}</div>` +
-    `<div style="margin:14px 0 0;font-size:0;line-height:0">${SOCIAL.map(([t, h]) => `<a href="${esc(h)}" style="display:inline-block;margin:0 8px 6px 0;text-decoration:none"><img src="${ICON_BASE}${t.toLowerCase()}.png" width="36" height="36" alt="${esc(t)}" style="display:block;border:0;width:36px;height:36px;border-radius:18px;font-size:12px;color:${C.blue}"></a>`).join('')}</div></td>`;
+    `<div style="margin:12px 0 0;font-size:13.5px">${SOCIAL.map(([t, h]) => a(h, t, { color: C.blue, bold: true })).join(' &nbsp;\u00b7&nbsp; ')}</div></td>`;
 
   const body =
     `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:30px 32px 10px;border-top:1px solid ${C.line}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
