@@ -28,6 +28,14 @@ function classify(c: Customer): { group: Group; plan: string } {
   return { group: 'others', plan: 'No plan chosen' };
 }
 
+// Business Profile, Guest Post and Backlinks 500/1000 are one-time (M0 only): no monthly bills, so they never show under pending or upcoming bills.
+// Buying one again later counts as that month's cycle, with its own dates (decided 2026-12-30). GMB, SEO plans and customers with no plan stay monthly.
+function isOneTime(c: Customer): boolean {
+  const p = planById(c.servicePlan);
+  if (p) return p.group === 'backlinks';
+  return !!c.backlinkPlan;
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -47,6 +55,7 @@ export class DashboardService {
       this.projects.find({ order: { monthIndex: 'ASC' } }),
     ]);
     const byId = new Map(custs.map((c) => [c.id, c]));
+    const monthly = (cid: string) => { const c = byId.get(cid); return !!c && !isOneTime(c); };
 
     // ---- customers card
     const rows: Record<Group, CustomerRow[]> = { seo: [], others: [] };
@@ -61,7 +70,7 @@ export class DashboardService {
 
     // ---- pending bills: what is still owed on bills that are not fully paid
     const owed = (i: Invoice) => (i.status === 'paid' ? 0 : Math.max(0, Number(i.amount) - Number(i.amountPaid || 0)));
-    const open = invs.filter((i) => owed(i) > 0 && byId.has(i.customerId));
+    const open = invs.filter((i) => owed(i) > 0 && monthly(i.customerId));
     const byCurrency: Record<string, number> = {};
     for (const i of open) byCurrency[i.currency || 'INR'] = (byCurrency[i.currency || 'INR'] || 0) + owed(i);
     const overdue = open.filter((i) => i.invoiceDate && i.invoiceDate < today);
@@ -88,7 +97,7 @@ export class DashboardService {
     const upcoming: Array<{ customerId: string; customer: string; monthCode: string; date: string; amount: number | null; currency: string; status: string }> = [];
     for (const [cid, p] of nextOf) {
       const c = byId.get(cid);
-      if (!c || c.status === CustomerStatus.PAUSED) continue;
+      if (!c || c.status === CustomerStatus.PAUSED || isOneTime(c)) continue;
       const bills = invBy.get(cid + ':' + p.monthIndex) || [];
       if (bills.some((b) => b.status === 'paid')) continue;
       const b = bills[0] || null;
@@ -107,7 +116,7 @@ export class DashboardService {
     }
     for (const [cid, p] of liveMonth) {
       const c = byId.get(cid);
-      if (!c || c.status !== CustomerStatus.ACTIVE) continue;
+      if (!c || c.status !== CustomerStatus.ACTIVE || isOneTime(c)) continue;
       let s;
       try { s = await this.gate.state(cid, p.monthIndex); } catch { continue; }
       if (s.reason === 'no-bill') work.push({ type: 'bill', customerId: cid, customer: nameOf(c), text: 'Month ' + p.monthCode + ' has started and has no bill: raise the bill' });
