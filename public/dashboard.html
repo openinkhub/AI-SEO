@@ -4546,6 +4546,7 @@
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
       '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emLinkCp">Copy live link</button> <button type="button" id="emLinkOpen">Open live page</button> <button type="button" id="emLinkNew">New link</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>' +
+      '<div class="card" id="emTplCard"><div class="page-head" style="margin-bottom:6px"><h2>Email templates</h2></div><div id="emTpl"><p class="muted">Loading\u2026</p></div></div>' +
       '<div class="card" id="emDirCard"><div class="page-head" style="margin-bottom:6px"><h2>Contact directory</h2></div><div id="emDir"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
@@ -4613,8 +4614,29 @@
         setTop(bad ? bad + ' snapshot(s) failed: see the message below.' : 'Snapshots saved \u2713');
       }).catch(function(e){ setTop(e.message); }).then(function(){ var b2 = document.getElementById('emSnap'); if (b2) b2.disabled = false; });
     });
+    emTplInit();
     emDirInit();
     load();
+  }
+  // Email template for Startup contacts: the permanent live report link is inserted; copy the HTML into your mail program.
+  function emTplInit() {
+    var el = document.getElementById('emTpl'); if (!el) return;
+    api('/email-marketing/template/startup?base=' + encodeURIComponent(location.origin)).then(function(t){
+      var cp = function(txt, what){
+        var done = function(){ var m = document.getElementById('emTplMsg'); if (m) m.textContent = what + ' copied.'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(done);
+        var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+      };
+      el.innerHTML = '<p style="margin:0 0 8px"><b>Startup</b> \u00b7 one paragraph on our services and why they matter, the live report link to review, and the Openink Hub footer.</p>' +
+        '<p style="margin:0 0 8px"><span class="muted">Subject:</span> ' + escapeHtml(t.subject) + '</p>' +
+        '<p style="margin:0 0 10px"><button type="button" id="emTplSub">Copy subject</button> <button type="button" id="emTplHtml">Copy HTML</button> <button type="button" id="emTplText">Copy plain text</button> <span class="muted" id="emTplMsg"></span></p>' +
+        '<iframe id="emTplFrame" sandbox="" style="width:100%;height:760px;border:1px solid #E3E8F1;border-radius:8px;background:#fff"></iframe>' +
+        '<p class="muted" style="margin:8px 0 0;font-size:12px">The report link is your permanent live link, so the report always shows the latest links and checks. Paste the HTML into the HTML source of your mail program (the same way as the report email).</p>';
+      document.getElementById('emTplFrame').srcdoc = t.html;
+      document.getElementById('emTplSub').addEventListener('click', function(){ cp(t.subject, 'Subject'); });
+      document.getElementById('emTplHtml').addEventListener('click', function(){ cp(t.html, 'HTML'); });
+      document.getElementById('emTplText').addEventListener('click', function(){ cp(t.text, 'Plain text'); });
+    }).catch(function(e){ el.innerHTML = '<p class="net-warn bad">' + escapeHtml(e.message) + '</p>'; });
   }
   // Contact directory: Investor / Incubator / Startup, filled and updated by Excel upload (add new, update by email, nothing deleted).
   var emDirState = { category: '', q: '', page: 1 };

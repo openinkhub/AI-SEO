@@ -5,6 +5,7 @@ import { EmailMarketingService } from './email-marketing.service';
 import { EmailReportService } from './email-report.service';
 import { EmailShareService } from './email-share.service';
 import { EmailDirectoryService } from './email-directory.service';
+import { startupTemplate } from './email-template';
 
 // Admin only: the five links for email marketing (Business Profile, Guest Post, 2 Admin Published Articles, Editorial Article), each with its SEO audit,
 // a saved Google snapshot (one SerpApi search per link, on request) and one branded PDF report.
@@ -49,6 +50,15 @@ export class EmailMarketingController {
   async directoryExport(@Query('category') category?: string) {
     const f = await this.dir.exportXlsx(category);
     return new StreamableFile(f.buffer, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="${f.filename}"` });
+  }
+
+  // Email template for a category (Startup so far): subject, HTML and plain text, with the permanent live report link inserted.
+  @Get('template/:category')
+  async template(@Param('category') category: string, @Query('base') base?: string) {
+    if (String(category).toLowerCase() !== 'startup') throw new BadRequestException('Only the Startup template exists so far.');
+    const origin = /^https:\/\/[a-z0-9.\-]+(:\d+)?$/i.test(String(base || '')) ? String(base) : 'https://app.openinkhub.cloud';
+    const reportUrl = origin + (await this.share.get()).path;
+    return startupTemplate({ reportUrl });
   }
 
   // The permanent live link of the report (created on first use) and a new link that switches the old one off.
