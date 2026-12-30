@@ -110,3 +110,11 @@ export class IndexStatusRun {
   @Column({ type: 'varchar', length: 400, default: '' })
   message: string;
 }
+
+// The last finished Search Console sitemap job (status or submit), kept so it survives an Engine restart.
+@Entity('sitemap_state')
+export class SitemapState {
+  @PrimaryColumn({ type: 'varchar', length: 20 }) id: string;
+  @Column({ type: 'longtext' }) data: string;
+  @Column({ type: 'datetime' }) savedAt: Date;
+}

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { IndexStatus, IndexStatusRun } from './index-status.entity';
+import { IndexStatus, IndexStatusRun, SitemapState } from './index-status.entity';
 import {
   GoogleProperty, IndexBrief, NOT_CHECKED, briefOf, buildDomains, dueRank, normalizeUrl, originOf, parseBing, parseGoogle, pickBingSite, pickGoogleProperty, sitemapKind, urlKey,
 } from './index-status';
@@ -38,9 +38,11 @@ export class IndexStatusService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectRepository(IndexStatus) private readonly repo: Repository<IndexStatus>,
     @InjectRepository(IndexStatusRun) private readonly runs: Repository<IndexStatusRun>,
+    @InjectRepository(SitemapState) private readonly smRepo: Repository<SitemapState>,
   ) {}
 
   onModuleInit() {
+    void this.loadSitemapState();
     if (env('INDEX_STATUS').toLowerCase() === 'off') { this.log.warn('Google / Bing indexing status is switched off (INDEX_STATUS=off).'); return; }
     this.timer = setInterval(() => void this.tick(), 10 * 60 * 1000);
     this.first = setTimeout(() => void this.tick(), 5 * 60 * 1000);
@@ -245,6 +247,19 @@ export class IndexStatusService implements OnModuleInit, OnModuleDestroy {
   // Only properties that belong to a network site are touched. Started from the admin page; the result is kept in memory.
   private sm: SitemapJob = { state: 'idle', mode: '', startedAt: null, finishedAt: null, message: '', total: 0, ok: 0, failed: 0, rows: [] };
   sitemapState(): SitemapJob { return this.sm; }
+  // The last finished sitemap job is saved, so a restart no longer empties the sitemap status.
+  private async loadSitemapState() {
+    try {
+      const row = await this.smRepo.findOne({ where: { id: 'last' } });
+      if (!row || this.sm.state !== 'idle') return;
+      const j = JSON.parse(row.data) as SitemapJob;
+      if (j && j.state === 'done' && Array.isArray(j.rows)) this.sm = j;
+    } catch (e) { this.log.warn(`sitemap state not restored: ${String((e as Error)?.message || e).slice(0, 120)}`); }
+  }
+  private async saveSitemapState(job: SitemapJob) {
+    try { await this.smRepo.save(this.smRepo.create({ id: 'last', data: JSON.stringify(job), savedAt: new Date() })); }
+    catch (e) { this.log.warn(`sitemap state not saved: ${String((e as Error)?.message || e).slice(0, 120)}`); }
+  }
 
   private sitemapHosts(): string[] {
     const out = new Set<string>();
@@ -267,7 +282,7 @@ export class IndexStatusService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async sitemapRun(job: SitemapJob, mode: 'submit' | 'status') {
-    const done = (state: SitemapJob['state'], message: string) => { job.state = state; job.message = message; job.finishedAt = new Date().toISOString(); };
+    const done = (state: SitemapJob['state'], message: string) => { job.state = state; job.message = message; job.finishedAt = new Date().toISOString(); if (state === 'done') void this.saveSitemapState(job); };
     try {
       const hosts = this.sitemapHosts();
       const props = (await this.googleProperties()).map((p) => p.siteUrl).filter((p) => this.sitemapsFor(p, hosts).length);

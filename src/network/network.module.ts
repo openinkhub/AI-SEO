@@ -15,11 +15,11 @@ import { NetworkNoticeController } from './network-notice.controller';
 import { SiteMetricRow } from './site-metric.entity';
 import { SiteMetricsService } from './site-metrics.service';
 import { SiteMetricsController } from './site-metrics.controller';
-import { IndexStatus, IndexStatusRun } from './index-status.entity';
+import { IndexStatus, IndexStatusRun, SitemapState } from './index-status.entity';
 import { IndexStatusService } from './index-status.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkCall, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync, SiteMetricRow, IndexStatus, IndexStatusRun]), forwardRef(() => CustomersModule)],
+  imports: [TypeOrmModule.forFeature([NetworkResult, NetworkCall, NetworkJob, NetworkArticle, NetworkArticleDoc, NetworkSettings, NetworkReport, NetworkReportNotice, NetworkReportSync, SiteMetricRow, IndexStatus, IndexStatusRun, SitemapState]), forwardRef(() => CustomersModule)],
   providers: [NetworkService, NetworkReportsService, CallLimitService, SiteMetricsService, IndexStatusService],
   controllers: [NetworkController, NetworkNoticeController, SiteMetricsController],
   exports: [NetworkService, NetworkReportsService, CallLimitService, SiteMetricsService, IndexStatusService],
