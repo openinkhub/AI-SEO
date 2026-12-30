@@ -24,6 +24,7 @@ const LEGAL: [string, string][] = [
   ['Refunds & Cancellation', 'https://openinkhub.io/refund/'], ['Shipping & Delivery', 'https://openinkhub.io/shipping/'], ['Terms & Condition', 'https://openinkhub.io/terms/'],
   ['Disclaimer', 'https://openinkhub.io/disclaimer/'], ['Editorial Policy', 'https://openinkhub.io/editorial-policy/'], ['Cookies', 'https://openinkhub.io/cookie/'],
 ];
+const ICON_BASE = 'https://app.openinkhub.cloud/mail/';
 const SOCIAL: [string, string][] = [
   ['Instagram', 'https://www.instagram.com/openinkhub'], ['Facebook', 'https://www.facebook.com/openinkhub.io'], ['LinkedIn', 'https://www.linkedin.com/company/openinkhub/'], ['X', 'https://x.com/Openinkhub'],
 ];
@@ -37,11 +38,11 @@ function button(href: string, label: string, bg: string, color: string, border: 
 }
 
 function listCol(title: string, items: [string, string][]): string {
-  return `<td class="col" valign="top" width="22%" style="padding:0 12px 18px 0;font-family:${FONT}"><div style="font-size:15px;font-weight:700;color:${C.ink};margin:0 0 10px">${esc(title)}</div>` +
-    items.map(([t, h]) => `<div style="font-size:14.5px;line-height:1.5;margin:0 0 5px">${a(h, t)}</div>`).join('') + '</td>';
+  return `<td class="lc" valign="top" width="22%" style="padding:0 10px 18px 0;font-family:${FONT}"><div style="font-size:15px;font-weight:700;color:${C.ink};margin:0 0 10px">${esc(title)}</div>` +
+    items.map(([t, h]) => `<div style="font-size:14px;line-height:1.5;margin:0 0 5px">${a(h, t)}</div>`).join('') + '</td>';
 }
 
-/** The Openink Hub footer for mail: call-to-action band, about + contact + links, dark legal bar. Placed inside a 600 px wide table. */
+/** The Openink Hub footer for mail: call-to-action band, about + contact + links, dark legal bar. Placed inside the 700 px wide mail table. */
 export function footerHtml(): string {
   const cta =
     `<tr><td class="pad" bgcolor="${C.blue}" style="background:${C.blue};background-image:linear-gradient(120deg,${C.blue} 0%,#0758ad 55%,#0b7a78 130%);padding:40px 32px;font-family:${FONT}">` +
@@ -53,13 +54,13 @@ export function footerHtml(): string {
     '</td></tr>';
 
   const about =
-    `<td class="col" valign="top" width="34%" style="padding:0 18px 18px 0;font-family:${FONT};font-size:14.5px;line-height:1.6;color:${C.slate}">` +
+    `<td class="about" valign="top" width="34%" style="padding:0 18px 18px 0;font-family:${FONT};font-size:14px;line-height:1.6;color:${C.slate}">` +
     `<a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub logo" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a>` +
     '<p style="margin:10px 0">Our services include website development, SEO, AEO, AIO, GEO, and local and international SEO. Every solution is designed to save time, increase efficiency, and deliver measurable results.</p>' +
     `<div style="margin:0 0 6px">${a('https://www.google.com/maps?cid=15648998726756542630', '203, Liya Complex, Main Road, Ranchi, Jharkhand-834001')}</div>` +
     `<div style="margin:0 0 6px">${a('tel:+917366904004', '+91 7366 904004')}</div>` +
     `<div style="margin:0 0 6px">${a('mailto:info@openinkhub.io', 'info@openinkhub.io')}</div>` +
-    `<div style="margin:12px 0 0;font-size:13.5px">${SOCIAL.map(([t, h]) => a(h, t, { color: C.blue, bold: true })).join(' &nbsp;\u00b7&nbsp; ')}</div></td>`;
+    `<div style="margin:14px 0 0;font-size:0;line-height:0">${SOCIAL.map(([t, h]) => `<a href="${esc(h)}" style="display:inline-block;margin:0 8px 6px 0;text-decoration:none"><img src="${ICON_BASE}${t.toLowerCase()}.png" width="36" height="36" alt="${esc(t)}" style="display:block;border:0;width:36px;height:36px;border-radius:18px;font-size:12px;color:${C.blue}"></a>`).join('')}</div></td>`;
 
   const body =
     `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:30px 32px 10px;border-top:1px solid ${C.line}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
@@ -76,10 +77,10 @@ export function footerHtml(): string {
 
 function wrap(subject: string, preheader: string, inner: string): string {
   return `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title>` +
-    '<style>@media only screen and (max-width:620px){.w{width:100%!important}.pad{padding-left:20px!important;padding-right:20px!important}.col{display:block!important;width:100%!important;padding-right:0!important}}</style></head>' +
+    '<style>@media only screen and (max-width:720px){.w{width:100%!important}.pad{padding-left:18px!important;padding-right:18px!important}.about{display:block!important;width:100%!important;padding-right:0!important}.lc{display:inline-block!important;width:32%!important;box-sizing:border-box!important;padding-right:6px!important}}</style></head>' +
     `<body style="margin:0;padding:0;background:#f1f5f9"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f1f5f9">${esc(preheader)}</div>` +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f5f9" style="background:#f1f5f9"><tr><td align="center" style="padding:20px 8px">' +
-    `<table role="presentation" class="w" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:600px;max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">${inner}</table>` +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f5f9" style="background:#f1f5f9"><tr><td align="center" style="padding:16px 0">' +
+    `<table role="presentation" class="w" width="700" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:700px;background:#ffffff">${inner}</table>` +
     '</td></tr></table></body></html>';
 }
 
@@ -99,7 +100,7 @@ export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }):
   const shown = (l: ReportLink) => { const t = (l.title || l.host || l.url).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 89).trimEnd() + '\u2026' : t; };
   const list = links.length
     ? `<p style="margin:0 0 8px;font-size:14px;font-weight:700;color:${C.ink}">The ${links.length} links in the report</p>` +
-      links.map((l) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5"><a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('')
+      links.map((l) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5"><a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('') + '<div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>'
     : '';
   const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
   const head = `<tr><td class="pad" style="padding:22px 32px 6px;font-family:${FONT}"><a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a></td></tr>`;
