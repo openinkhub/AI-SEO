@@ -96,12 +96,12 @@ export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }):
   const p3b = 'live sample report';
   const p3c = ". It includes an SEO audit, a Google search snapshot, authority scores and page speed for links we've published.";
   const links = (o.links || []).filter((l) => l && /^https?:\/\//i.test(l.url)).slice(0, 5);
-  const shown = (l: ReportLink) => (l.title || l.host || l.url).replace(/\s+/g, ' ').trim().slice(0, 90);
+  const shown = (l: ReportLink) => { const t = (l.title || l.host || l.url).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 89).trimEnd() + '\u2026' : t; };
   const list = links.length
     ? `<p style="margin:0 0 8px;font-size:14px;font-weight:700;color:${C.ink}">The ${links.length} links in the report</p>` +
-      links.map((l) => `<p style="margin:0 0 10px;font-size:14.5px;line-height:1.5"><span style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${C.blue}">${esc(l.label === 'Admin Published Article' ? 'Blog/Article' : l.label)}</span><br><a href="${esc(l.url)}" style="color:${C.ink};font-weight:600;text-decoration:underline">${esc(shown(l))}</a><br><span style="font-size:12.5px;color:${C.slate}">https://${esc(l.host)}</span></p>`).join('')
+      links.map((l) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5"><a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('')
     : '';
-  const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${l.label === 'Admin Published Article' ? 'Blog/Article' : l.label}: ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
+  const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
   const head = `<tr><td class="pad" style="padding:22px 32px 6px;font-family:${FONT}"><a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a></td></tr>`;
   const main =
     `<tr><td class="pad" style="padding:18px 32px 26px;font-family:${FONT};font-size:16px;line-height:1.7;color:${C.slate}">` +
