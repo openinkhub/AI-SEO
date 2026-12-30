@@ -181,8 +181,8 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const tl = th ? links.filter((l) => host(l.href) === th || host(l.href).endsWith('.' + th)) : [];
   const ext = links.filter((l) => !tl.includes(l));
   if (P.strictLinks) {
-    add('KPI-339', 'link_target', 'Links', `Exactly ${S.targetLinks} link to the customer's page`, tl.length === S.targetLinks ? 'pass' : 'fail', `${tl.length} link(s).`);
-    add('KPI-339', 'link_external', 'Links', `Exactly ${S.externalLinks} external editorial source`, ext.length === S.externalLinks ? 'pass' : 'fail', `${ext.length} external link(s).`);
+    add('KPI-339', 'link_target', 'Links', `One link to the customer's page (max ${S.targetLinks} inbound)`, tl.length === S.targetLinks ? 'pass' : 'fail', `${tl.length} link(s).`);
+    add('KPI-339', 'link_external', 'Links', `${S.externalLinks} to ${S.externalLinksMax} external editorial sources (max ${S.externalLinksMax} outbound)`, ext.length >= S.externalLinks && ext.length <= S.externalLinksMax ? 'pass' : 'fail', `${ext.length} external link(s).`);
     const declared = i.targetUrl ? links.some((l) => host(l.href) === host(i.targetUrl as string) && l.href.replace(/\/+$/, '') === (i.targetUrl as string).replace(/\/+$/, '')) : true;
     add('KPI-339', 'link_declared', 'Links', 'The business link is the one declared in the sheet', i.targetUrl ? (declared ? 'pass' : 'fail') : 'info', i.targetUrl ? (declared ? i.targetUrl : `The text does not link to ${i.targetUrl}.`) : 'No target page in the sheet.');
   } else {

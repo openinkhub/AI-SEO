@@ -52,7 +52,7 @@ export function analyzeSeo(i: SeoInput): SeoMetrics {
 
   const checks: SeoCheck[] = [];
   const add = (key: string, label: string, value: string, pass: boolean, weight: number, hint: string) => checks.push({ key, label, value, pass, weight, hint: pass ? '' : hint });
-  add('words', 'Length', `${words} words`, words >= 600, 12, 'Aim for at least 600 words (800-1200 is better).');
+  add('words', 'Length', `${words} words`, words >= 800, 12, 'At least 800 words are required, FAQ included.');
   add('title_len', 'SEO title length', `${st.length} chars`, st.length >= 30 && st.length <= 60, 8, 'Keep the SEO title between 30 and 60 characters.');
   add('meta_len', 'Meta description length', `${md.length} chars`, md.length >= 120 && md.length <= 160, 8, 'Write a meta description of 120-160 characters.');
   if (kw) {
@@ -65,8 +65,8 @@ export function analyzeSeo(i: SeoInput): SeoMetrics {
   add('h1', 'No H1 inside the body', h1.length ? `${h1.length} found` : 'ok', h1.length === 0, 4, 'The post title is already the H1; remove H1 tags from the body.');
   add('h2', 'Subheadings (H2)', `${h2.length} H2, ${h3.length} H3`, h2.length >= 2, 8, 'Add at least two H2 subheadings.');
   add('img', 'Image alt text', imgs.length ? `${imgs.length - noAlt}/${imgs.length} with alt` : 'no images', imgs.length === 0 || noAlt === 0, 4, 'Every image needs descriptive alt text.');
-  if (th) add('backlink', `Links to ${th} (exactly 1)`, `${targetLinks} link(s)`, targetLinks === 1, 10, targetLinks > 1 ? 'The guest sites allow only 1 link to the customer\'s website: keep one, remove the others in Word.' : 'Add 1 link to the customer\'s website (this is the backlink).');
-  add('external', 'External links to other websites (exactly 1)', `${external} link(s)`, external === 1, 4, external > 1 ? 'The guest sites allow only 1 external link: keep one, remove the others in Word.' : 'Add 1 useful external link.');
+  if (th) add('backlink', `Links to ${th} (max 1)`, `${targetLinks} link(s)`, targetLinks === 1, 10, targetLinks > 1 ? 'Only 1 inbound link to the customer\'s website is allowed per article: keep one, remove the others in Word.' : 'Add 1 link to the customer\'s website (this is the backlink).');
+  add('external', 'External links to other websites (1-2, max 2)', `${external} link(s)`, external >= 1 && external <= 2, 4, external > 2 ? 'At most 2 outbound links are allowed per article: keep the best two, remove the others in Word.' : 'Add 1 useful external link.');
   add('ease', 'Readability (Flesch)', `${ease}`, ease >= 50, 8, 'Use shorter sentences and simpler words.');
   add('sentence', 'Average sentence length', `${Math.round(avgSent)} words`, avgSent <= 22, 4, 'Keep sentences under about 22 words.');
 

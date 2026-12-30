@@ -9,6 +9,22 @@ const wc = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 export const MIN_PUBLISH_WORDS = 800;
 
+/** Standing link limit for a guest / backlink article: at most 1 inbound link (to the customer's page) and at most 2 outbound links (other websites). */
+export const MAX_INBOUND_LINKS = 1;
+export const MAX_OUTBOUND_LINKS = 2;
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return ''; } };
+export function linkRuleProblems(html: string, targetUrl?: string | null): string[] {
+  const th = hostOf(String(targetUrl || ''));
+  if (!th) return [];
+  const hrefs = [...String(html || '').matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]).filter((h) => /^https?:\/\//i.test(h));
+  const inbound = hrefs.filter((h) => { const x = hostOf(h); return x === th || x.endsWith('.' + th); }).length;
+  const outbound = hrefs.length - inbound;
+  const out: string[] = [];
+  if (inbound > MAX_INBOUND_LINKS) out.push(`The article has ${inbound} links to the customer's website; at most ${MAX_INBOUND_LINKS} inbound link is allowed.`);
+  if (outbound > MAX_OUTBOUND_LINKS) out.push(`The article has ${outbound} outbound links to other websites; at most ${MAX_OUTBOUND_LINKS} are allowed.`);
+  return out;
+}
+
 export interface RuleOpts {
   imageUrl?: string | null;
   imageAlt?: string | null;

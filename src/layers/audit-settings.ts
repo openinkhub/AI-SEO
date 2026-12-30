@@ -21,7 +21,7 @@ export const AUDIT_SETTINGS = {
   // uniqueness (KPI-024/045)
   dupWarnPct: 30, dupFailPct: 50,
   // links (KPI-048/339/058)
-  targetLinks: 1, externalLinks: 1, internalLinksMin: 2, linksToTest: 15,
+  targetLinks: 1, externalLinks: 1, externalLinksMax: 2, internalLinksMin: 2, linksToTest: 15,
 };
 export type AuditSettings = typeof AUDIT_SETTINGS;
 
