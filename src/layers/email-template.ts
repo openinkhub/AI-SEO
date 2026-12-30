@@ -85,20 +85,23 @@ function wrap(subject: string, preheader: string, inner: string): string {
 
 export interface MailTemplate { subject: string; preheader: string; html: string; text: string }
 
-/** Startup template: one paragraph on the services and why they matter, the live report link to review, then the Openink Hub footer. */
+/** Startup template (copy by the owner, 2026-12-30): three short paragraphs and the live report link, then the Openink Hub footer. */
 export function startupTemplate(o: { reportUrl: string }): MailTemplate {
-  const subject = 'How startups get found on Google and in AI answers \u2013 a sample report from Openink Hub';
-  const preheader = 'Our services in one paragraph, and a live sample report for you to review.';
-  const para =
-    'Openink Hub helps startups get found where customers, partners and investors now look first: Google and AI answers such as ChatGPT, Gemini and Perplexity. Our services cover website development, SEO, AEO (answer engine optimization), GEO (generative engine optimization), AIO (artificial intelligence optimization), local and international SEO, Google Business Profile, AI blogs and articles, and quality backlinks, each built to save your team time and show measurable results. For a startup this matters because a new company has no established brand to lean on: people search for it, check its website and read what it says before they reply, buy or invest, and a site that ranks well and is quoted in AI answers earns that trust early, without a large advertising budget. To show how we work and report, we have prepared a live sample report with the SEO audit, Google search snapshot, authority scores and page speed of links we have published, and we invite you to ';
+  const subject = 'Be the startup Google and ChatGPT recommend';
+  const preheader = 'Customers and investors search for you first. See how Openink Hub helps startups get found.';
+  const p1 = 'When someone hears about your startup, they search for it first. Customers, partners and investors check Google, then ask ChatGPT, Gemini or Perplexity, and they decide based on what they find. A new company has no big brand to lean on, so whether you show up and what gets said about you can decide the deal.';
+  const p2 = 'Openink Hub helps startups win that moment, without a large ad budget. We handle website development, SEO, AEO, GEO and AIO, local and international SEO, Google Business Profile, AI-written blogs and articles, and quality backlinks. Each service is built to save your team time and show measurable results.';
+  const p3a = 'See how we work and report in our ';
+  const p3b = 'live sample report';
+  const p3c = ". It includes an SEO audit, a Google search snapshot, authority scores and page speed for links we've published.";
   const head = `<tr><td class="pad" style="padding:22px 32px 6px;font-family:${FONT}"><a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a></td></tr>`;
   const main =
     `<tr><td class="pad" style="padding:18px 32px 26px;font-family:${FONT};font-size:16px;line-height:1.7;color:${C.slate}">` +
-    `<p style="margin:0 0 14px;color:${C.ink}">Hello,</p>` +
-    `<p style="margin:0 0 20px">${esc(para)}<a href="${esc(o.reportUrl)}" style="color:${C.blue};font-weight:600">review it here</a>.</p>` +
-    button(o.reportUrl, 'Review the report', C.blue, '#ffffff', C.blue) +
-    `<p style="margin:6px 0 0;font-size:13.5px;color:${C.slate}">If the button does not open, copy this link into your browser:<br><a href="${esc(o.reportUrl)}" style="color:${C.blue};word-break:break-all">${esc(o.reportUrl)}</a></p>` +
+    `<p style="margin:0 0 14px;color:${C.ink}">Hi,</p>` +
+    `<p style="margin:0 0 16px">${esc(p1)}</p>` +
+    `<p style="margin:0 0 16px">${esc(p2)}</p>` +
+    `<p style="margin:0 0 16px">${esc(p3a)}<a href="${esc(o.reportUrl)}" style="color:${C.blue};font-weight:600">${esc(p3b)}</a>${esc(p3c)}</p>` +
     `<p style="margin:22px 0 0">Warm regards,<br><b style="color:${C.ink}">Team Openink Hub Network</b></p></td></tr>`;
-  const text = `Hello,\n\n${para}review it here: ${o.reportUrl}\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
+  const text = `Hi,\n\n${p1}\n\n${p2}\n\n${p3a}${p3b} (${o.reportUrl})${p3c}\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
   return { subject, preheader, html: wrap(subject, preheader, head + main + footerHtml()), text };
 }
