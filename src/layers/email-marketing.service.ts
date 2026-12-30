@@ -11,6 +11,7 @@ import { normalizeUrl, urlKey } from '../network/index-status';
 import { SiteMetricsService } from '../network/site-metrics.service';
 import { NetworkReportsService } from '../network/network-reports.service';
 import { GlobalApisService } from '../customer-apis/global-apis.service';
+import { runUnlimited } from '../network/call-limit';
 
 export type PickType = 'business_profile' | 'guest_post' | 'admin_article' | 'editorial';
 type Pool = 'business_profile' | 'guest_post' | 'admin';
@@ -160,7 +161,10 @@ export class EmailMarketingService {
 
   // The site's own SEO audit of the page (collected by the Engine from the network sites).
   // Asks the sites to run the SEO audit again for the current picks only; the next sync (started here after two minutes) stores the new reports.
-  async reaudit() {
+  async reaudit() { return runUnlimited(() => this.reauditNow()); }
+
+  // Owner's button: allowed again the same day (see runUnlimited), for the current picks only.
+  private async reauditNow() {
     const d = await this.urls();
     const items: { slot: number; label: string; url: string; state: string }[] = [];
     const sites = new Set<string>();

@@ -4565,7 +4565,7 @@
     });
     document.getElementById('emReaudit').addEventListener('click', function(){
       var btn = document.getElementById('emReaudit');
-      if (!window.confirm('Ask the sites to run the SEO audit again for these 5 links? The new scores appear in a few minutes (press Refresh).')) return;
+      if (!window.confirm('Ask the sites to run the SEO audit again for these 5 links now? This is allowed even if they were already asked today (only for these 5 links). The new scores appear in a few minutes (press Refresh).')) return;
       btn.disabled = true; setTop('Asking the sites\u2026');
       api('/email-marketing/reaudit', { method: 'POST', body: {} }).then(function(r){
         btn.disabled = false;

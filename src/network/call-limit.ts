@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { createHash } from 'crypto';
 import { NETWORK_PATHS } from './network-paths';
 
@@ -78,4 +79,8 @@ export interface CallGate {
 }
 let gate: CallGate | null = null;
 export const setCallGate = (g: CallGate | null) => { gate = g; };
-export const getCallGate = (): CallGate | null => ((process.env.NETWORK_DAILY_LIMIT || '').toLowerCase() === 'off' ? null : gate);
+// An admin button the owner pressed on purpose (e.g. Email Marketing "Re-run SEO audit", 5 links) may call the sites again the same day: everything started inside
+// runUnlimited (including its timers) skips the once-a-day rule, and those calls are not counted. Nothing else changes.
+const unlimited = new AsyncLocalStorage<boolean>();
+export const runUnlimited = <T>(fn: () => Promise<T>): Promise<T> => unlimited.run(true, fn);
+export const getCallGate = (): CallGate | null => ((process.env.NETWORK_DAILY_LIMIT || '').toLowerCase() === 'off' || unlimited.getStore() ? null : gate);
