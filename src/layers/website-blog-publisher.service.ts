@@ -5,6 +5,7 @@ import { todayInTz } from '../projects/month-cycle';
 import { CustomerApisService } from '../customer-apis/customer-apis.service';
 import { WebsiteBlog } from './website-blog.entity';
 import { WebsiteBlogService } from './website-blog.service';
+import { articleRuleProblems } from './publish-rules';
 
 // Layer 21 > Publish (Admin only, manual): an approved blog is POSTed to the customer's own Blog Publish API
 // (X-API-Key + JSON; the same contract as the WP plugin) and the live URL from the response is saved in the Publishing tracker.
@@ -76,6 +77,8 @@ export class WebsiteBlogPublisher {
     if (b.blogUrl || b.status === 'published') throw new BadRequestException('This blog already has a live URL.');
     if (!READY.includes(b.status)) throw new BadRequestException('The blog must be Approved (or Auto Approved) before it can be published.');
     if (!(b.body && b.body.trim())) throw new BadRequestException('The blog has no content to publish.');
+    const rule = articleRuleProblems(b.body, { imageInText: true });
+    if (rule.length) throw new BadRequestException(rule.join(' | '));
     const cfg = (await this.apis.getKeys(customerId))[L23_SERVICE];
     if (!cfg?.endpointUrl || !cfg?.apiKey) return this.fail(b, 'Blog Publish API endpoint and key are not configured for this customer (Customer API settings > Website Blog Post).');
     const bad = checkEndpoint(cfg.endpointUrl);

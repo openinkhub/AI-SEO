@@ -128,7 +128,7 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
 
   // ---- Content ----
   const target = i.wordTarget || 0;
-  add('KPI-023', 'depth', 'Content', `Enough depth (${S.minWords}+ words; ${S.deepWords}+ for in-depth topics)`, words < S.minWords ? 'fail' : (target >= S.deepWords && words < S.deepWords) || (target && words < target * S.plannedShare) ? 'warn' : 'pass', `${words} words${target ? ` (planned ${target})` : ''}.`);
+  add('KPI-023', 'depth', 'Content', `Enough depth (${S.minWords}+ words, FAQ included; ${S.deepWords}+ for in-depth topics)`, words < S.minWords ? 'fail' : (target >= S.deepWords && words < S.deepWords) || (target && words < target * S.plannedShare) ? 'warn' : 'pass', `${words} words${target ? ` (planned ${target})` : ''}.`);
   const paras = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => wc(text(m[1]))).filter((n) => n > 0);
   const longP = paras.filter((n) => n > S.paraMax).length;
   add('KPI-039', 'paragraphs', 'Content', `No paragraph over ${S.paraMax} words`, longP === 0 ? 'pass' : 'warn', `${paras.length} paragraphs${longP ? `, ${longP} over ${S.paraMax} words` : ''}.`);
@@ -208,7 +208,7 @@ export function prePublishChecks(i: AuditInput): AuditItem[] {
   const alt = (i.imageAlt || '').trim();
   add('KPI-335', 'img_featured', 'Images', 'Featured image present', i.imageUrl ? 'pass' : 'fail', i.imageUrl ? 'Yes.' : 'Put a picture in the Word file.');
   const inAlt = imgs.length - imgs.filter((x) => !/\balt\s*=\s*["'][^"']+["']/i.test(x)).length;
-  add('KPI-063', 'img_alt', 'Images', 'Featured and body images have meaningful alt text', alt && alt.length >= S.altMin && alt.length <= S.altMax && norm(alt) !== kw && inAlt === imgs.length ? 'pass' : 'warn', (alt ? `Featured: "${alt}" (${alt.length} characters).` : 'Featured image has no alt text.') + (imgs.length ? ` Body: ${inAlt}/${imgs.length} with alt.` : ''));
+  add('KPI-063', 'img_alt', 'Images', 'Featured and body images have meaningful alt text', alt && alt.length >= S.altMin && alt.length <= S.altMax && norm(alt) !== kw && inAlt === imgs.length ? 'pass' : (!alt || alt.length < S.altMin ? 'fail' : 'warn'), (alt ? `Featured: "${alt}" (${alt.length} characters).` : 'Featured image has no alt text.') + (imgs.length ? ` Body: ${inAlt}/${imgs.length} with alt.` : ''));
   const file = (i.imageUrl || '').split('?')[0].split('/').pop() || '';
   const fileTok = norm(file.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]/g, ' '));
   add('KPI-062', 'img_file', 'Images', 'Image file name is descriptive', i.imageUrl ? (kwTok.some((w) => fileTok.includes(w)) ? 'pass' : 'warn') : 'info', i.imageUrl ? `${file} ${kwTok.some((w) => fileTok.includes(w)) ? '' : '(no keyword word in the name; fixed on the next upload of the Word file)'}`.trim() : '-');

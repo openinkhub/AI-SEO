@@ -1,5 +1,6 @@
 import { isNA } from '../customers/profile-required';
 import { authorProfile } from './author-details';
+import { articleRuleProblems } from '../layers/publish-rules';
 
 // Builds the request bodies for the Openink network API from a customer's Company Profile.
 // Field names and rules: "Openink Author and Business Profile API Fields v3" (sheets 1-4) and the network client README.
@@ -367,6 +368,8 @@ export function buildArticle(a: ArticleInput, email: string, registeredAt?: stri
   const status = a.status === 'draft' ? 'draft' : 'publish';
   const img = t(a.featured_image_url, 500);
   if (img && !HTTPS_RE.test(img)) problems.push('Featured image must be an https link');
+  // Standing rule, also when the publisher says "publish anyway": a related graphic with alt text and 800+ words (FAQ included). A check-only screening still shows its report.
+  if (!a.check_only) problems.push(...articleRuleProblems(content, { imageUrl: img, imageAlt: t(a.featured_image_alt, 150) }));
   const ext = t(a.external_url, 500);
   if (ext && !/^https?:\/\/[^\s]+$/i.test(ext)) problems.push('External URL must be an http(s) link');
   const tags = (Array.isArray(a.tags) ? a.tags : String(a.tags ?? '').split(','))

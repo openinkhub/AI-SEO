@@ -11,7 +11,7 @@ export const AUDIT_SETTINGS = {
   // keyword (KPI-019/020/021/022/338)
   densityMin: 0.5, densityWarnMax: 3, densityFailMax: 4, stuffWordUses: 12, stuffPct: 4.5, semanticMinPct: 60, entityMentions: 2, titleTermsPct: 80,
   // content (KPI-023/039/040/042/208/209/210/212/213)
-  minWords: 300, deepWords: 600, plannedShare: 0.8, paraMax: 150,
+  minWords: 800, deepWords: 1200, plannedShare: 0.8, paraMax: 150,
   longSentenceWords: 20, longSentenceMaxPct: 25, longSentenceWarnPct: 35, fleschGood: 60, fleschOk: 40,
   complexMaxPct: 15, complexWarnPct: 20, passiveMaxPct: 10, passiveWarnPct: 15, transitionMinPct: 30, transitionWarnPct: 20, sameStartMax: 3, ctaTailWords: 140, answerFirstWords: 80,
   // images (KPI-063/065/213/335)
