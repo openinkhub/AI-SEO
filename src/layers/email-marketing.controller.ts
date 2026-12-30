@@ -77,6 +77,21 @@ export class EmailMarketingController {
   }
 }
 
+// Public (no login, read only): the address of the current live report, for the "live report" link on openinkhub.io. After a rotate it returns the new link.
+@Controller('api/v1/public/live-report')
+export class PublicLiveReportController {
+  constructor(private readonly share: EmailShareService) {}
+
+  @Get()
+  @Header('Cache-Control', 'public, max-age=300')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  async get() {
+    const s = await this.share.current();
+    if (!s) throw new NotFoundException('No live report link yet');
+    return { url: 'https://app.openinkhub.cloud' + s.path, createdAt: s.createdAt };
+  }
+}
+
 // Public (no login): the live report page. The long secret in the address is the access; it is built from the current data on every visit and is never indexed.
 @Controller('api/v1/email-marketing/live')
 export class EmailLiveController {

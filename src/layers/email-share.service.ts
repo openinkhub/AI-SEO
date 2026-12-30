@@ -19,6 +19,12 @@ export class EmailShareService {
 
   async get() { const r = await this.row(); return { path: EMAIL_LIVE_PATH + r.token, createdAt: r.createdAt }; }
 
+  /** The current link, or null when the Admin has not created one yet (never creates it). */
+  async current(): Promise<{ path: string; createdAt: Date } | null> {
+    const r = await this.repo.findOne({ where: { id: 'live' } });
+    return r ? { path: EMAIL_LIVE_PATH + r.token, createdAt: r.createdAt } : null;
+  }
+
   /** A new link; the old one stops working at once. */
   async rotate() {
     const r = await this.row();
