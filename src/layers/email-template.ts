@@ -101,7 +101,9 @@ export function startupTemplate(o: { reportUrl: string }): MailTemplate {
     `<p style="margin:0 0 16px">${esc(p1)}</p>` +
     `<p style="margin:0 0 16px">${esc(p2)}</p>` +
     `<p style="margin:0 0 16px">${esc(p3a)}<a href="${esc(o.reportUrl)}" style="color:${C.blue};font-weight:600">${esc(p3b)}</a>${esc(p3c)}</p>` +
+    button(o.reportUrl, 'Review the report', C.blue, '#ffffff', C.blue) +
+    `<p style="margin:6px 0 0;font-size:13.5px;color:${C.slate}">If the button does not open, copy this link into your browser:<br><a href="${esc(o.reportUrl)}" style="color:${C.blue};word-break:break-all">${esc(o.reportUrl)}</a></p>` +
     `<p style="margin:22px 0 0">Warm regards,<br><b style="color:${C.ink}">Team Openink Hub Network</b></p></td></tr>`;
-  const text = `Hi,\n\n${p1}\n\n${p2}\n\n${p3a}${p3b} (${o.reportUrl})${p3c}\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
+  const text = `Hi,\n\n${p1}\n\n${p2}\n\n${p3a}${p3b} (${o.reportUrl})${p3c}\n\nReview the report: ${o.reportUrl}\n(If the link does not open, copy it into your browser.)\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
   return { subject, preheader, html: wrap(subject, preheader, head + main + footerHtml()), text };
 }
