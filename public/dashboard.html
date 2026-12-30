@@ -164,7 +164,7 @@
 </div>
 <script src="taxonomy.js?v=20261028b"></script>
 <script src="profile-fields.js?v=20261230a"></script>
-<script src="network-panel.js?v=20261230a"></script>
+<script src="network-panel.js?v=20261230b"></script>
 <script src="network-settings.js?v=20261222d"></script>
 <script src="network-reports.js?v=20261229a"></script>
 <script>
@@ -5475,7 +5475,7 @@
     });
     // titled tables / sub sections: an h3 with something after it (not inside a table, a details, or a card header)
     Array.prototype.forEach.call(page.querySelectorAll('h3'), function (h) {
-      if (h.classList.contains('cx-title') || h.closest('table,details,.page-head')) return;
+      if (units.some(function (u) { return u.el === h; }) || h.closest('table,details,.page-head')) return;
       if (!h.nextElementSibling || !h.closest('.card')) return;
       add(units, h, h, keyFor('s:' + norm(h)), 'sub');
     });
@@ -5499,8 +5499,26 @@
   function toggle(key) { if (st[key]) delete st[key]; else st[key] = 1; save(); apply(); }
   function all(closed) { cur.forEach(function (u) { if (closed) st[u.key] = 1; else delete st[u.key]; }); save(); apply(); }
 
+  // Pages that redraw themselves (the Network panel while a run is going) replace the heading between mouse-down and mouse-up;
+  // the browser then sends no click at all and the heading would not toggle. Remember where the press started and finish it on mouse-up.
+  var down = null;
+  document.addEventListener('mousedown', function (e) {
+    var t = e.target.closest && e.target.closest('.cx-title');
+    down = t ? { el: t, key: t.getAttribute('data-cx'), at: Date.now() } : null;
+  }, true);
+  document.addEventListener('mouseup', function (e) {
+    var d = down; down = null;
+    if (!d || d.el.isConnected || Date.now() - d.at > 8000) return;
+    var t = e.target.closest && e.target.closest('.cx-title');
+    if (!t || t.getAttribute('data-cx') !== d.key) return;
+    var inner = e.target.closest(SKIP);
+    if (inner && t.contains(inner)) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    toggle(d.key);
+  }, true);
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('.cx-title');
+    down = null;
     if (!t) return;
     var inner = e.target.closest(SKIP);
     if (inner && t.contains(inner)) return;

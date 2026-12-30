@@ -163,8 +163,7 @@ if (S.only) {
       if (s.kind === 'keys') h += testHtml(rows);
       h += '</div>';
     });
-    $('netSteps').innerHTML = h;
-    wire();
+    if (S.lastSteps !== h) { S.lastSteps = h; $('netSteps').innerHTML = h; wire(); }
   }
 
 
@@ -221,6 +220,8 @@ if (S.only) {
       ck('netBiz', o.businessReviewApproved, 'I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)') +
       '<div style="grid-column:1/-1"><span id="netOptMsg" class="muted" style="font-size:12px">Saved: these settings are kept as soon as you change them.</span></div>';
     h += '</div><div class="net-row"><button type="button" class="primary' + (S.authorSaved ? ' saved' : '') + '" id="netAuSave">' + (S.authorSaved ? 'Saved \u2713' : 'Save author details &amp; settings') + '</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
+    if (!force && S.lastAuthor === h) return; // nothing changed: leave the card (and its heading) alone
+    S.lastAuthor = h;
     box.innerHTML = h;
     S.authorDirty = false;
     var form = $('netAuForm');
