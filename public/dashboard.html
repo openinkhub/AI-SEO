@@ -131,6 +131,22 @@
   .l1-edit-grid label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px;}
   .empty{padding:40px 10px; text-align:center;}
   .danger-zone{border-color:#ecd0d0;}
+/* Dashboard (landing page) and the other Admin pages: no customer or month picker, only the Admin menu */
+body.admin-mode #pickCustomer, body.admin-mode #pickMonth{display:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:16px;margin-bottom:20px}
+.kpi{background:#fff;border:1px solid var(--border);border-radius:12px;padding:18px;min-width:0}
+.kpi .k-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi .k-num{font-family:'Fraunces',serif;font-size:34px;color:var(--accent-dark);margin:4px 0 2px}
+.kpi .k-sub{font-size:12.5px;color:var(--muted)}
+.kpi .k-row{display:flex;align-items:center;gap:10px;margin-top:12px}
+.kpi .k-row b{min-width:52px;font-size:13px}
+.kpi .k-row .k-n{font-family:'Fraunces',serif;font-size:20px;color:var(--accent-dark);min-width:28px}
+.kpi .k-row select{flex:1;min-width:0}
+.dash-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:20px}
+.dash-two .card{margin-bottom:0}
+@media (max-width:520px){ .dash-two{grid-template-columns:1fr;} }
+tr.clickable{cursor:pointer}
+tr.clickable:hover td{background:var(--accent-soft)}
 /* Collapse / open: every section and every titled table (added by the script at the end of this page) */
 .cx-title{cursor:pointer;user-select:none}
 .cx-chev::before{content:'\25BE';display:inline-block;width:1.1em;color:var(--accent-dark)}
@@ -150,11 +166,11 @@
 </header>
 <div class="shell">
   <aside>
-    <div class="pick">
+    <div class="pick" id="pickCustomer">
       <label for="customerSelect">Customer</label>
       <select id="customerSelect"><option>Loading…</option></select>
     </div>
-    <div class="pick">
+    <div class="pick" id="pickMonth">
       <label for="monthSelect">Month</label>
       <select id="monthSelect"><option>—</option></select>
     </div>
@@ -252,6 +268,9 @@
   // Mirrors WP KP21_Section_Mapping::map() - labels, subsections, layers.
   function rng(a, b) { var o = []; for (var i = a; i <= b; i++) o.push(i); return o; }
   var NAV = [
+    { key: 'dashboard', label: 'Dashboard', subs: [], layers: [], admin: true },
+    { key: 'customers', label: 'Customers', subs: [], layers: [], admin: true },
+    { key: 'billing-overview', label: 'Billing overview', subs: [], layers: [], admin: true },
     { key: 'profile', label: 'Profile', subs: [['account', 'Account'], ['settings', 'Settings'], ['pages', 'Website Pages'], ['billing', 'Billing']], layers: [1, 2, 3] },
     { key: 'all-layers', label: 'All Layers', subs: [], layers: [] },
     { key: 'research-publish', label: 'Research & Publish', subs: [['layers', 'Layers']], layers: rng(4, 25) },
@@ -268,10 +287,10 @@
       layers: [26, 27, 29] },
     { key: 'local', label: 'Local SEO', subs: [['gmb-audit', 'GMB Audit'], ['gmb-profile', 'GMB Profile']], layers: [70, 71, 72] },
     { key: 'international', label: 'International SEO', subs: [], layers: [] },
-    { key: 'strategy', label: 'Strategy', subs: [], layers: [] },
-    { key: 'email-marketing', label: 'Email Marketing (all customers)', subs: [], layers: [] },
-    { key: 'api-settings', label: 'API Settings (all customers)', subs: [], layers: [] },
-    { key: 'global-settings', label: 'Global API Settings', subs: [], layers: [] },
+    { key: 'strategy', label: 'Strategy', subs: [], layers: [], admin: true },
+    { key: 'email-marketing', label: 'Email Marketing (all customers)', subs: [], layers: [], admin: true },
+    { key: 'api-settings', label: 'API Settings (all customers)', subs: [], layers: [], admin: true },
+    { key: 'global-settings', label: 'Global API Settings', subs: [], layers: [], admin: true },
     { key: 'social', label: 'Social Media', subs: [['social-blog', 'Social Blog'], ['social-analytics', 'Social Analytics'], ['social-post', 'Social Post']],
       layers: [61, 62, 63, 64, 65, 66, 67, 68].concat(rng(163, 192)) }
   ];
@@ -325,6 +344,7 @@
     var cid = state.cid;
     return api('/customers/' + cid + '/projects').then(function(data){
       if (cid !== state.cid) return;
+      state.loadingMonths = false;
       state.months = (Array.isArray(data) ? data : (data.items || [])).slice()
         .sort(function(a, b){ return (a.monthIndex || 0) - (b.monthIndex || 0); });
       var ids = state.months.map(function(m){ return m.id; });
@@ -337,6 +357,7 @@
         renderPage();
       }).catch(function(){});
     }).catch(function(err){
+      state.loadingMonths = false;
       state.months = []; state.mid = null; renderMonthSelect();
       document.getElementById('page').innerHTML = '<p class="muted">Failed to load months: ' + escapeHtml(err.message) + '</p>';
     });
@@ -381,14 +402,16 @@
     }).join('');
   }
 
-  document.getElementById('customerSelect').addEventListener('change', function(e){
-    state.cid = e.target.value || null;
+  function pickCustomer(id) {
+    state.cid = id || null;
+    state.loadingMonths = !!state.cid;
     lsSet('oh_admin_cid', state.cid || '');
     state.months = []; state.mid = null; state.gate = {}; state.runs = []; state.runsCid = null; state.pagesCid = null; state.pagesCount = 0; state.expanded = {};
     renderMonthSelect();
     document.getElementById('page').innerHTML = '<p class="muted">Loading…</p>';
     if (state.cid) loadMonths(); else renderPage();
-  });
+  }
+  document.getElementById('customerSelect').addEventListener('change', function(e){ pickCustomer(e.target.value); });
   document.getElementById('monthSelect').addEventListener('change', function(e){
     state.mid = e.target.value || null;
     renderPage();
@@ -407,19 +430,31 @@
 
   function renderNav() {
     var r = parseRoute();
+    var adminMode = !!r.sec.admin;
+    document.body.classList.toggle('admin-mode', adminMode);
     var html = '';
-    NAV.forEach(function(n){
-      if (!n.subs.length) {
-        var act = (r.sec.key === n.key) ? ' active' : '';
-        html += '<a class="' + act.trim() + '" href="#' + n.key + '" style="margin-top:10px;">' + escapeHtml(n.label) + '</a>';
-        return;
-      }
-      html += '<div class="grp">' + escapeHtml(n.label) + '</div>';
-      n.subs.forEach(function(s){
-        var act = (r.sec.key === n.key && r.sub && r.sub[0] === s[0]) ? ' active' : '';
-        html += '<a class="sub' + act + '" href="#' + n.key + '/' + s[0] + '">' + escapeHtml(s[1]) + '</a>';
+    if (adminMode) {
+      html += '<div class="grp">Admin</div>';
+      NAV.forEach(function(n){
+        if (!n.admin) return;
+        html += '<a class="' + (r.sec.key === n.key ? 'active' : '') + '" href="#' + n.key + '">' + escapeHtml(n.label) + '</a>';
       });
-    });
+    } else {
+      html += '<a href="#dashboard" style="margin-bottom:4px;">&larr; Dashboard</a>';
+      NAV.forEach(function(n){
+        if (n.admin) return;
+        if (!n.subs.length) {
+          var act = (r.sec.key === n.key) ? ' active' : '';
+          html += '<a class="' + act.trim() + '" href="#' + n.key + '" style="margin-top:10px;">' + escapeHtml(n.label) + '</a>';
+          return;
+        }
+        html += '<div class="grp">' + escapeHtml(n.label) + '</div>';
+        n.subs.forEach(function(s){
+          var act = (r.sec.key === n.key && r.sub && r.sub[0] === s[0]) ? ' active' : '';
+          html += '<a class="sub' + act + '" href="#' + n.key + '/' + s[0] + '">' + escapeHtml(s[1]) + '</a>';
+        });
+      });
+    }
     document.getElementById('nav').innerHTML = html;
   }
 
@@ -430,10 +465,14 @@
   function renderPage() {
     renderNav();
     var page = document.getElementById('page');
+    if (parseRoute().sec.key === 'dashboard') return renderDashboard();
+    if (parseRoute().sec.key === 'customers') return renderCustomersList();
+    if (parseRoute().sec.key === 'billing-overview') return renderBillingOverview();
     if (parseRoute().sec.key === 'api-settings') return renderApiOverview();
     if (parseRoute().sec.key === 'global-settings') return renderGlobalApis();
     if (parseRoute().sec.key === 'strategy') return renderStrategyKnowledge();
     if (parseRoute().sec.key === 'email-marketing') return renderEmailMarketing();
+    if (state.loadingMonths) { page.innerHTML = '<p class="muted">Loading\u2026</p>'; return; }
     var cust = curCustomer();
     if (!cust) {
       page.innerHTML = '<div class="card empty"><h2>No customer selected</h2>' +
@@ -445,6 +484,180 @@
     if (r.sec.key === 'all-layers') return renderAllLayers(cust, r);
     // Every month, M0 included, carries its scheduled Layers (M0 is not skipped).
     return renderSectionLayers(cust, r);
+  }
+
+  // ---- Dashboard (landing page), Customers list and Billing overview: Admin-side pages, no customer needed ----------------------------------
+  // The left tab shows only the Admin items on these pages; opening a customer swaps it to that customer's Layers (with the month selector).
+  function dashMoney(n, cur) {
+    var v = Number(n) || 0;
+    return (cur && cur !== 'INR' ? cur + ' ' : '\u20b9') + v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+  var WORK_LABEL = { onboarding: 'onboarding', bill: 'bill to raise', payment: 'unpaid' };
+
+  function loadDash(force, full) {
+    var k = full ? 'dashFull' : 'dash';
+    if (!force && state[k] && Date.now() - state[k + 'At'] < 30000) return Promise.resolve(state[k]);
+    if (state[k + 'P']) return state[k + 'P'];
+    state[k + 'P'] = api('/dashboard/summary' + (full ? '?full=1' : '')).then(function(d){
+      state[k] = d; state[k + 'At'] = Date.now(); state[k + 'P'] = null; return d;
+    }, function(e){ state[k + 'P'] = null; throw e; });
+    return state[k + 'P'];
+  }
+
+  // Open a customer: the left tab changes to that customer's Layers and the page shows the customer panel (as before).
+  function openCustomer(id, hash) {
+    if (!id) return;
+    var same = id === state.cid && state.months.length;
+    if (!same) pickCustomer(id);
+    renderCustomerSelect();
+    var target = hash || '#profile/account';
+    if (window.location.hash === target) renderPage(); else window.location.hash = target;
+  }
+
+  function dashWire(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('select[data-dash-pick]'), function(sel){
+      sel.addEventListener('change', function(){ if (sel.value) openCustomer(sel.value); });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-open-cid]'), function(el){
+      el.addEventListener('click', function(){ openCustomer(el.getAttribute('data-open-cid'), el.getAttribute('data-open-hash') || null); });
+    });
+  }
+
+  function pickOptions(list, placeholder) {
+    return '<option value="">' + escapeHtml(placeholder) + '</option>' + list.map(function(c){
+      return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name + ' \u00b7 ' + c.plan) + '</option>';
+    }).join('');
+  }
+
+  function pendingBillsTable(list) {
+    if (!list.length) return '<p class="muted">No unpaid bills.</p>';
+    return '<table><thead><tr><th>Customer</th><th>Bill</th><th>Month</th><th>Bill date</th><th>Balance</th><th>Status</th></tr></thead><tbody>' + list.map(function(i){
+      return '<tr class="clickable" data-open-cid="' + escapeHtml(i.customerId) + '" data-open-hash="#profile/billing"><td>' + escapeHtml(i.customer) + '</td><td>' + escapeHtml(i.invoiceNo) + '</td><td>' + escapeHtml(i.monthCode) +
+        '</td><td>' + escapeHtml(fmtDay(i.invoiceDate)) + '</td><td>' + dashMoney(i.balance, i.currency) + '</td><td>' + '<span class="badge ' + (i.status === 'partial' ? 'pending' : 'fail') + '">' + escapeHtml(i.status) + '</span>' + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
+  function upcomingTable(list, days) {
+    if (!list.length) return '<p class="muted">No bills coming in the next ' + days + ' days.</p>';
+    return '<table><thead><tr><th>Bill date</th><th>Customer</th><th>Month</th><th>Amount</th><th>Bill</th></tr></thead><tbody>' + list.map(function(u){
+      return '<tr class="clickable" data-open-cid="' + escapeHtml(u.customerId) + '" data-open-hash="#profile/billing"><td>' + escapeHtml(fmtDay(u.date)) + '</td><td>' + escapeHtml(u.customer) + '</td><td>' + escapeHtml(u.monthCode) +
+        '</td><td>' + (u.amount == null ? '\u2014' : dashMoney(u.amount, u.currency)) + '</td><td>' + escapeHtml(u.status) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
+  function workTable(items) {
+    if (!items.length) return '<p class="muted">Nothing is waiting for you.</p>';
+    return '<table><thead><tr><th>Customer</th><th>What to do</th></tr></thead><tbody>' + items.map(function(w){
+      var hash = w.type === 'onboarding' ? '#profile/account' : '#profile/billing';
+      return '<tr class="clickable" data-open-cid="' + escapeHtml(w.customerId) + '" data-open-hash="' + hash + '"><td>' + escapeHtml(w.customer) + '</td><td>' + escapeHtml(w.text) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
+  function adminHead(title, sub, id) {
+    return '<div class="page-head"><div><h1>' + escapeHtml(title) + '</h1><div class="sub">' + escapeHtml(sub) + '</div></div><button type="button" id="' + id + '">Refresh</button></div>';
+  }
+
+  function drawDash(d) {
+    var box = document.getElementById('dashBody'); if (!box) return;
+    var c = d.customers, w = d.pendingWork, b = d.pendingBills, u = d.upcomingBills;
+    var st = c.byStatus || {};
+    var workSub = Object.keys(w.byType || {}).map(function(k){ return w.byType[k] + ' ' + (WORK_LABEL[k] || k); }).join(' \u00b7 ') || 'all clear';
+    var curs = Object.keys(b.byCurrency || {}).filter(function(k){ return k !== 'INR'; }).map(function(k){ return dashMoney(b.byCurrency[k], k); });
+    var html = '<div class="kpis">' +
+      '<div class="kpi"><div class="k-label">Customers</div><div class="k-num">' + c.total + '</div>' +
+        '<div class="k-sub">' + (st.active || 0) + ' active \u00b7 ' + (st.onboarding || 0) + ' onboarding \u00b7 ' + (st.paused || 0) + ' paused</div>' +
+        '<div class="k-row"><b>SEO</b><span class="k-n">' + c.seo.count + '</span><select data-dash-pick="seo">' + pickOptions(c.seo.list, 'Select customer') + '</select></div>' +
+        '<div class="k-row"><b>Others</b><span class="k-n">' + c.others.count + '</span><select data-dash-pick="others">' + pickOptions(c.others.list, 'Select customers') + '</select></div></div>' +
+      '<div class="kpi"><div class="k-label">Pending work</div><div class="k-num">' + w.total + '</div><div class="k-sub">' + escapeHtml(workSub) + '</div></div>' +
+      '<div class="kpi"><div class="k-label">Pending bill amount</div><div class="k-num">' + dashMoney(b.amount) + '</div>' +
+        '<div class="k-sub">' + b.count + ' bill' + (b.count === 1 ? '' : 's') + ' \u00b7 ' + b.customers + ' customer' + (b.customers === 1 ? '' : 's') + (b.overdueCount ? ' \u00b7 ' + b.overdueCount + ' overdue' : '') + (curs.length ? ' \u00b7 also ' + escapeHtml(curs.join(', ')) : '') + '</div></div>' +
+      '<div class="kpi"><div class="k-label">Upcoming bills</div><div class="k-num">' + escapeHtml(u.next ? fmtDay(u.next) : '\u2014') + '</div>' +
+        '<div class="k-sub">' + u.count + ' due in the next ' + u.windowDays + ' days</div></div>' +
+      '</div>' +
+      '<div class="dash-two">' +
+        '<div class="card"><h2>Pending work</h2><p class="lead">Things only you can do. Click a row to open that customer.</p>' + workTable(w.items) + '</div>' +
+        '<div class="card"><h2>Upcoming bills</h2><p class="lead">The next month of each customer that has not been paid yet.</p>' + upcomingTable(u.list, u.windowDays) + '</div>' +
+      '</div>' +
+      '<div class="card"><h2>Pending bills</h2><p class="lead">Bills not fully paid, oldest first. Click a row to open that customer\u2019s billing.</p>' + pendingBillsTable(b.list) + '</div>';
+    box.innerHTML = html;
+    dashWire(box);
+  }
+
+  function renderDashboard() {
+    var page = document.getElementById('page');
+    page.innerHTML = adminHead('Dashboard', 'Admin overview of all customers', 'dashRefresh') + '<div id="dashBody"><p class="muted">Loading\u2026</p></div>';
+    if (state.dash) drawDash(state.dash);
+    var run = function(force){
+      loadDash(force).then(function(d){ if (parseRoute().sec.key === 'dashboard') drawDash(d); }).catch(function(err){
+        var box = document.getElementById('dashBody');
+        if (box && !state.dash) box.innerHTML = '<p class="muted">Could not load the figures: ' + escapeHtml(err.message) + '</p>';
+      });
+    };
+    document.getElementById('dashRefresh').addEventListener('click', function(){ run(true); });
+    run(false);
+  }
+
+  function renderCustomersList() {
+    var page = document.getElementById('page');
+    page.innerHTML = adminHead('Customers', 'Every customer. Click one to open the customer panel.', 'custRefresh') + '<div id="custBody"><p class="muted">Loading\u2026</p></div>';
+    var rows = [];
+    function draw() {
+      var box = document.getElementById('custBody'); if (!box) return;
+      var q = ((document.getElementById('custQ') || {}).value || '').toLowerCase();
+      var g = (document.getElementById('custG') || {}).value || 'all';
+      var shown = rows.filter(function(r){ return (g === 'all' || r.group === g) && (!q || (r.name + ' ' + r.plan).toLowerCase().indexOf(q) !== -1); });
+      var tb = document.getElementById('custRows');
+      if (tb) tb.innerHTML = custRowsHtml(shown);
+      var cnt = document.getElementById('custCnt'); if (cnt) cnt.textContent = shown.length + ' of ' + rows.length;
+      if (tb) dashWire(tb);
+    }
+    function custRowsHtml(list) {
+      if (!list.length) return '<tr><td colspan="4" class="muted">No customer matches.</td></tr>';
+      return list.map(function(r){
+        return '<tr class="clickable" data-open-cid="' + escapeHtml(r.id) + '"><td>' + escapeHtml(r.name) + '</td><td>' + escapeHtml(r.plan) + '</td><td>' + (r.group === 'seo' ? 'SEO' : 'Others') + '</td><td>' + statusBadge(r.status) + '</td></tr>';
+      }).join('');
+    }
+    function build(d) {
+      rows = d.customers.seo.list.map(function(r){ return Object.assign({ group: 'seo' }, r); })
+        .concat(d.customers.others.list.map(function(r){ return Object.assign({ group: 'others' }, r); }))
+        .sort(function(a, b){ return a.name.localeCompare(b.name); });
+      var box = document.getElementById('custBody'); if (!box) return;
+      box.innerHTML = '<div class="card"><div class="actions" style="margin-top:0"><input id="custQ" placeholder="Search name or plan" style="max-width:280px"><select id="custG" style="max-width:180px"><option value="all">All customers</option><option value="seo">SEO</option><option value="others">Others</option></select><span class="muted" id="custCnt"></span></div>' +
+        '<table><thead><tr><th>Customer</th><th>Plan</th><th>Group</th><th>Status</th></tr></thead><tbody id="custRows"></tbody></table></div>';
+      document.getElementById('custQ').addEventListener('input', draw);
+      document.getElementById('custG').addEventListener('change', draw);
+      draw();
+    }
+    var run = function(force){
+      loadDash(force).then(function(d){ if (parseRoute().sec.key === 'customers') build(d); }).catch(function(err){
+        var box = document.getElementById('custBody'); if (box) box.innerHTML = '<p class="muted">Could not load customers: ' + escapeHtml(err.message) + '</p>';
+      });
+    };
+    document.getElementById('custRefresh').addEventListener('click', function(){ run(true); });
+    run(false);
+  }
+
+  function renderBillingOverview() {
+    var page = document.getElementById('page');
+    page.innerHTML = adminHead('Billing overview', 'Unpaid and upcoming bills of all customers', 'billRefresh') + '<div id="billBody"><p class="muted">Loading\u2026</p></div>';
+    function build(d) {
+      var box = document.getElementById('billBody'); if (!box) return;
+      var b = d.pendingBills, u = d.upcomingBills;
+      box.innerHTML = '<div class="kpis">' +
+        '<div class="kpi"><div class="k-label">Pending bill amount</div><div class="k-num">' + dashMoney(b.amount) + '</div><div class="k-sub">' + b.count + ' bills \u00b7 ' + b.customers + ' customers</div></div>' +
+        '<div class="kpi"><div class="k-label">Overdue bills</div><div class="k-num">' + b.overdueCount + '</div><div class="k-sub">bill date has passed, not fully paid</div></div>' +
+        '<div class="kpi"><div class="k-label">Next bill date</div><div class="k-num">' + escapeHtml(u.next ? fmtDay(u.next) : '\u2014') + '</div><div class="k-sub">' + u.count + ' due in the next ' + u.windowDays + ' days</div></div></div>' +
+        '<div class="card"><h2>Pending bills</h2><p class="lead">Bills not fully paid, oldest first. Click a row to open that customer\u2019s billing.</p>' + pendingBillsTable(b.list) + '</div>' +
+        '<div class="card"><h2>Upcoming bills</h2><p class="lead">The next month of each customer that has not been paid yet.</p>' + upcomingTable(u.list, u.windowDays) + '</div>';
+      dashWire(box);
+    }
+    var run = function(force){
+      loadDash(force, true).then(function(d){ if (parseRoute().sec.key === 'billing-overview') build(d); }).catch(function(err){
+        var box = document.getElementById('billBody'); if (box) box.innerHTML = '<p class="muted">Could not load the bills: ' + escapeHtml(err.message) + '</p>';
+      });
+    };
+    document.getElementById('billRefresh').addEventListener('click', function(){ run(true); });
+    run(false);
   }
 
   function pageHead(title, sub, extra) {

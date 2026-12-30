@@ -14,6 +14,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { EmailModule } from './email/email.module';
 import { BillingModule } from './billing/billing.module';
 import { BillingGateModule } from './billing/billing-gate.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { StorageAdminModule } from './storage-admin/storage-admin.module';
 import { LogoModule } from './logo/logo.module';
 import { NetworkModule } from './network/network.module';
@@ -30,6 +31,7 @@ import { DiagModule } from './diag';
     PageImagesModule,
     BillingGateModule,
     BillingModule,
+    DashboardModule,
     StorageAdminModule,
     LogoModule,
     NetworkModule,
