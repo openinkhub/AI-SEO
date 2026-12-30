@@ -4524,7 +4524,7 @@
       return res.blob().then(function(b){ var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setMsg('Downloaded ' + fn); });
     }).catch(function(e){ setMsg(e.message); });
   }
-  // Email-safe HTML version of the report: download it, or copy it to paste into a mail.
+  // Email-safe HTML version of the report: copy it to paste into a mail (the permanent live link is the main way to share).
   function emHtml(copy, setMsg) {
     setMsg('Building the email HTML\u2026');
     fetch('/api/v1/email-marketing/report.html', { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
@@ -4545,7 +4545,7 @@
     page.innerHTML = pageHead('Email Marketing', 'Indexed links on different sites, with SEO audit and Google snapshot \u00b7 all customers \u00b7 admin only') +
       '<div class="card"><div class="page-head" style="margin-bottom:6px"><h2>Links for emails</h2></div>' +
       '<p style="margin:0 0 10px"><button type="button" id="emRefresh">Refresh</button> <button type="button" id="emSnap">Capture Google snapshots</button> ' +
-      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emHtmlDl">Email HTML (download)</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
+      '<button type="button" id="emSitemap">Check sitemap status</button> <button type="button" id="emPsi">Run PageSpeed</button> <button type="button" id="emReaudit">Re-run SEO audit (these 5)</button> <button type="button" id="emPdf">Generate PDF report</button> <button type="button" id="emLinkCp">Copy live link</button> <button type="button" id="emLinkOpen">Open live page</button> <button type="button" id="emLinkNew">New link</button> <button type="button" id="emHtmlCp">Copy email HTML</button> <span class="muted" id="emTop"></span></p><div id="emBody"><p class="muted">Loading\u2026</p></div></div>';
     var setTop = function(m){ var e = document.getElementById('emTop'); if (e) e.textContent = m; };
     var load = function(){
       return api('/email-marketing/urls').then(function(d){ if (document.getElementById('emBody')) drawEmailMarketing(d); })
@@ -4570,7 +4570,21 @@
       }).catch(function(e){ btn.disabled = false; setTop(e.message); });
     });
     document.getElementById('emPdf').addEventListener('click', function(){ emDownloadPdf(setTop); });
-    document.getElementById('emHtmlDl').addEventListener('click', function(){ emHtml(false, setTop); });
+    document.getElementById('emLinkCp').addEventListener('click', function(){
+      api('/email-marketing/share').then(function(r){
+        var url = location.origin + r.path;
+        var done = function(){ setTop('Live link copied: ' + url); };
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(url).then(done);
+        var ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+      }).catch(function(e){ setTop(e.message); });
+    });
+    document.getElementById('emLinkOpen').addEventListener('click', function(){
+      api('/email-marketing/share').then(function(r){ window.open(location.origin + r.path, '_blank', 'noopener'); }).catch(function(e){ setTop(e.message); });
+    });
+    document.getElementById('emLinkNew').addEventListener('click', function(){
+      if (!window.confirm('Make a new live link? The old link stops working at once, so send the new one again to everyone who has it.')) return;
+      api('/email-marketing/share/rotate', { method: 'POST', body: {} }).then(function(r){ setTop('New live link created (the old one is off). Press "Copy live link".'); }).catch(function(e){ setTop(e.message); });
+    });
     document.getElementById('emHtmlCp').addEventListener('click', function(){ emHtml(true, setTop); });
     document.getElementById('emSitemap').addEventListener('click', function(){
       var btn = document.getElementById('emSitemap'); btn.disabled = true; setTop('Reading sitemaps in Search Console\u2026');
