@@ -46,15 +46,12 @@ type Profile = Record<string, unknown>;
 // contact_* = filled by the customer (onboarding), author_* = filled by the admin (Openink Network panel).
 // Mandatory; a personal (/in/) or a company (/company/) LinkedIn profile link is accepted (decided 2026-12-30).
 const LINKEDIN_RE = /^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/(in|company|pub)\/\S+/i; // https:// and www. are optional
-// The Verified Author's own LinkedIn link keeps the original rule of the sites: a personal https://www.linkedin.com/in/... link only.
-const AUTHOR_LINKEDIN_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/\S+/i;
 export const FORMAT_RULES: { keys: string[]; test: (t: string) => boolean; msg: string }[] = [
   { keys: ['author_mobile'], test: (t) => /^\d{10}$/.test(t), msg: 'must be 10 digits, no country code' },
   { keys: ['author_phone_country'], test: (t) => /^\(?\+?\d{1,4}\)?$/.test(t.trim()), msg: 'must look like +91' },
   { keys: ['author_age_confirm', 'contact_age_confirm'], test: (t) => t === 'adult', msg: 'must be confirmed as adult' },
   { keys: ['author_bio', 'contact_bio'], test: (t) => t.length >= 50 && t.length <= 1000, msg: 'must be 50-1,000 characters' },
-  { keys: ['author_linkedin_url'], test: (t) => AUTHOR_LINKEDIN_RE.test(t), msg: 'must look like https://www.linkedin.com/in/...' },
-  { keys: ['contact_linkedin_url'], test: (t) => LINKEDIN_RE.test(t), msg: 'must be a LinkedIn profile link, personal (linkedin.com/in/...) or company (linkedin.com/company/...)' },
+  { keys: ['author_linkedin_url', 'contact_linkedin_url'], test: (t) => LINKEDIN_RE.test(t), msg: 'must be a LinkedIn profile link, personal (linkedin.com/in/...) or company (linkedin.com/company/...)' },
   { keys: ['author_photo_url', 'contact_photo_url'], test: (t) => /^https:\/\/\S+$/i.test(t), msg: 'must be an https link to a JPG, PNG or WebP image' },
 ];
 const val = (p: Profile, k: string): string | string[] => {
