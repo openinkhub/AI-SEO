@@ -106,7 +106,7 @@ async function callSiteOnce(site: string, method: 'GET' | 'POST', path: string, 
 }
 
 // Sites are sent in small batches so one hosting account is never hit by many requests at once: each batch is ONE main
-// domain plus its subdomains (app. / site. first), at most BATCH_SIZE sites, e.g. crazyshots.in + app.crazyshots.in + site.crazyshots.in.
+// domain plus its subdomains (app. / site. first), at most BATCH_SIZE sites, e.g. crazyshots.co.in + app.crazyshots.co.in + site.crazyshots.co.in.
 // Batches run one after another; the 3 calls inside a batch run together.
 // Default 2 (was 3): WordPress sites on one hosting account run out of PHP workers / database connections quickly. NETWORK_BATCH_SIZE = 1..5.
 export const BATCH_SIZE = Math.min(5, Math.max(1, Math.floor(Number(process.env.NETWORK_BATCH_SIZE)) || 2));

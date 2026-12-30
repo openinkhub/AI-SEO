@@ -29,7 +29,7 @@ export const TIER1_SITES: PublishSite[] = num([
 // Tier 2 (30), in the order supplied.
 export const TIER2_SITES: PublishSite[] = num([
   own('trendnest', 'https://trendnest.buzz'), own('buzzchronicle', 'https://buzzchronicle.forum'), own('wisdomtrack', 'https://wisdomtrack.study'), own('futurebytes', 'https://futurebytes.cyou'),
-  own('storyforum', 'https://storyforum.sbs'), own('exploreworld', 'https://exploreworld.surf'), own('creativeorbit', 'https://creativeorbit.space'), own('digitalexpress', 'https://digitalexpress.click'),
+  own('storyforum', 'https://storyforum.sbs'), own('exploreworld', 'https://exploreworld.surf'), own('creativeorbit', 'https://creativeorbit.cc'), own('digitalexpress', 'https://digitalexpress.click'),
   own('modernjournal', 'https://modernjournal.living'), own('studybeacon', 'https://studybeacon.cfd'), own('visualstories', 'https://visualstories.pics'), own('contentjunction', 'https://contentjunction.casa'),
   own('Rankquest Blog', 'https://rankquest.cfd'), own('creativecasa', 'https://creativecasa.homes'), own('homejournal', 'https://homejournal.rest'), own('restandread', 'https://restandread.cfd'),
   own('rankquest', 'https://rankquest.sbs'), own('trendpilot', 'https://trendpilot.cyou'), own('growthvision', 'https://growthvision.cfd'), own('startupgrowth', 'https://startupgrowth.online'),
