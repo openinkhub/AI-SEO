@@ -86,7 +86,8 @@ function wrap(subject: string, preheader: string, inner: string): string {
 export interface MailTemplate { subject: string; preheader: string; html: string; text: string }
 
 /** Startup template (copy by the owner, 2026-12-30): three short paragraphs and the live report link, then the Openink Hub footer. */
-export function startupTemplate(o: { reportUrl: string }): MailTemplate {
+export interface ReportLink { label: string; title: string; url: string; host: string }
+export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }): MailTemplate {
   const subject = 'Be the startup Google and ChatGPT recommend';
   const preheader = 'Customers and investors search for you first. See how Openink Hub helps startups get found.';
   const p1 = 'When someone hears about your startup, they search for it first. Customers, partners and investors check Google, then ask ChatGPT, Gemini or Perplexity, and they decide based on what they find. A new company has no big brand to lean on, so whether you show up and what gets said about you can decide the deal.';
@@ -94,6 +95,13 @@ export function startupTemplate(o: { reportUrl: string }): MailTemplate {
   const p3a = 'See how we work and report in our ';
   const p3b = 'live sample report';
   const p3c = ". It includes an SEO audit, a Google search snapshot, authority scores and page speed for links we've published.";
+  const links = (o.links || []).filter((l) => l && /^https?:\/\//i.test(l.url)).slice(0, 5);
+  const shown = (l: ReportLink) => (l.title || l.host || l.url).replace(/\s+/g, ' ').trim().slice(0, 90);
+  const list = links.length
+    ? `<p style="margin:0 0 8px;font-size:14px;font-weight:700;color:${C.ink}">The ${links.length} links in the report</p>` +
+      links.map((l) => `<p style="margin:0 0 10px;font-size:14.5px;line-height:1.5"><span style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${C.blue}">${esc(l.label === 'Admin Published Article' ? 'Blog/Article' : l.label)}</span><br><a href="${esc(l.url)}" style="color:${C.ink};font-weight:600;text-decoration:underline">${esc(shown(l))}</a><br><span style="font-size:12.5px;color:${C.slate}">https://${esc(l.host)}</span></p>`).join('')
+    : '';
+  const listText = links.length ? `The ${links.length} links in the report:\n` + links.map((l, i) => `${i + 1}. ${l.label === 'Admin Published Article' ? 'Blog/Article' : l.label}: ${shown(l)} - ${l.url}`).join('\n') + '\n\n' : '';
   const head = `<tr><td class="pad" style="padding:22px 32px 6px;font-family:${FONT}"><a href="https://openinkhub.io/"><img src="${LOGO}" alt="Openink Hub" width="127" height="34" style="display:block;border:0;height:34px;width:127px"></a></td></tr>`;
   const main =
     `<tr><td class="pad" style="padding:18px 32px 26px;font-family:${FONT};font-size:16px;line-height:1.7;color:${C.slate}">` +
@@ -101,9 +109,10 @@ export function startupTemplate(o: { reportUrl: string }): MailTemplate {
     `<p style="margin:0 0 16px">${esc(p1)}</p>` +
     `<p style="margin:0 0 16px">${esc(p2)}</p>` +
     `<p style="margin:0 0 16px">${esc(p3a)}<a href="${esc(o.reportUrl)}" style="color:${C.blue};font-weight:600">${esc(p3b)}</a>${esc(p3c)}</p>` +
+    list +
     button(o.reportUrl, 'Review the report', C.blue, '#ffffff', C.blue) +
     `<p style="margin:6px 0 0;font-size:13.5px;color:${C.slate}">If the button does not open, copy this link into your browser:<br><a href="${esc(o.reportUrl)}" style="color:${C.blue};word-break:break-all">${esc(o.reportUrl)}</a></p>` +
     `<p style="margin:22px 0 0">Warm regards,<br><b style="color:${C.ink}">Team Openink Hub Network</b></p></td></tr>`;
-  const text = `Hi,\n\n${p1}\n\n${p2}\n\n${p3a}${p3b} (${o.reportUrl})${p3c}\n\nReview the report: ${o.reportUrl}\n(If the link does not open, copy it into your browser.)\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
+  const text = `Hi,\n\n${p1}\n\n${p2}\n\n${p3a}${p3b} (${o.reportUrl})${p3c}\n\n${listText}Review the report: ${o.reportUrl}\n(If the link does not open, copy it into your browser.)\n\nWarm regards,\nTeam Openink Hub Network\n\nOpenink Hub \u00b7 203, Liya Complex, Main Road, Ranchi, Jharkhand-834001 \u00b7 +91 7366 904004 \u00b7 info@openinkhub.io \u00b7 https://openinkhub.io/\nUnsubscribe: mailto:info@openinkhub.io?subject=Unsubscribe\n`;
   return { subject, preheader, html: wrap(subject, preheader, head + main + footerHtml()), text };
 }

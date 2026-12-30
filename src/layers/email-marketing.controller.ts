@@ -58,7 +58,9 @@ export class EmailMarketingController {
     if (String(category).toLowerCase() !== 'startup') throw new BadRequestException('Only the Startup template exists so far.');
     const origin = /^https:\/\/[a-z0-9.\-]+(:\d+)?$/i.test(String(base || '')) ? String(base) : 'https://app.openinkhub.cloud';
     const reportUrl = origin + (await this.share.get()).path;
-    return startupTemplate({ reportUrl });
+    const picks: any[] = (await this.service.urls()).picks || [];
+    const links = picks.filter((p) => p.pick).map((p) => ({ label: String(p.label), title: String(p.pick.name || ''), url: String(p.pick.url), host: String(p.pick.host) }));
+    return startupTemplate({ reportUrl, links });
   }
 
   // The permanent live link of the report (created on first use) and a new link that switches the old one off.
