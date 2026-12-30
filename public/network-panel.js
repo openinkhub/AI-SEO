@@ -102,7 +102,7 @@ if (S.only) {
       options: {
         accountType: ($('netType') || {}).value || sv.accountType || 'publisher',
         checkedOffline: ch('netChecked', 'checkedOffline'), commsConsent: ch('netComms', 'commsConsent'),
-        businessReviewApproved: ch('netBiz', 'businessReviewApproved'), sendNotification: ch('netNotify', 'sendNotification'),
+        businessReviewApproved: ch('netBiz', 'businessReviewApproved'),
         registeredAt: String($('netRegAt') ? $('netRegAt').value : (sv.registeredAt || '')).trim()
       }
     };
@@ -219,15 +219,14 @@ if (S.only) {
       ck('netChecked', o.checkedOffline, 'I checked this person myself and they accepted the Terms &amp; Privacy (logged as a consent record)') +
       ck('netComms', o.commsConsent, 'The person agreed to email &amp; WhatsApp messages (logged as a consent record)') +
       ck('netBiz', o.businessReviewApproved, 'I checked this business: make it a "Verified Business" (needs a registered GST / CIN / Udyam)') +
-      ck('netNotify', o.sendNotification, 'Email the person their login details from each site') +
       '<div style="grid-column:1/-1"><span id="netOptMsg" class="muted" style="font-size:12px">Saved: these settings are kept as soon as you change them.</span></div>';
     h += '</div><div class="net-row"><button type="button" class="primary' + (S.authorSaved ? ' saved' : '') + '" id="netAuSave">' + (S.authorSaved ? 'Saved \u2713' : 'Save author details &amp; settings') + '</button><span id="netAuMsg" class="muted" style="font-size:12px"></span></div></div>';
     box.innerHTML = h;
     S.authorDirty = false;
     var form = $('netAuForm');
-    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function (e) { if (e.target && /^net(Type|RegAt|Checked|Comms|Biz|Notify)$/.test(e.target.id || '')) return; S.authorDirty = true; S.authorSaved = false; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
+    ['input', 'change'].forEach(function (ev) { form.addEventListener(ev, function (e) { if (e.target && /^net(Type|RegAt|Checked|Comms|Biz)$/.test(e.target.id || '')) return; S.authorDirty = true; S.authorSaved = false; var b = $('netAuSave'); if (b) { b.textContent = 'Save author details & settings'; b.classList.remove('saved'); } var m = $('netAuMsg'); if (m) m.textContent = ''; }); });
     $('netAuSave').addEventListener('click', saveAuthor);
-    ['netType', 'netRegAt', 'netChecked', 'netComms', 'netBiz', 'netNotify'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', saveOptions); });
+    ['netType', 'netRegAt', 'netChecked', 'netComms', 'netBiz'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', saveOptions); });
     Array.prototype.forEach.call(form.querySelectorAll('[data-au-file]'), function (inp) { inp.addEventListener('change', function () { uploadAuthorPhoto(inp); }); });
   }
 

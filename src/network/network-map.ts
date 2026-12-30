@@ -191,7 +191,7 @@ export function buildAccount(c: CustomerLike, opts: NetworkOptions): Built {
     country: k.req('country', 'Country'),
     profile_state: k.opt('state'),
     profile_city: k.opt('town'),
-    send_notification: opts.sendNotification === true,
+    send_notification: false, // admin-created accounts never get a login-details mail from the site
   };
   const reg = String(opts.registeredAt ?? '').trim();
   if (reg) {
