@@ -24,31 +24,21 @@ import * as nodemailer from 'nodemailer';
 // (SMTP_NOTIFICATION_CC, default info@openinkhub.cloud) apply uniformly to
 // every current and future notification email without each new send
 // method having to remember the rule itself.
+// Email notification rule (decided 2026-12-30, supersedes the 2026-10-06 Cc): every notification is sent through Hostinger SMTP with From name
+// "Openink Hub Network", the two From addresses info@openinkhub.blog and info@openinkhub.cloud used in turn (each address is its own Hostinger mailbox
+// and logs in with that address and the one SMTP_PASS; if one login fails the mail is sent once from the other), Reply-To info@openinkhub.io, and no Cc.
+// SMTP_HOST / SMTP_PORT / SMTP_ENCRYPTION / SMTP_PASS stay as already saved; SMTP_SENDERS and SMTP_FROM_NAME only override the two defaults.
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
-  private transporter: nodemailer.Transporter | null = null;
+  private readonly transporters = new Map<string, nodemailer.Transporter>();
+  private turn = 0;
 
   constructor(private readonly config: ConfigService) {
     if (this.isConfigured()) {
       const port = Number(this.config.get<string>('SMTP_PORT') ?? 587);
-      const encryption = this.resolveEncryption(port);
-      this.transporter = nodemailer.createTransport({
-        host: this.config.get<string>('SMTP_HOST'),
-        port,
-        secure: encryption === 'ssl',
-        requireTLS: encryption === 'tls',
-        auth: {
-          user: this.config.get<string>('SMTP_USER'),
-          pass: this.config.get<string>('SMTP_PASS'),
-        },
-        // Never wait forever on a mail server that does not answer.
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 20000,
-      });
       this.logger.log(
-        `SMTP transporter configured (host ${this.config.get<string>('SMTP_HOST')}, port ${port}, encryption: ${encryption})`,
+        `Email rule: Hostinger SMTP (host ${this.config.get<string>('SMTP_HOST')}, port ${port}, encryption: ${this.resolveEncryption(port)}), From "${this.fromName()}" using ${this.senders().join(' and ')} in turn, Reply-To ${this.replyToAddress()}, no Cc`,
       );
     }
   }
@@ -72,81 +62,81 @@ export class EmailService {
     return 'none';
   }
 
+  // The login of every sender is its own address with the shared SMTP_PASS, so SMTP_USER is no longer needed.
   isConfigured(): boolean {
-    return Boolean(
-      this.config.get<string>('SMTP_HOST') &&
-        this.config.get<string>('SMTP_USER') &&
-        this.config.get<string>('SMTP_PASS'),
-    );
+    return Boolean(this.config.get<string>('SMTP_HOST') && this.config.get<string>('SMTP_PASS'));
   }
 
-  // The From header must always hold one valid address: Gmail rejects a message without it ("From header is missing", RFC 5322). Nodemailer silently drops a From it
-  // cannot parse (for example SMTP_FROM = "Openink Hub info@openinkhub.io" or a missing ">"), so the configured value is cleaned here: the first e-mail address in it
-  // is used, with the display name kept when there is one. A value with no address falls back to SMTP_USER (when that is an address), then to the default.
-  private fromAddress(): string {
-    const EMAIL = /[^\s<>"',;()\[\]]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/i;
-    const build = (raw: string | undefined): string | null => {
-      const v = String(raw ?? '').trim();
-      const m = v.match(EMAIL);
-      if (!m) return null;
-      const name = v.replace(m[0], '').replace(/[<>"';,]/g, ' ').replace(/\s+/g, ' ').trim();
-      return name ? `"${name.replace(/"/g, '')}" <${m[0]}>` : m[0];
-    };
-    const configured = this.config.get<string>('SMTP_FROM');
-    const out = build(configured) || build(this.config.get<string>('SMTP_USER')) || 'no-reply@openinkhub.cloud';
-    if (configured && !build(configured) && !this.fromWarned) {
-      this.fromWarned = true;
-      this.logger.warn('SMTP_FROM does not contain an e-mail address - using ' + out + ' instead. Set SMTP_FROM to e.g. Openink Hub <info@openinkhub.io>.');
-    }
-    return out;
+  // The From addresses of the rule, used in turn (default: the two Openink Hub Network mailboxes).
+  private senders(): string[] {
+    const raw = this.config.get<string>('SMTP_SENDERS') || 'info@openinkhub.blog,info@openinkhub.cloud';
+    const list = [...new Set(raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(x)))];
+    return list.length ? list : ['info@openinkhub.blog', 'info@openinkhub.cloud'];
   }
-  private fromWarned = false;
+
+  private fromName(): string {
+    return (this.config.get<string>('SMTP_FROM_NAME') || '').replace(/["<>\r\n]/g, ' ').replace(/\s+/g, ' ').trim() || 'Openink Hub Network';
+  }
 
   private replyToAddress(): string {
     return this.config.get<string>('SMTP_REPLY_TO') || 'info@openinkhub.io';
   }
 
-  private notificationCc(): string | undefined {
-    return (
-      this.config.get<string>('SMTP_NOTIFICATION_CC') ||
-      'info@openinkhub.cloud'
-    );
+  private transportFor(sender: string): nodemailer.Transporter {
+    let t = this.transporters.get(sender);
+    if (!t) {
+      const port = Number(this.config.get<string>('SMTP_PORT') ?? 587);
+      const encryption = this.resolveEncryption(port);
+      t = nodemailer.createTransport({
+        host: this.config.get<string>('SMTP_HOST'),
+        port,
+        secure: encryption === 'ssl',
+        requireTLS: encryption === 'tls',
+        auth: { user: sender, pass: this.config.get<string>('SMTP_PASS') },
+        // Never wait forever on a mail server that does not answer.
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000,
+      });
+      this.transporters.set(sender, t);
+    }
+    return t;
   }
 
-  // Every outbound notification email goes through here, so Reply-To and
-  // Cc (decided 2026-10-06, see class comment above) apply uniformly - a
-  // future notification method just builds subject/html/text and calls
-  // this, it never needs to remember the reply-to/cc rule on its own.
-  // Returns true only on a confirmed send.
+  // Every outbound notification email goes through here, so the rule (From name, the two From addresses in turn, Reply-To, no Cc) applies uniformly - a
+  // future notification method just builds subject/html/text and calls this. Returns true only on a confirmed send.
   private async deliver(opts: {
     to: string;
     subject: string;
     html: string;
     text: string;
-    noCc?: boolean;
   }): Promise<boolean> {
-    if (!this.transporter) {
+    if (!this.isConfigured()) {
       this.logger.warn(
-        `Email to ${opts.to} ("${opts.subject}") skipped - SMTP_HOST/SMTP_USER/SMTP_PASS not configured`,
+        `Email to ${opts.to} ("${opts.subject}") skipped - SMTP_HOST/SMTP_PASS not configured`,
       );
       return false;
     }
-    try {
-      await this.transporter.sendMail({
-        from: this.fromAddress(),
-        to: opts.to,
-        cc: opts.noCc ? undefined : this.notificationCc(),
-        replyTo: this.replyToAddress(),
-        subject: opts.subject,
-        html: opts.html,
-        text: opts.text,
-      });
-      this.logger.log(`Email sent to ${opts.to} ("${opts.subject}")`);
-      return true;
-    } catch (err) {
-      this.logger.error(`Email to ${opts.to} ("${opts.subject}") failed: ${err}`);
-      return false;
+    const senders = this.senders();
+    const start = this.turn++ % senders.length;
+    for (let i = 0; i < senders.length; i++) {
+      const sender = senders[(start + i) % senders.length];
+      try {
+        await this.transportFor(sender).sendMail({
+          from: { name: this.fromName(), address: sender },
+          to: opts.to,
+          replyTo: this.replyToAddress(),
+          subject: opts.subject,
+          html: opts.html,
+          text: opts.text,
+        });
+        this.logger.log(`Email sent to ${opts.to} ("${opts.subject}") from ${sender}`);
+        return true;
+      } catch (err) {
+        this.logger.error(`Email to ${opts.to} ("${opts.subject}") from ${sender} failed: ${err}`);
+      }
     }
+    return false;
   }
 
   // Returns true only on a confirmed send - callers use this to decide
@@ -183,7 +173,7 @@ export class EmailService {
     });
   }
 
-  // Password reset link. Never copied to the notification Cc address: the link alone lets someone set the password.
+  // Password reset link (never copied to anyone: the link alone lets someone set the password).
   async sendPasswordResetEmail(toEmail: string, name: string, link: string): Promise<boolean> {
     const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 0;"><tr><td align="center"><table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;"><tr><td style="background:#12264A;padding:24px 32px;"><span style="color:#ffffff;font-size:20px;font-weight:bold;">Openink Hub</span></td></tr><tr><td style="padding:32px;"><h1 style="font-size:20px;margin:0 0 16px;color:#12264A;">Reset your password</h1><p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 20px;">Hello ${esc(name || 'there')}, we received a request to reset the password of your Openink Hub account. The link works once and for one hour.</p><p style="text-align:center;margin:0 0 24px;"><a href="${esc(link)}" style="display:inline-block;background:#12264A;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:6px;font-size:15px;font-weight:bold;">Choose a new password</a></p><p style="font-size:13px;line-height:1.6;color:#6b7280;margin:0 0 12px;">If the button does not work, copy this address into your browser:<br>${esc(link)}</p><p style="font-size:13px;line-height:1.6;color:#6b7280;margin:0;">If you did not ask for this, ignore this email: your password stays as it is.</p></td></tr></table></td></tr></table></body></html>`;
@@ -192,7 +182,6 @@ export class EmailService {
       subject: 'Openink Hub - reset your password',
       html,
       text: `Hello ${name || 'there'},\n\nWe received a request to reset the password of your Openink Hub account. Choose a new password here (one use, valid for one hour):\n${link}\n\nIf you did not ask for this, ignore this email: your password stays as it is.`,
-      noCc: true,
     });
   }
 
