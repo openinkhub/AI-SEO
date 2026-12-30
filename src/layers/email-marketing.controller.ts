@@ -5,7 +5,7 @@ import { EmailMarketingService } from './email-marketing.service';
 import { EmailReportService } from './email-report.service';
 import { EmailShareService } from './email-share.service';
 import { EmailDirectoryService } from './email-directory.service';
-import { startupTemplate } from './email-template';
+import { linksFromPicks, startupTemplate } from './email-template';
 
 // Admin only: the five links for email marketing (Business Profile, Guest Post, 2 Admin Published Articles, Editorial Article), each with its SEO audit,
 // a saved Google snapshot (one SerpApi search per link, on request) and one branded PDF report.
@@ -59,8 +59,7 @@ export class EmailMarketingController {
     const origin = /^https:\/\/[a-z0-9.\-]+(:\d+)?$/i.test(String(base || '')) ? String(base) : 'https://app.openinkhub.cloud';
     const reportUrl = origin + (await this.share.get()).path;
     const picks: any[] = (await this.service.urls()).picks || [];
-    const links = picks.filter((p) => p.pick).map((p) => ({ label: String(p.label), title: String(p.pick.name || ''), url: String(p.pick.url), host: String(p.pick.host) }));
-    return startupTemplate({ reportUrl, links });
+    return startupTemplate({ reportUrl, links: linksFromPicks(picks) });
   }
 
   // The permanent live link of the report (created on first use) and a new link that switches the old one off.

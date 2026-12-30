@@ -87,6 +87,18 @@ export interface MailTemplate { subject: string; preheader: string; html: string
 
 /** Startup template (copy by the owner, 2026-12-30): three short paragraphs and the live report link, then the Openink Hub footer. */
 export interface ReportLink { label: string; title: string; url: string; host: string }
+/**
+ * The report links for the mail, exactly as the Email Marketing section heads them ("N. Label \u00b7 title" under "SEO audit and Google snapshot of each link"):
+ * the title is the one the SEO audit read from the page, else the title of its Google snapshot, else the address.
+ */
+export function linksFromPicks(picks: any[]): ReportLink[] {
+  return (picks || []).filter((p) => p && p.pick).map((p) => ({
+    label: String(p.label || ''),
+    title: String((p.audit && p.audit.title) || (p.snapshot && p.snapshot.found && p.snapshot.title) || p.pick.url || ''),
+    url: String(p.pick.url),
+    host: String(p.pick.host || ''),
+  }));
+}
 export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }): MailTemplate {
   const subject = 'Be the startup Google and ChatGPT recommend';
   const preheader = 'Customers and investors search for you first. See how Openink Hub helps startups get found.';
@@ -96,7 +108,7 @@ export function startupTemplate(o: { reportUrl: string; links?: ReportLink[] }):
   const p3b = 'live sample report';
   const p3c = ". It includes an SEO audit, a Google search snapshot, authority scores and page speed for links we've published.";
   const links = (o.links || []).filter((l) => l && /^https?:\/\//i.test(l.url)).slice(0, 5);
-  const shown = (l: ReportLink) => { const t = (l.title || l.host || l.url).replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 89).trimEnd() + '\u2026' : t; };
+  const shown = (l: ReportLink) => { const t = (l.title || l.host || l.url).replace(/\s+/g, ' ').trim(); return t.length > 120 ? t.slice(0, 119).trimEnd() + '\u2026' : t; };
   const list = links.length
     ? `<p style="margin:0 0 8px;font-size:14px;font-weight:700;color:${C.ink}">The ${links.length} links in the report</p>` +
       links.map((l, i) => `<p style="margin:0 0 6px;font-size:14.5px;line-height:1.5;color:${C.slate}">${i + 1}. ${esc(l.label)} \u00b7 <a href="${esc(l.url)}" style="color:${C.blue};font-weight:600;text-decoration:underline">${esc(shown(l))}</a></p>`).join('') + '<div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>'

@@ -9,7 +9,7 @@ import { EmailCampaign, EmailEvent, EmailSend } from './email-campaign.entity';
 import { EmailContact } from './email-contact.entity';
 import { EmailMarketingService } from './email-marketing.service';
 import { EmailShareService } from './email-share.service';
-import { MailTemplate, startupTemplate } from './email-template';
+import { linksFromPicks, MailTemplate, startupTemplate } from './email-template';
 
 /** The address every "Send test mail" button mails (built in, owner's request 2026-12-30). */
 export const TEST_MAIL_TO = 'ceo@epanipuricart.com';
@@ -90,8 +90,7 @@ export class EmailCampaignService implements OnModuleInit, OnModuleDestroy {
   async template(): Promise<MailTemplate> {
     const reportUrl = this.base() + (await this.share.get()).path;
     const picks: any[] = (await this.marketing.urls()).picks || [];
-    const links = picks.filter((p) => p.pick).map((p) => ({ label: String(p.label), title: String(p.pick.name || ''), url: String(p.pick.url), host: String(p.pick.host) }));
-    return startupTemplate({ reportUrl, links });
+    return startupTemplate({ reportUrl, links: linksFromPicks(picks) });
   }
 
   private ist(d = new Date()) {
