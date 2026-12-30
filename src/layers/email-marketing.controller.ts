@@ -85,6 +85,8 @@ export class PublicLiveReportController {
   @Get()
   @Header('Cache-Control', 'public, max-age=300')
   @Header('X-Robots-Tag', 'noindex, nofollow')
+  @Header('Access-Control-Allow-Origin', 'https://openinkhub.io')
+  @Header('Vary', 'Origin')
   async get() {
     const s = await this.share.current();
     if (!s) throw new NotFoundException('No live report link yet');
