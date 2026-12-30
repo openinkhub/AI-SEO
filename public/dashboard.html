@@ -273,7 +273,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     { key: 'billing-overview', label: 'Billing overview', subs: [], layers: [], admin: true },
     { key: 'profile', label: 'Profile', subs: [['account', 'Account'], ['settings', 'Settings'], ['pages', 'Website Pages'], ['billing', 'Billing']], layers: [1, 2, 3] },
     { key: 'all-layers', label: 'All Layers', subs: [], layers: [], admin: true, needsCustomer: true },
-    { key: 'research-publish', label: 'Research & Publish', subs: [['layers', 'Layers']], layers: rng(4, 25) },
+    { key: 'research-publish', label: 'Research & Publish', subs: [['layers', 'Layers']].concat(rng(4, 25).map(function(n){ return ['l' + n, 'Layer ' + n]; })), layers: rng(4, 25) },
     { key: 'off-page', label: 'Off Page SEO', subs: [
         ['blogs', 'Blogs'], ['blog-1-submission', 'Blog 1.0 Submission'], ['blog-2-submission', 'Blog 2.0 Submission'],
         ['blog-3-submission', 'Blog 3.0 Submission'], ['website-blog-post', 'Website Blog Post'],
@@ -428,6 +428,27 @@ tr.clickable:hover td{background:var(--accent-soft)}
     return { sec: sec, sub: sub };
   }
 
+  // Research & Publish lists every Layer (4-25) in the left tab; the name of each comes from the month's Layer schedule.
+  var layerNames = {}, layerNamesKey = '';
+  function subLabel(s) {
+    var m = /^l(\d+)$/.exec(s[0]);
+    if (!m) return s[1];
+    return 'L' + m[1] + (layerNames[m[1]] ? ' \u00b7 ' + layerNames[m[1]] : '');
+  }
+  function loadLayerNames() {
+    var cust = curCustomer(), cm = currentMonth();
+    if (!cust || !cm) return;
+    var key = cust.id + ':' + cm.id;
+    if (layerNamesKey === key) return;
+    layerNamesKey = key;
+    layerRowsFor(cust).then(function(rows){
+      var o = {};
+      (rows || []).forEach(function(r){ o[r.layer] = r.name; });
+      layerNames = o;
+      if (!parseRoute().sec.admin) renderNav();
+    }).catch(function(){ layerNamesKey = ''; });
+  }
+
   function renderNav() {
     var r = parseRoute();
     var adminMode = !!r.sec.admin;
@@ -452,11 +473,12 @@ tr.clickable:hover td{background:var(--accent-soft)}
         html += '<div class="grp">' + escapeHtml(n.label) + '</div>';
         n.subs.forEach(function(s){
           var act = (r.sec.key === n.key && r.sub && r.sub[0] === s[0]) ? ' active' : '';
-          html += '<a class="sub' + act + '" href="#' + n.key + '/' + s[0] + '">' + escapeHtml(s[1]) + '</a>';
+          html += '<a class="sub' + act + '" href="#' + n.key + '/' + s[0] + '">' + escapeHtml(subLabel(s)) + '</a>';
         });
       });
     }
     document.getElementById('nav').innerHTML = html;
+    if (!adminMode) loadLayerNames();
   }
 
   window.addEventListener('hashchange', renderPage);
@@ -1235,8 +1257,9 @@ tr.clickable:hover td{background:var(--accent-soft)}
     return h + '</tbody></table></div>';
   }
   function renderSectionLayers(cust, r) {
-    var title = r.sub ? r.sub[1] : r.sec.label;
-    var html = pageHead(title, r.sec.label + ' · ' + contextLine(cust));
+    var layerSub = r.sec.key === 'research-publish' && !!r.sub && /^l\d+$/.test(r.sub[0]);
+    var title = r.sub ? (layerSub ? 'Layer ' + subLabel(r.sub).replace(/^L/, '') : r.sub[1]) : r.sec.label;
+    var html = pageHead(title, r.sec.label + ' \u00b7 ' + contextLine(cust));
     var hasL4 = r.sec.key === 'research-publish';
     if (hasL4) html += '<div id="layerBox"></div>';
     if (hasL4) html += '<div id="l4Box"></div><div id="l5Box"></div><div id="l6Box"></div><div id="l7Box"></div><div id="l8Box"></div><div id="l9Box"></div><div id="l10Box"></div><div id="consBox"></div><div id="l11Box"></div><div id="l12Box"></div><div id="l13Box"></div><div id="l14Box"></div><div id="l15Box"></div><div id="l16Box"></div><div id="l17Box"></div><div id="l18Box"></div><div id="l19Box"></div><div id="l20Box"></div><div id="l21Box"></div><div id="l22Box"></div><div id="l23Box"></div><div id="l24Box"></div><div id="l25Box"></div>';
@@ -1249,6 +1272,10 @@ tr.clickable:hover td{background:var(--accent-soft)}
     }
     if (!hasL4) html += '<div id="layerBox"></div>';
     document.getElementById('page').innerHTML = html;
+    if (layerSub) {
+      var keepBox = r.sub[0] + 'Box';
+      Array.prototype.forEach.call(document.getElementById('page').children, function(el){ if (/Box$/.test(el.id) && el.id !== keepBox) el.style.display = 'none'; });
+    }
     if (hasL30) {
       drawBacklinkPlan(cust);
       if (cust.backlinkPlan === 'business_profile') mountLayer30(cust);
@@ -1256,7 +1283,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       if (cust.backlinkPlan === 'backlinks_1000' || cust.backlinkPlan === 'backlinks_500') mountB1000(cust);
     }
     if (hasL4) { mountLayer4(cust); mountLayer5(cust); mountLayer6(cust); mountLayer7(cust); mountLayer8(cust); mountLayer9(cust); mountLayer10(cust); mountCons(cust); mountLayer11(cust); mountKw(cust); mountBlogIntent(cust); mountPlatformMap(cust); mountWebsiteBlog(cust); mountWebsitePublish(cust); mountTierBlogs(cust); }
-    mountLayers(cust, { section: r.sec.key, sub: r.sub ? r.sub[0] : null, showSection: false });
+    mountLayers(cust, { section: r.sec.key, sub: layerSub ? 'layers' : (r.sub ? r.sub[0] : null), showSection: false });
   }
 
   // ---- Backlinks 1000 (Layers 35-59) and Backlinks 500 (Layers 35-47): month cycle, registration check, the 165 sites, the plan of the month (1000 blogs) ----
