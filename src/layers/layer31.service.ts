@@ -281,7 +281,8 @@ export class Layer31Service {
       existingUrl: row.url, slug: String(sh.slug || ''), title: row.title || '', description: row.metaDescription || '', keyphrase: row.keyword || '', topic,
       html: row.content || '', imageAlt: String(sh.docImageAlt || sh.imageAlt || row.keyword || '').slice(0, 140), image: await webpOf(row.imageUrl),
       writerName: s('author_name') || s('contact_name') || brand, writerSite: brand, writerUrl: url, writerBio: '',
-      paid: true, reviewed: reviewState(row.sheet).complete, agreed: true, // the customer ordered this guest post; the internal review is signed off by the admin
+      // No website attributes are set for the admin: paid and reviewed stay off; "agreed" only when the admin has set it on the row's plan details.
+      paid: false, reviewed: false, agreed: sh.writerAgreed === true,
     };
   }
 
