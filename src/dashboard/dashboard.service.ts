@@ -68,7 +68,9 @@ export class DashboardService {
 
     // ---- pending bills: what is still owed on bills that are not fully paid
     const owed = (i: Invoice) => (i.status === 'paid' ? 0 : Math.max(0, Number(i.amount) - Number(i.amountPaid || 0)));
-    const open = invs.filter((i) => owed(i) > 0 && monthly(i.customerId));
+    // An account on hold has no further pending bill: unpaid bills of months that had not started when it was put on hold are left out.
+    const heldBill = (i: Invoice) => { const c = byId.get(i.customerId); return !!c && c.status === CustomerStatus.PAUSED && !!c.holdSince && Number(i.amountPaid || 0) === 0 && !!i.cycleStart && i.cycleStart >= c.holdSince; };
+    const open = invs.filter((i) => owed(i) > 0 && monthly(i.customerId) && !heldBill(i));
     const byCurrency: Record<string, number> = {};
     for (const i of open) byCurrency[i.currency || 'INR'] = (byCurrency[i.currency || 'INR'] || 0) + owed(i);
     const overdue = open.filter((i) => i.invoiceDate && i.invoiceDate < today);

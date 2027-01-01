@@ -3903,6 +3903,30 @@ tr.clickable:hover td{background:var(--accent-soft)}
 
   // After "Save account details" the box stays open, so the "Saved." message and the new values are in view.
   var accKeepOpen = null;
+  // Put the open customer's account on hold / resume it (no further bill and no Layers for the customer while it is on hold).
+  function accHoldToggle(on) {
+    var cid = state.cid; if (!cid) return;
+    var msg = document.getElementById('holdMsg');
+    var noteEl = document.getElementById('holdNote');
+    var note = on && noteEl ? noteEl.value : '';
+    if (on && !window.confirm('Put this account on hold? The customer will see no Layers and no new bills until you resume it.')) return;
+    if (msg) { msg.textContent = 'Working...'; msg.style.color = ''; }
+    api('/customer-accounts/' + cid + (on ? '/hold' : '/resume'), { method: 'POST', body: on ? { note: note } : {} }).then(function(r){
+      var idx = state.customers.findIndex(function(c){ return c.id === cid; });
+      if (idx !== -1) {
+        state.customers[idx].status = r.status;
+        state.customers[idx].holdSince = on ? r.holdSince : null;
+        state.customers[idx].holdNote = on ? r.holdNote : null;
+        if (r.cycleShifts) state.customers[idx].cycleShifts = r.cycleShifts;
+      }
+      accKeepOpen = cid;
+      return loadMonths();
+    }).catch(function(err){
+      var m = document.getElementById('holdMsg');
+      if (m) { m.textContent = 'Failed: ' + err.message; m.style.color = 'var(--fail)'; }
+    });
+  }
+  window.accHoldToggle = accHoldToggle;
   var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'Guest Post 10', guest_post_intl_10: 'International Guest Post 10', guest_post_5: 'Guest Post 5', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 30', guest_post_50: 'Guest Post 50', guest_post_60: 'Guest Post 50', backlinks_250: 'Backlinks 250', backlinks_500: 'Backlinks 500', backlinks_750: 'Backlinks 750', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
   // Guest Post / 1000 Backlinks plans use the short onboarding form (pages + keywords per plan; mirrors service-plans.ts). Others use the full profile.
   var PLAN_LIGHT = { guest_post_5: 1, guest_post_10: 2, guest_post_intl_10: 2, guest_post_20: 4, guest_post_40: 6, guest_post_50: 10, guest_post_60: 10, backlinks_250: 2, backlinks_500: 4, backlinks_750: 6, backlinks_1000: 5 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
@@ -3958,6 +3982,9 @@ tr.clickable:hover td{background:var(--accent-soft)}
       l1Field('Month Context', ctx, '') +
       '</div>' +
       '<p class="muted" style="font-size:13px;margin:8px 0 0;">Service plan: <b>' + escapeHtml(planText(cust)) + '</b></p>' +
+      (cust.status === 'paused'
+        ? '<div style="margin:8px 0;padding:10px 12px;border:1px solid var(--fail);border-radius:6px;"><b>Account on hold</b>' + (cust.holdSince ? ' since ' + escapeHtml(cust.holdSince) : '') + (cust.holdNote ? ' - ' + escapeHtml(cust.holdNote) : '') + '<div class="muted" style="font-size:12px;margin-top:4px;">The customer sees no Layers and no bills, and nothing runs for this account. Resume starts the first month that had not started yet today; the later months follow.</div><button class="btn" id="accResumeBtn" style="margin-top:8px;" onclick="accHoldToggle(false)">Resume account</button> <span id="holdMsg" class="muted"></span></div>'
+        : '<div style="margin:8px 0;"><input id="holdNote" maxlength="255" placeholder="Hold note (optional)" style="width:260px;"> <button class="btn" id="accHoldBtn" onclick="accHoldToggle(true)">Put on hold</button> <span id="holdMsg" class="muted"></span></div>') +
       (cust.signupIp ? '<p class="muted" style="font-size:12px;margin:4px 0 0;">Signed up from <b>' + escapeHtml(cust.signupIp) + '</b>' + (cust.signupAt ? ' on ' + escapeHtml(fmtDate(cust.signupAt)) : '') + (cust.signupUserAgent ? ' · ' + escapeHtml(cust.signupUserAgent) : '') + '</p>' : '') +
       '<details class="l1-edit"' + (needsSetup || accKeepOpen === cust.id ? ' open' : '') + '><summary>Edit account details' +
       (needsSetup ? ' — some values are missing, set them manually' : '') + '</summary>' +

@@ -31,6 +31,20 @@ export function cycleDates(
   return { start: iso(startMs), end: iso(startMs + 29 * DAY_MS) };
 }
 
+// The same month dates moved by the shifts made when a held account was resumed (each shift moves month fromMonth and every later month).
+export function cycleDatesShifted(
+  base: string,
+  monthIndex: number,
+  shifts: { fromMonth: number; days: number }[] | null | undefined,
+): { start: string; end: string } | null {
+  const d = cycleDates(base, monthIndex);
+  if (!d) return null;
+  const n = (shifts || []).filter((s) => monthIndex >= s.fromMonth).reduce((a, s) => a + s.days, 0);
+  if (!n) return d;
+  const startMs = (parseDate(d.start) as number) + n * DAY_MS;
+  return { start: iso(startMs), end: iso(startMs + 29 * DAY_MS) };
+}
+
 // "Today" as a YYYY-MM-DD string in the business timezone (the WP site
 // timezone is India; override with APP_TIMEZONE).
 export function todayInTz(): string {

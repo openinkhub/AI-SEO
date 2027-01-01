@@ -132,6 +132,7 @@ export class CustomerAccountsService {
       // Every service the customer holds (the first is the main one) and the Layers the Admin hid from his panel.
       services: servicesOf(cust).map((p) => p.id),
       hiddenLayers: cust.hiddenLayers ?? [],
+      onHold: cust.status === 'paused', holdSince: cust.holdSince ?? null, holdNote: cust.holdNote ?? null,
       // Customers who signed up here must choose a service on first login; those set up by the Admin never see this.
       needsPlan: cust.source === 'signup' && !cust.servicePlan,
       // Only a customer who signed up on the new site is held at the onboarding step. Older (WordPress) customers already have their profile and go straight to the panel.

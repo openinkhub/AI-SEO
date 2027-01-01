@@ -5,7 +5,7 @@ import { Project, ProjectStatus } from './project.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { Customer } from '../customers/customer.entity';
-import { MONTH_COUNT, cycleDates, statusForCycle, todayInTz } from './month-cycle';
+import { MONTH_COUNT, cycleDatesShifted, statusForCycle, todayInTz } from './month-cycle';
 import { LayersService } from '../layers/layers.service';
 import { Layer4Service } from '../layers/layer4.service';
 import { Layer5Service } from '../layers/layer5.service';
@@ -131,7 +131,7 @@ export class ProjectsService {
     const today = todayInTz();
     const toSave: Project[] = [];
     for (let i = 0; i < MONTH_COUNT; i++) {
-      const dates = base ? cycleDates(base, i) : null;
+      const dates = base ? cycleDatesShifted(base, i, customer?.cycleShifts) : null;
       const found = byIndex.get(i);
       const p =
         found ??

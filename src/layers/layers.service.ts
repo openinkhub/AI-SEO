@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Project } from '../projects/project.entity';
-import { Customer } from '../customers/customer.entity';
+import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { SERVICE_PLANS, checkServices, mirrorOf, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
@@ -38,6 +38,12 @@ export class LayersService {
   ) {}
 
   // ---- Backlinks plan (Layers 30-55): the Admin chooses Business Profile, one Guest Post Layer (31-36) or a Backlinks plan (1000 / 750 / 500 / 250) ----
+  // Is the account on hold (Admin)? A held account shows no Layers and no bills.
+  async holdOf(customerId: string): Promise<{ on: boolean; since: string | null; note: string | null }> {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    return { on: c?.status === CustomerStatus.PAUSED, since: c?.holdSince ?? null, note: c?.holdNote ?? null };
+  }
+
   async getBacklinkPlan(customerId: string) {
     const c = await this.customerRepo.findOne({ where: { id: customerId } });
     if (!c) throw new NotFoundException('Customer not found');

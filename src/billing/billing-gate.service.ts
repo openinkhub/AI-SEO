@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Customer } from '../customers/customer.entity';
+import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { billOf } from '../portal/service-plans';
@@ -13,7 +13,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (n: number) => '\u20b9' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DRAFT_DAYS_AHEAD = 7;
 
-export type GateReason = 'off' | 'grandfathered' | 'paid' | 'partial' | 'unpaid' | 'no-bill' | 'no-month';
+export type GateReason = 'off' | 'grandfathered' | 'paid' | 'partial' | 'unpaid' | 'no-bill' | 'no-month' | 'on-hold';
 export interface MonthGate { monthIndex: number; monthCode: string; open: boolean; reason: GateReason; invoice: Invoice | null }
 
 // Billing rule (decided 2026-12-27): a month's Layers are active only when that month's bill is Paid or Partially paid (amount above 0).
@@ -67,6 +67,8 @@ export class BillingGateService implements OnApplicationBootstrap {
     const gate = await this.gate();
     const cust = await this.customers.findOne({ where: { id: customerId } });
     if (!cust) return { ...base, open: true, reason: 'no-month', invoice: null };
+    // An account on hold (Admin) shows nothing and nothing runs for it until it is resumed.
+    if (cust.status === CustomerStatus.PAUSED) return { ...base, open: false, reason: 'on-hold', invoice: null };
     const old = cust.createdAt && cust.createdAt < gate.startedAt;
     if (old && (!proj.monthStartDate || proj.monthStartDate <= gate.startedOn)) return { ...base, open: true, reason: 'grandfathered', invoice: null };
     const bills = await this.invoices.find({ where: { customerId, monthIndex }, order: { createdAt: 'ASC' } });
@@ -90,6 +92,10 @@ export class BillingGateService implements OnApplicationBootstrap {
 
   /** What the customer panel gets instead of a locked month's data (the panel shows `html`, or `note`). */
   lockedPayload(s: MonthGate, layer?: number) {
+    if (s.reason === 'on-hold') {
+      const note = 'Your account is on hold. Your Layers and bills appear again as soon as it is resumed. For help write to info@openinkhub.io.';
+      return { locked: true, onHold: true, complete: false, layer, month: s.monthCode, total: 0, expected: 0, published: 0, note, html: `<div class="notice"><p><strong>Account on hold.</strong> ${esc(note)}</p></div>`, billing: null };
+    }
     const i = s.invoice;
     const note = i
       ? `Month ${s.monthCode} opens after payment. Bill ${i.invoiceNo}: ${money(i.amount)}, paid ${money(i.amountPaid)}, balance ${money(Math.max(0, i.amount - i.amountPaid))}.`
@@ -104,7 +110,7 @@ export class BillingGateService implements OnApplicationBootstrap {
   /** Draft bills (Unpaid, plan price) for every locked month that starts within a week and has no bill yet. */
   async ensureDrafts(customerId: string): Promise<number> {
     const cust = await this.customers.findOne({ where: { id: customerId } });
-    if (!cust) return 0;
+    if (!cust || cust.status === CustomerStatus.PAUSED) return 0; // no new bill while the account is on hold
     const projs = await this.projects.find({ where: { customerId }, order: { monthIndex: 'ASC' } });
     const limit = new Date(Date.parse(todayInTz() + 'T00:00:00Z') + DRAFT_DAYS_AHEAD * 86400000).toISOString().slice(0, 10);
     const firstIdx = projs.length ? projs[0].monthIndex : 0;
@@ -123,6 +129,17 @@ export class BillingGateService implements OnApplicationBootstrap {
       made++;
     }
     return made;
+  }
+
+  /** After a resume the months moved: unpaid bills take the new dates of their month. */
+  async redateUnpaid(customerId: string): Promise<void> {
+    const projs = await this.projects.find({ where: { customerId } });
+    const bills = await this.invoices.find({ where: { customerId } });
+    for (const b of bills) {
+      if (b.status !== 'unpaid' || Number(b.amountPaid) > 0) continue;
+      const p = projs.find((x) => x.monthIndex === b.monthIndex);
+      if (p?.monthStartDate && (b.cycleStart !== p.monthStartDate || b.cycleEnd !== p.monthEndDate)) { b.cycleStart = p.monthStartDate; b.cycleEnd = p.monthEndDate; await this.invoices.save(b); }
+    }
   }
 
   private async sweepDrafts() {

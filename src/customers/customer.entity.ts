@@ -108,6 +108,18 @@ export class Customer {
   @Column({ type: 'simple-json', nullable: true })
   hiddenLayers: number[] | null;
 
+  // On hold (Admin, status = paused): the date it was put on hold and the Admin's note. While on hold no bill is made, the customer panel shows no Layers
+  // and the automatic work skips the customer. Resuming restarts the month cycle from the first month that had not started (see cycleShifts).
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  holdSince: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  holdNote: string | null;
+
+  // Month-cycle shifts made when a held account is resumed: from month fromMonth on, every month starts 'days' days later than the registration rule says.
+  @Column({ type: 'simple-json', nullable: true })
+  cycleShifts: { fromMonth: number; days: number }[] | null;
+
   // Sign-up audit (panel sign-ups only): where the request came from, so fake accounts can be traced.
   @Column({ type: 'varchar', length: 64, nullable: true })
   signupIp: string | null;

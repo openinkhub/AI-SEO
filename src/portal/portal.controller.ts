@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { LayersService } from '../layers/layers.service';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CustomerAccountsService } from './customer-accounts.service';
 import { CustomerAuthGuard } from './customer-auth.guard';
@@ -18,7 +18,7 @@ import { PasswordService } from './password.service';
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customer-accounts')
 export class CustomerAccountsAdminController {
-  constructor(private readonly service: CustomerAccountsService) {}
+  constructor(private readonly service: CustomerAccountsService, private readonly plans: PlanService) {}
 
   private admin(req: any) { if (req.user?.role !== 'admin') throw new ForbiddenException('Only an admin can manage customer logins.'); }
 
@@ -32,6 +32,14 @@ export class CustomerAccountsAdminController {
 
   @Get()
   list(@Req() req: any) { this.admin(req); return this.service.list(); }
+
+  // Put an account on hold (a one-month service is over, or an SEO service stopped): no further bill, no Layers for the customer, nothing runs.
+  @Post(':customerId/hold')
+  hold(@Req() req: any, @Param('customerId') customerId: string, @Body() body: { note?: string }) { this.admin(req); return this.plans.hold(customerId, body?.note); }
+
+  // Resume it: the first month that had not started yet starts today and the later months follow.
+  @Post(':customerId/resume')
+  resume(@Req() req: any, @Param('customerId') customerId: string) { this.admin(req); return this.plans.resume(customerId); }
 }
 
 // Customer panel API (separate token): sign in and read the signed-in customer.
@@ -127,6 +135,8 @@ export class PortalController {
   @Get('layers')
   async layerList(@Req() req: any, @Query('month') month?: string) {
     const id: string = req.customerId;
+    const hold = await this.layers.holdOf(id);
+    if (hold.on) return { months: [], month: null, layers: [], locked: null, onHold: true, holdNote: hold.note };
     const projects = await this.projects.find({ where: { customerId: id }, order: { monthIndex: 'ASC' } });
     if (!projects.length) return { months: [], month: null, layers: [] };
     const today = todayInTz();
