@@ -10,7 +10,7 @@ export const GUEST_SITES_20: string[] = [
   'https://startupstack.blog', 'https://growthscript.blog', 'https://epanipuricart.com', 'https://worldbuzz.wiki', 'https://hitenneotia.online',
   'https://openinkhub.in', 'https://wealthwireweekly.com', 'https://doorstepdaily.org', 'https://crazyshots.co.in', 'https://worldbuzz.co.in',
 ];
-// The lists before 2027-01-01. Guest Post 60 is built on the previous 40 list and keeps it exactly as it was.
+// The lists before 2027-01-01.
 const PREVIOUS_10: string[] = [
   'https://startupseo.blog', 'https://ranklaunch.blog', 'https://seedtosearch.blog', 'https://growthserp.blog', 'https://startupvision.blog',
   'https://signalloom.blog', 'https://beyondmetrics.blog', 'https://openinkhub.blog', 'https://primenarrative.blog', 'https://nexorapress.blog',
@@ -38,13 +38,8 @@ export const GUEST_SITES_30: string[] = [
 ];
 // Customers who existed before 2027-01-01 keep the lists their plan had (their published addresses stay), see Layer31Service.ensure.
 export const LEGACY_GUEST_LISTS: Record<number, string[]> = { 31: PREVIOUS_10, 32: PREVIOUS_20, 33: PREVIOUS_40 };
-export const GUEST_SITES_60: string[] = [
-  ...PREVIOUS_40,
-  'https://site.crazyshots.co.in', 'https://site.hitenneotia.online', 'https://site.worldbuzz.co.in', 'https://site.openinkhub.io', 'https://site.epanipuricart.com',
-  'https://site.startupseo.blog', 'https://site.ranklaunch.blog', 'https://site.seedtosearch.blog', 'https://site.growthserp.blog', 'https://site.startupvision.blog',
-  'https://site.openinkhub.cloud', 'https://site.signalloom.blog', 'https://site.beyondmetrics.blog', 'https://site.openinkhub.blog', 'https://site.primenarrative.blog',
-  'https://site.nexorapress.blog', 'https://site.nextreach.blog', 'https://site.startupstack.blog', 'https://site.growthscript.blog', 'https://site.worldbuzz.wiki',
-];
+// Guest Post 60 = every site of Guest Post 10 (international), 20 and 30: 10 + 20 + 30 = 60.
+export const GUEST_SITES_60: string[] = [...GUEST_SITES, ...GUEST_SITES_20, ...GUEST_SITES_30];
 
 // Layer 31 = International Guest Post 10, 32 = 20, 33 = 30, 34 = 60. Kept apart from the services so the network code can use it too.
 export const GUEST_SITE_LISTS: Record<number, string[]> = { 31: GUEST_SITES, 32: GUEST_SITES_20, 33: GUEST_SITES_30, 34: GUEST_SITES_60 };

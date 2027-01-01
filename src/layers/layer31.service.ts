@@ -281,8 +281,8 @@ export class Layer31Service {
       existingUrl: row.url, slug: String(sh.slug || ''), title: row.title || '', description: row.metaDescription || '', keyphrase: row.keyword || '', topic,
       html: row.content || '', imageAlt: String(sh.docImageAlt || sh.imageAlt || row.keyword || '').slice(0, 140), image: await webpOf(row.imageUrl),
       writerName: s('author_name') || s('contact_name') || brand, writerSite: brand, writerUrl: url, writerBio: '',
-      // No website attributes are set for the admin: paid and reviewed stay off; "agreed" only when the admin has set it on the row's plan details.
-      paid: false, reviewed: false, agreed: sh.writerAgreed === true,
+      // paid and reviewed stay off (never set for the admin). "Writer agreed to publication" is on: the customer ordered this guest post (the admin's choice, 2027-01-01).
+      paid: false, reviewed: false, agreed: true,
     };
   }
 
