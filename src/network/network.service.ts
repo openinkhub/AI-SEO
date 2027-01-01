@@ -15,6 +15,8 @@ import { ENGINE_NOTICE_URL, SETTING_FIELDS } from './network-settings-fields';
 import { NetworkResult } from './network-result.entity';
 import { NetworkJob } from './network-job.entity';
 import { authorFields, authorOverrides, authorValueProblems } from './author-details';
+import { WebsitePublishService } from '../website-publish/website-publish.service';
+import { isWebSite, WEB_SITE, websiteProfileOf } from './website-profile';
 
 export type NetworkKind = 'account' | 'author' | 'profile' | 'profile-remove' | 'keys' | 'ping';
 // 'missing' = only the sites that have no saved result yet for this step (continues a run that stopped part-way).
@@ -44,6 +46,7 @@ export class NetworkService implements OnApplicationBootstrap {
     @InjectRepository(NetworkArticleDoc) private readonly docRepo: Repository<NetworkArticleDoc>,
     @InjectRepository(NetworkSettings) private readonly setRepo: Repository<NetworkSettings>,
     @Inject(forwardRef(() => CustomersService)) private readonly customers: CustomersService,
+    private readonly website: WebsitePublishService,
   ) {}
 
   // Where the signing key stands (never the key itself).
@@ -199,7 +202,11 @@ export class NetworkService implements OnApplicationBootstrap {
     const key = kind === 'ping' ? GLOBAL : customerId;
     const running = this.jobs.get(key);
     if (running && !running.finishedAt) throw new BadRequestException('A network call is already running. Wait for it to finish.');
-    let sites = this.sitesFor(scope === 'missing' || scope === 'failed' ? 'all' : scope, custom);
+    // Business Profile (Layer 30): openinkhub.io is the 185th site. It is reached by a direct call (a GitHub commit), not by the network API.
+    const web = kind === 'profile' && (scope !== 'custom' || (custom ?? []).some(isWebSite));
+    const netCustom = scope === 'custom' ? (custom ?? []).filter((u) => !isWebSite(u)) : custom;
+    let sites = scope === 'custom' && web && !netCustom?.length ? [] : this.sitesFor(scope === 'missing' || scope === 'failed' ? 'all' : scope, netCustom);
+    if (web) sites = [...sites, WEB_SITE];
     const guest = cust ? this.guestSitesOf(cust) : null;
     if (guest) {
       sites = sites.filter((s) => guest.includes(s));
@@ -259,12 +266,14 @@ export class NetworkService implements OnApplicationBootstrap {
     const store = kind === 'ping' ? 'ping' : kind === 'profile-remove' ? 'profile' : kind;
     const cid = kind === 'ping' ? GLOBAL : customerId;
     try {
-      await fanout(sites, method, path, body, cred, {
+      const net = sites.filter((s) => s !== WEB_SITE);
+      if (net.length) await fanout(net, method, path, body, cred, {
         onResult: async (r) => {
           job.done++;
           try { await this.save(cid, store, r, { auto, opts, noRetry: kind === 'profile-remove' }); } catch (e: any) { this.log.warn(`save ${store} ${r.site}: ${e.message}`); }
         },
       });
+      if (kind === 'profile' && sites.includes(WEB_SITE)) await this.profileToWebsite(customerId, built, job);
       if (rowId) await this.jobRepo.update(rowId, { status: 'done' }).catch(() => undefined);
     } catch (e: any) {
       if (rowId) await this.jobRepo.update(rowId, { status: 'failed' }).catch(() => undefined);
@@ -273,6 +282,25 @@ export class NetworkService implements OnApplicationBootstrap {
     } finally {
       job.finishedAt = Date.now();
     }
+  }
+
+  // The 185th site of Layer 30: the page on openinkhub.io, built from the same data as the network call. The answer is saved like a site's answer.
+  private async profileToWebsite(customerId: string, built: Built, job: Job) {
+    let row = await this.repo.findOne({ where: { customerId, kind: 'profile', site: WEB_SITE } });
+    if (!row) row = this.repo.create({ customerId, kind: 'profile', site: WEB_SITE, keyEnc: null, publishEndpoint: null });
+    let status = 'error', message = '', http = 0;
+    try {
+      const out = await this.website.publishProfile({ ...websiteProfileOf(built.payload), existingUrl: row.url }, 'engine');
+      status = row.url ? 'ok' : 'created'; http = 200; message = 'Published on openinkhub.io (direct call).'; row.url = out.url;
+    } catch (e: any) {
+      const m = e?.response?.message;
+      message = (Array.isArray(m) ? m.join(' ') : String(m || e?.message || e)).slice(0, 600);
+      this.log.warn(`business profile on openinkhub.io for ${customerId}: ${message}`);
+    }
+    row.status = status; row.http = http; row.message = message; row.mode = null; row.verified = null; row.detail = null;
+    row.nextRetryAt = null; row.retries = 0; row.retryOpts = null; row.updatedAt = new Date();
+    try { await this.repo.save(row); } catch (e: any) { this.log.warn(`save profile openinkhub.io: ${e.message}`); }
+    job.done++;
   }
 
   private autoRetryNote(n: number, due: Date[]): string {

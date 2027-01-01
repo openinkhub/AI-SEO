@@ -22,6 +22,12 @@ export interface GuestInput {
   writerName: string; writerSite: string; writerUrl: string; writerBio: string; paid: boolean; reviewed: boolean; agreed: boolean;
 }
 
+// A Business Profile handed over by Layer 30 (the 185th site): same rules and GitHub commit as the admin page. paid / reviewed are never set.
+export interface ProfileInput {
+  slug?: string; existingUrl?: string | null; title: string; description: string; keyphrase: string; html: string;
+  bizName: string; activity: string; city: string; state: string; address: string; phone: string; email: string; website: string; hours: string; services: string; agreed: boolean;
+}
+
 @Injectable()
 export class WebsitePublishService {
   private busy = new Set<string>();
@@ -112,6 +118,23 @@ export class WebsitePublishService {
     const saved = await this.repo.save(r);
     await this.publish(saved.id);
     return { url: addressOf('guest-post', slug), id: saved.id };
+  }
+
+  // Saves the Business Profile as an item of the website list and sends it; a second call for the same address updates it.
+  async publishProfile(i: ProfileInput, by: string): Promise<{ url: string; id: string }> {
+    const f = cleanFields({ ...i, paid: false, reviewed: false, imageAlt: '', topic: '' });
+    const problems = problemsOf('business-profile', f, false);
+    if (problems.length) throw new BadRequestException(problems);
+    const fromUrl = i.existingUrl ? (/^https:\/\/openinkhub\.io\/business-profiles\/([a-z0-9-]+)\/?$/i.exec(i.existingUrl) || [])[1] || '' : '';
+    const slug = fromUrl || slugOf(i.slug || `${f.bizName} ${f.city}`);
+    if (slug.length < 3) throw new BadRequestException('The page address needs at least 3 letters.');
+    let r = await this.repo.findOne({ where: { slug } });
+    if (r && (r.kind !== 'business-profile' || (!fromUrl && r.status !== 'draft'))) throw new ConflictException('Another item already has this page address (same business name and city).');
+    if (!r) r = this.repo.create({ kind: 'business-profile', slug, status: 'draft', image: null });
+    r.title = f.title; r.fields = JSON.stringify(f); r.updatedBy = by || ''; r.changed = false;
+    const saved = await this.repo.save(r);
+    await this.publish(saved.id);
+    return { url: addressOf('business-profile', slug), id: saved.id };
   }
 
   // A page or a redirect that already has this address must not be replaced.

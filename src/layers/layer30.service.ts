@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { NetworkResult } from '../network/network-result.entity';
 import { NETWORK_SITES } from '../network/sites';
+import { WEB_NAME, WEB_SITE } from '../network/website-profile';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
 import { LayersService } from './layers.service';
@@ -13,7 +14,7 @@ import { INDEX_HEAD_HTML, NOT_CHECKED, indexCellsHtml } from '../network/index-s
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-// Layer 30 - Business Profile Link (Off Page SEO > Backlinks, Day 1).
+// Layer 30 - Business Profile Link (Off Page SEO > Backlinks, Day 1): 185 sites = the 184 network sites + openinkhub.io (direct call).
 // M0 is the first publish of the customer's Business Profile on the Openink network sites; later monthly cycles keep the same
 // links and update them only when fresh content is needed. The links are not typed in: they are read from the network API's
 // own answers (each site returns the public link of the profile it made, saved by NetworkService as kind 'profile').
@@ -56,7 +57,7 @@ export class Layer30Service {
     const reps = await this.checks.reports(customerId);
     // Google and Bing status of each Business Profile link (daily check by the Engine; display only).
     const idxMap = await this.indexing.forUrls(rows.map((r) => r.url)).catch(() => new Map());
-    const items = NETWORK_SITES.map((s, i) => {
+    const items = [...NETWORK_SITES.map((s) => ({ site: s.site, name: s.name })), { site: WEB_SITE, name: WEB_NAME }].map((s, i) => {
       const r = by.get(s.site);
       const linked = !!(r && r.url && ['created', 'exists', 'ok'].includes(r.status));
       return {
