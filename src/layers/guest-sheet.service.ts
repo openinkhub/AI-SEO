@@ -15,7 +15,7 @@ import { LayersService } from './layers.service';
 import { SERVICE_PLANS } from '../portal/service-plans';
 import { norm, slugWithKeyphrase } from './cluster.plan';
 
-// Guest Post sheet (Layers 31-34): the Admin downloads the plan sheet with the customer's seed keywords and website pages already filled in,
+// Guest Post sheet (Layers 31-35): the Admin downloads the plan sheet with the customer's seed keywords and website pages already filled in,
 // writes the articles, then uploads the finished sheet together with the Word files. Every rule here is fixed (no AI): cells are read by
 // position, a Word file belongs to the blog whose number starts its file name (e.g. 05-best-bike.docx), and the planned links are placed
 // into the article text.
@@ -23,7 +23,7 @@ import { norm, slugWithKeyphrase } from './cluster.plan';
 // Keyword + page pairs per plan come from the plan list (Guest Post 10/20/40/60 = 2/4/8/12; repeats allowed).
 const slotsOf = (layer: number): number => SERVICE_PLANS.find((p) => p.guestPostLayer === layer)?.slots ?? 0;
 // The sheet template file of each Layer (Guest Post 30 uses the 40-blog template: its last ten blog rows stay empty).
-const TEMPLATE_SIZE: Record<number, number> = { 31: 10, 32: 20, 33: 40, 34: 60 };
+const TEMPLATE_SIZE: Record<number, number> = { 31: 10, 32: 20, 33: 40, 34: 60, 35: 10 };
 const MAX_DOC = 8 * 1024 * 1024;
 
 export interface SheetRowResult {

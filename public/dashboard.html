@@ -279,7 +279,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
         ['blogs', 'Blogs'], ['blog-1-submission', 'Blog 1.0 Submission'], ['blog-2-submission', 'Blog 2.0 Submission'],
         ['blog-3-submission', 'Blog 3.0 Submission'], ['website-blog-post', 'Website Blog Post'],
         ['backlinks', 'Backlinks'], ['digital-pr', 'Digital PR'] ],
-      layers: rng(30, 59).concat(rng(73, 162)) },
+      layers: rng(30, 60).concat(rng(73, 162)) },
     { key: 'on-page', label: 'On Page SEO', subs: [['website-development', 'Website Development']],
       layers: [193, 194] },
     { key: 'technical', label: 'Technical SEO', subs: [
@@ -1282,14 +1282,14 @@ tr.clickable:hover td{background:var(--accent-soft)}
     if (hasL30) {
       drawBacklinkPlan(cust);
       if (cust.backlinkPlan === 'business_profile') mountLayer30(cust);
-      if (cust.backlinkPlan === 'guest_post') ({ 31: mountLayer31, 32: mountLayer32, 33: mountLayer33, 34: mountLayer34 }[cust.guestPostLayer] || function(){})(cust);
+      if (cust.backlinkPlan === 'guest_post') ({ 31: mountLayer31, 32: mountLayer32, 33: mountLayer33, 34: mountLayer34, 35: mountLayer35 }[cust.guestPostLayer] || function(){})(cust);
       if (cust.backlinkPlan === 'backlinks_1000' || cust.backlinkPlan === 'backlinks_500') mountB1000(cust);
     }
     if (hasL4) { mountLayer4(cust); mountLayer5(cust); mountLayer6(cust); mountLayer7(cust); mountLayer8(cust); mountLayer9(cust); mountLayer10(cust); mountCons(cust); mountLayer11(cust); mountKw(cust); mountBlogIntent(cust); mountPlatformMap(cust); mountWebsiteBlog(cust); mountWebsitePublish(cust); mountTierBlogs(cust); }
     mountLayers(cust, { section: r.sec.key, sub: layerSub ? 'layers' : (r.sub ? r.sub[0] : null), showSection: false });
   }
 
-  // ---- Backlinks 1000 (Layers 35-59) and Backlinks 500 (Layers 35-47): month cycle, registration check, the 165 sites, the plan of the month (1000 blogs) ----
+  // ---- Backlinks 1000 (Layers 36-60) and Backlinks 500 (Layers 36-48): month cycle, registration check, the 165 sites, the plan of the month (1000 blogs) ----
   function mountB1000(cust) {
     var box = document.getElementById('b1000Box'); if (!box) return;
     box.innerHTML = '<section class="card"><p class="muted">Loading the Backlinks ' + (cust.backlinkPlan === 'backlinks_500' ? '500' : '1000') + ' plan…</p></section>';
@@ -1323,7 +1323,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     }).catch(function(err){ box.innerHTML = '<section class="card"><p class="muted">' + escapeHtml(err.message) + '</p></section>'; });
   }
 
-  // ---- Off Page SEO > Backlinks plan: Business Profile (L30) / Guest Post (one of L31-34) / 500 Backlinks (L35-47) / 1000 Backlinks (L35-59) ----
+  // ---- Off Page SEO > Backlinks plan: Business Profile (L30) / Guest Post (one of L31-35) / 500 Backlinks (L36-48) / 1000 Backlinks (L36-60) ----
   function drawBacklinkPlan(cust) {
     var box = document.getElementById('blPlan'); if (!box) return;
     var plan = cust.backlinkPlan || '', gl = cust.guestPostLayer || 31;
@@ -1332,13 +1332,13 @@ tr.clickable:hover td{background:var(--accent-soft)}
     };
     var h = '<section class="card"><h2 style="margin:0 0 6px">Backlinks plan</h2><p class="lead">Choose what this customer gets. Only the chosen Layers are shown and run; the others are hidden, so nothing is published twice.</p>' +
       opt('business_profile', 'Business Profile Backlink', '· Layer 30 only') +
-      opt('guest_post', 'Guest Post', '· exactly one of Layers 31-34') +
+      opt('guest_post', 'Guest Post', '· exactly one of Layers 31-35') +
       '<div style="margin:0 0 6px 26px"><select id="blGuestSel"' + (plan === 'guest_post' ? '' : ' disabled') + '>' +
-      [[31, 'Layer 31 · International Guest Post 10'], [32, 'Layer 32 · Guest Post 20'], [33, 'Layer 33 · Guest Post 30'], [34, 'Layer 34 · Guest Post 60']].map(function(o){
+      [[31, 'Layer 31 · International Guest Post 10'], [32, 'Layer 32 · Guest Post 20'], [33, 'Layer 33 · Guest Post 30'], [34, 'Layer 34 · Guest Post 60'], [35, 'Layer 35 · Guest Post 5']].map(function(o){
         return '<option value="' + o[0] + '"' + (gl === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
-      opt('backlinks_500', '500 Backlinks', '· Layers 35-47 · 3 keywords + 3 pages') +
-      opt('backlinks_1000', '1000 Backlinks', '· Layers 35-59 · 6 keywords + 6 pages') +
-      '<p style="margin:10px 0 0"><button type="button" id="blPlanSave">Save plan</button> <span class="muted" id="blPlanMsg">' + (plan ? '' : 'No plan chosen yet: no Layer 30-59 is active for this customer.') + '</span></p></section>';
+      opt('backlinks_500', '500 Backlinks', '· Layers 36-48 · 3 keywords + 3 pages') +
+      opt('backlinks_1000', '1000 Backlinks', '· Layers 36-60 · 6 keywords + 6 pages') +
+      '<p style="margin:10px 0 0"><button type="button" id="blPlanSave">Save plan</button> <span class="muted" id="blPlanMsg">' + (plan ? '' : 'No plan chosen yet: no Layer 30-60 is active for this customer.') + '</span></p></section>';
     box.innerHTML = h;
     Array.prototype.forEach.call(box.querySelectorAll('input[name=blPlanRadio]'), function(r){
       r.addEventListener('change', function(){ document.getElementById('blGuestSel').disabled = r.value !== 'guest_post'; });
@@ -1416,7 +1416,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     var csv = rows.map(function(r){ return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'layer30-checklist-' + d.month + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
-  // Layers 30-34: the published URLs of a Layer as an Excel file (the Engine builds it; the admin token goes in the header).
+  // Layers 30-35: the published URLs of a Layer as an Excel file (the Engine builds it; the admin token goes in the header).
   function downloadPublishedUrls(cid, layer, month, setMsg) {
     setMsg('Preparing\u2026');
     fetch('/api/v1/customers/' + encodeURIComponent(cid) + '/published-urls?layer=' + layer + '&month=' + encodeURIComponent(month || ''), { headers: { 'Authorization': 'Bearer ' + token } }).then(function(res){
@@ -1476,7 +1476,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   // ---- Layer 31 · Guest Post 10: ten predefined blog sites, one post each, published through the network API as the Verified Author ----
   var l31 = { cid: null, month: null, data: null, open: null, timer: null, note: '' };
 
-  // ---- Guest Post sheet (Layers 31-34): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
+  // ---- Guest Post sheet (Layers 31-35): download the plan sheet (customer's seed keywords + pages filled in), upload it back with the Word files ----
   // A failed (re)load must never wipe a page that is already on screen: keep the last table and show a red line above it.
   function gpLoadFail(box, hasData, n, text) {
     var w = box.querySelector('.gp-loadwarn'); if (w) w.remove();
@@ -1487,7 +1487,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   // Word file of one blog: Upload button in its table row (the Excel sheet above the table must be uploaded first).
   // Pre-publish audit result of one blog (button "Audit"): score line + the items that need attention, then the passed ones.
   function gpAuditCell(x, layer) {
-    var key = ({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no;
+    var key = ({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base, 35: l35Base })[layer]() + '#' + x.no;
     var a = ((gpSheetState[layer] || {}).aud || {})[key] || x.audit; if (!a || !a.items) return '';
     var c = a.counts || {}, todo = a.items.filter(function(k){ return k.status === 'fail' || k.status === 'warn'; }), ok = a.items.filter(function(k){ return k.status === 'pass'; }), inf = a.items.filter(function(k){ return k.status === 'info'; });
     var col = { fail: '#b3261e', warn: '#8A5F1C', pass: '#1b6e3c', info: '#5c6b82' };
@@ -1529,7 +1529,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   }
   function gpRowCell(x, layer) {
     var pub = x.status === 'published', ok = x.sheetReady;
-    var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no];
+    var lg = ((gpSheetState[layer] || {}).log || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base, 35: l35Base })[layer]() + '#' + x.no];
     return '<button type="button" class="gp-up" data-no="' + x.no + '"' + (ok ? '' : ' disabled') + (pub ? ' data-live="1"' : '') + ' title="' + (pub ? 'Replace the text of this live post (it goes to the guest site only when you press Update live post)' : (x.sheetReady ? 'Upload the Word file (.docx) for this blog' : 'Upload the sheet (Excel) above first')) + '">' + (pub ? 'Replace (update live)' : (x.docFile ? 'Replace' : 'Upload')) + '</button>' +
       ' <button type="button" class="gp-chk" data-no="' + x.no + '"' + (x.hasContent ? '' : ' disabled') + ' title="The guest site screens the article and keeps nothing (nothing is published)">Check</button>' +
       ' <button type="button" class="gp-aud" data-no="' + x.no + '"' + (x.hasContent ? '' : ' disabled') + ' title="Pre-publish SEO audit: the checks of the site audit list that can be measured before publishing">Audit</button>' +
@@ -1537,7 +1537,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       (pub && x.liveDirty ? '<br><span style="font-size:12px;color:#8A5F1C">Revised text saved here, not on the guest site yet.</span>' : '') +
       (pub && x.lastLive ? '<br><span style="font-size:12px;color:' + (x.lastLive.ok ? '#1b6e3c' : '#b3261e') + '">' + (x.lastLive.ok ? '✓ Live post updated ' : '✗ Live update refused ') + escapeHtml(String(x.lastLive.at || '').slice(0, 10)) + ': ' + escapeHtml(x.lastLive.text || '') + '</span>' : '') +
       (x.docFile ? '<br><span class="muted" style="font-size:12px">' + escapeHtml(x.docFile) + '</span>' : '') +
-      (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
+      (function(){ var ck = ((gpSheetState[layer] || {}).chk || {})[({ 31: l31Base, 32: l32Base, 33: l33Base, 34: l34Base, 35: l35Base })[layer]() + '#' + x.no] || x.check; return ck ? '<br><span style="font-size:12px;color:' + (ck.pass ? '#1b6e3c' : '#b3261e') + '">' + (ck.pass ? '✓ ' : '✗ ') + escapeHtml(String(ck.text || '') + (ck.warning ? ' ' + ck.warning : '')) + '</span>' : ''; })() +
       gpAuditCell(x, layer) + gpReviewCell(x, layer) +
       (x.report ? '<br><span style="font-size:12px;color:' + (x.report.score >= 70 ? '#1b6e3c' : '#b3261e') + '" title="The site\'s own SEO audit of the published article">Site audit: ' + x.report.score + '/100' + (x.report.band ? ' (' + escapeHtml(x.report.band) + ')' : '') + (x.report.failed ? ', ' + x.report.failed + ' failed check(s)' : '') + (x.report.brokenLinks ? ', ' + x.report.brokenLinks + ' broken link(s)' : '') + '</span>' : '') +
       (lg && !lg.ok ? '<br><span style="font-size:12px;color:#b3261e">✗ ' + escapeHtml(lg.text) + '</span>' : '') +
@@ -1806,7 +1806,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   function mountLayer31(cust) {
     var cm = currentMonth(), box = document.getElementById('l31Box');
     if (!box || !cm) return;
-    l31.cid = cust.id; l31.month = cm.monthCode; l31.open = null; l31.data = null; l31.name = cust.servicePlan === 'guest_post_5' ? 'Guest Post 5' : 'International Guest Post 10';
+    l31.cid = cust.id; l31.month = cm.monthCode; l31.open = null; l31.data = null;
     box.innerHTML = '<section class="card"><p class="muted">Loading Layer 31…</p></section>';
     loadLayer31();
   }
@@ -1826,7 +1826,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   }
   function drawLayer31() {
     var d = l31.data, box = document.getElementById('l31Box'); if (!box || !d) return;
-    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 31 · Day 2</span>' + escapeHtml(l31.name || 'International Guest Post 10') + '</h2>' +
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 31 · Day 2</span>International Guest Post 10</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the ' + d.expected + ' predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet31"></div><div id="gpBulk31"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l31All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l31Msg"></span></p>';
@@ -2231,6 +2231,115 @@ tr.clickable:hover td{background:var(--accent-soft)}
       document.getElementById('l34Live').addEventListener('click', function(){
         msg('Checking…');
         api(l34Base() + '/posts/' + no + '/recheck?month=' + encodeURIComponent(l34.month), { method: 'POST', body: {} }).then(function(r){
+          var lv = r.live || {}; live('Live check: HTTP ' + lv.http + ' · title ' + (lv.titleFound ? 'found' : 'not found') + ' · backlink ' + (lv.backlink === true ? 'present' : lv.backlink === false ? 'missing' : 'n/a'));
+        }).catch(function(e){ msg(e.message); });
+      });
+    }).catch(function(e){ el.innerHTML = '<p class="muted">' + escapeHtml(e.message) + '</p>'; });
+  }
+
+  // ---- Layer 35 · Guest Post 5: five predefined blog sites, one post each, published through the network API as the Verified Author ----
+  var l35 = { cid: null, month: null, data: null, open: null, timer: null, note: '' };
+  function mountLayer35(cust) {
+    var cm = currentMonth(), box = document.getElementById('l35Box');
+    if (!box || !cm) return;
+    l35.cid = cust.id; l35.month = cm.monthCode; l35.open = null; l35.data = null;
+    box.innerHTML = '<section class="card"><p class="muted">Loading Layer 35…</p></section>';
+    loadLayer35();
+  }
+  function l35Base() { return '/customers/' + l35.cid + '/layer35'; }
+  function loadLayer35() { clearTimeout(l35.dbt); l35.dbt = setTimeout(loadLayer35Now, 400); }
+  function loadLayer35Now() {
+    var box = document.getElementById('l35Box'); if (!box) return;
+    var seq = l35.seq = (l35.seq || 0) + 1;
+    if (l35.timer) { clearTimeout(l35.timer); l35.timer = null; }
+    api(l35Base() + '?month=' + encodeURIComponent(l35.month)).then(function(d){
+      if (seq !== l35.seq) return;
+      if (!d || d.__html !== undefined || !d.posts) { gpLoadFail(box, !!l35.data, 35, 'The Engine is restarting or busy (HTTP ' + ((d && d.status) || '?') + '). Layer 35 will reload by itself in a few seconds…'); if (l35.timer) clearTimeout(l35.timer); l35.timer = setTimeout(loadLayer35, 8000); return; }
+      if (l35.cid !== state.cid) return;
+      l35.data = d; (gpSheetState[35] = gpSheetState[35] || { msg: '', result: null, busy: false }).rule = d.internalReview; drawLayer35();
+      if (d.publishing) l35.timer = setTimeout(loadLayer35, 6000);
+    }).catch(function(err){ if (seq !== l35.seq) return; gpLoadFail(box, !!l35.data, 35, 'Could not load Layer 35: ' + escapeHtml(err.message) + ' <span style="font-size:11px">(' + escapeHtml(String((err && err.stack || '').split('\n')[1] || '').trim().slice(0,160)) + ')</span>' + ' — the table below is the last good copy; it reloads by itself.'); if (l35.timer) clearTimeout(l35.timer); l35.timer = setTimeout(loadLayer35, 10000); });
+  }
+  function drawLayer35() {
+    var d = l35.data, box = document.getElementById('l35Box'); if (!box || !d) return;
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 35 · Day 2</span>Guest Post 5</h2>' +
+      '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
+      '<p class="lead">One post for each of the 5 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
+      '<div id="gpSheet35"></div><div id="gpBulk35"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l35All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l35Msg"></span></p>';
+    h += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site name – Blog no</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>Word file</th><th>Title</th><th>SEO</th><th>Status</th><th>Date</th><th>Published URL</th><th title="Google Search Console: indexed or not">Google</th><th title="Bing crawl data (Bing does not say indexed)">Bing</th><th></th></tr></thead><tbody>';
+    (d.posts || []).forEach(function(x){
+      var cls = x.status === 'published' ? 'ok' : (x.status === 'error' ? 'fail' : 'pending');
+      h += '<tr><td><b>' + escapeHtml(x.name) + '</b> – Blog ' + x.no + '<br><span class="muted">' + escapeHtml(x.site.replace(/^https?:\/\//, '')) + '</span></td>' + metricCells(x) +
+        '<td>' + gpRowCell(x, 35) + '</td><td>' + (x.title ? escapeHtml(x.title) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + (x.hasContent ? '<b>' + x.seoScore + '</b>' : '<span class="muted">—</span>') + '</td>' +
+        '<td><span class="badge ' + cls + '"' + (x.message ? ' title="' + escapeHtml(x.message) + '"' : '') + '>' + escapeHtml(x.status) + '</span></td>' +
+        '<td class="muted">' + (x.publishedAt ? escapeHtml(fmtDate(x.publishedAt)) : '') + '</td>' +
+        '<td>' + (x.url ? '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.url) + '</a>' : '') + '</td>' + indexCells(x.index) +
+        '<td><button type="button" class="l35-edit" data-no="' + x.no + '">' + (x.hasContent ? 'Edit' : 'Write') + '</button></td></tr>';
+      if (x.status === 'error' && x.message) h += '<tr><td></td><td colspan="12" class="muted">' + escapeHtml(x.message) + '</td></tr>';
+    });
+    h += '</tbody></table></div>' + gpAuditHtml(d) + gpRulesHtml(d) + gpPlanHtml(d.posts) + '<div id="l35Edit"></div></section>';
+    box.innerHTML = h;
+    gpSheetMount(35, l35Base(), l35.month, loadLayer35);
+    gpBulkMount(35, l35Base(), l35.month, loadLayer35);
+    gpWireRows(box, 35, l35Base(), l35.month, loadLayer35);
+    document.getElementById('l35All').addEventListener('click', function(){
+      document.getElementById('l35Msg').textContent = 'Starting…';
+      api(l35Base() + '/publish-all?month=' + encodeURIComponent(l35.month), { method: 'POST', body: {} }).then(function(){ loadLayer35(); })
+        .catch(function(e){ document.getElementById('l35Msg').textContent = e.message; });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('.l35-edit'), function(b){ b.addEventListener('click', function(){ openLayer35Editor(parseInt(b.getAttribute('data-no'), 10)); }); });
+    if (l35.open) openLayer35Editor(l35.open);
+  }
+  function l35Fields() {
+    var g = function(id){ var e = document.getElementById(id); return e ? e.value : ''; };
+    return { title: g('l35Title'), seoTitle: g('l35SeoTitle'), metaDescription: g('l35Meta'), keyword: g('l35Kw'), category: g('l35Cat'), imageUrl: g('l35Img'), content: g('l35Body') };
+  }
+  function renderL35Checks(m) {
+    var el = document.getElementById('l35Checks'); if (!el) return;
+    var h = '<p style="margin:6px 0"><b>SEO score ' + m.score + ' / 100 (' + m.grade + ')</b> · ' + m.words + ' words · ~' + m.readingMinutes + ' min · density ' + m.keywordDensity + '% · readability ' + m.readingEase + '</p><ul style="list-style:none;padding:0;margin:0">';
+    m.checks.forEach(function(c){
+      h += '<li style="margin:2px 0"><span class="badge ' + (c.pass ? 'ok' : 'fail') + '">' + (c.pass ? '✓' : '✗') + '</span> ' + escapeHtml(c.label) + ': <b>' + escapeHtml(c.value) + '</b>' + (c.hint ? ' <span class="muted">— ' + escapeHtml(c.hint) + '</span>' : '') + '</li>';
+    });
+    el.innerHTML = h + '</ul>';
+    el.setAttribute('data-score', m.score);
+  }
+  function openLayer35Editor(no) {
+    if (l35.open !== no) l35.note = '';
+    l35.open = no;
+    var el = document.getElementById('l35Edit'); if (!el) return;
+    el.innerHTML = '<p class="muted">Loading…</p>';
+    api(l35Base() + '/posts/' + no + '?month=' + encodeURIComponent(l35.month)).then(function(p){
+      var f = function(id, label, val, extra){ return '<label style="display:block;margin:6px 0"><span class="muted">' + label + '</span><br><input id="' + id + '" value="' + escapeHtml(val || '') + '" style="width:100%" ' + (extra || '') + '></label>'; };
+      el.innerHTML = '<hr><h3 style="margin:8px 0">Post ' + p.no + ' · ' + escapeHtml(p.name) + ' <span class="muted">(' + escapeHtml(p.site) + ')</span></h3>' +
+        f('l35Title', 'Title', p.title) + f('l35Kw', 'Target keyword', p.keyword) + f('l35SeoTitle', 'SEO title (30-60 characters)', p.seoTitle) +
+        f('l35Meta', 'Meta description (120-160 characters)', p.metaDescription) + f('l35Cat', 'Category (optional)', p.category) + f('l35Img', 'Featured image https link (optional)', p.imageUrl) +
+        '<label style="display:block;margin:6px 0"><span class="muted">Content (HTML: H2/H3, paragraphs, a link to the customer’s website)</span><br><textarea id="l35Body" rows="14" style="width:100%;font-family:monospace">' + escapeHtml(p.content || '') + '</textarea></label>' +
+        '<div id="l35Checks" class="muted">Press “Check SEO” to measure this post.</div>' +
+        '<p style="margin:10px 0"><button type="button" id="l35Check">Check SEO</button> <button type="button" id="l35Save">Save</button> <button type="button" id="l35Pub">Save &amp; publish</button> ' +
+        '<button type="button" id="l35Force" title="Publish even if the SEO score is under ' + l35.data.passScore + '">Publish anyway</button> <button type="button" id="l35Live"' + (p.url ? '' : ' disabled') + '>Re-check live page</button> <span class="muted" id="l35EMsg"></span></p>';
+      var msg = function(t){ l35.note = t; var m = document.getElementById('l35EMsg'); if (m) m.textContent = t; };
+      document.getElementById('l35EMsg').textContent = l35.note || '';
+      var live = function(m){ if (m) msg(m); };
+      if (p.metrics) renderL35Checks(p.metrics);
+      document.getElementById('l35Check').addEventListener('click', function(){
+        api(l35Base() + '/analyze', { method: 'POST', body: l35Fields() }).then(renderL35Checks).catch(function(e){ msg(e.message); });
+      });
+      var save = function(){ return api(l35Base() + '/posts/' + no + '?month=' + encodeURIComponent(l35.month), { method: 'PUT', body: l35Fields() }); };
+      document.getElementById('l35Save').addEventListener('click', function(){
+        save().then(function(r){ renderL35Checks(r.metrics); msg('Saved ✓'); loadLayer35(); }).catch(function(e){ msg(e.message); });
+      });
+      var pub = function(force){
+        msg('Publishing…');
+        save().then(function(){ return api(l35Base() + '/posts/' + no + '/publish?month=' + encodeURIComponent(l35.month), { method: 'POST', body: { force: !!force } }); })
+          .then(function(r){ msg(r.status === 'published' ? 'Published ✓ ' + (r.url || '') : 'Not published: ' + (r.message || r.status)); loadLayer35(); })
+          .catch(function(e){ msg(e.message); });
+      };
+      document.getElementById('l35Pub').addEventListener('click', function(){ pub(false); });
+      document.getElementById('l35Force').addEventListener('click', function(){ pub(true); });
+      document.getElementById('l35Live').addEventListener('click', function(){
+        msg('Checking…');
+        api(l35Base() + '/posts/' + no + '/recheck?month=' + encodeURIComponent(l35.month), { method: 'POST', body: {} }).then(function(r){
           var lv = r.live || {}; live('Live check: HTTP ' + lv.http + ' · title ' + (lv.titleFound ? 'found' : 'not found') + ' · backlink ' + (lv.backlink === true ? 'present' : lv.backlink === false ? 'missing' : 'n/a'));
         }).catch(function(e){ msg(e.message); });
       });
@@ -3687,7 +3796,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   // The plan that decides the form: the service chosen at sign-up, or - for a customer the admin set up - the Backlinks plan the admin picked (same rule as the Engine).
   function effPlan(cust) {
     if (cust.servicePlan) return cust.servicePlan;
-    if (cust.backlinkPlan === 'guest_post') return ({ 31: 'guest_post_10', 32: 'guest_post_20', 33: 'guest_post_40', 34: 'guest_post_60' })[cust.guestPostLayer] || '';
+    if (cust.backlinkPlan === 'guest_post') return ({ 31: 'guest_post_10', 32: 'guest_post_20', 33: 'guest_post_40', 34: 'guest_post_60', 35: 'guest_post_5' })[cust.guestPostLayer] || '';
     return cust.backlinkPlan === 'backlinks_500' || cust.backlinkPlan === 'backlinks_1000' ? cust.backlinkPlan : '';
   }
   function planText(cust) { var id = effPlan(cust); return id ? (PLAN_NAMES[id] || id) : 'not chosen yet'; }
@@ -5169,7 +5278,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   function masterGroupOf(x) {
     var g = masterState.group; if (!g) return true;
     var has = function(a, b){ return x.layers.some(function(l){ return l >= a && l <= b; }); };
-    if (g === 'gp') return has(31, 34); if (g === 'cluster') return has(18, 20); if (g === 'b1000') return has(35, 59);
+    if (g === 'gp') return has(31, 35); if (g === 'cluster') return has(18, 20); if (g === 'b1000') return has(36, 60);
     if (g === 'network') return x.network; if (g === 'public') return !x.network; if (g === 'missing') return x.da === null; if (g === 'stale') return x.stale;
     return true;
   }
@@ -5188,7 +5297,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       '<p class="muted" style="margin:0 0 8px">Upload the Bulk DA/PA sheet (columns No., URLs, DA, PA, SS, TB, QB; SS -1 = no data). Sites that are not in the sheet keep their earlier numbers. A sheet row for an app. / site. / web. / blog. site gives that site its own numbers; without one it shows its main domain\'s.</p>' +
       '<div id="msReport"></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><select id="msGroup">' +
-      [['', 'All sites'], ['gp', 'Guest Post (L31-34)'], ['b1000', 'Backlinks 1000 (L35-59)'], ['cluster', 'Cluster (L18-20)'], ['network', 'Network sites (150)'], ['public', 'Public platforms'], ['missing', 'Without numbers'], ['stale', 'From an earlier month']].map(function(o){ return '<option value="' + o[0] + '"' + (masterState.group === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      [['', 'All sites'], ['gp', 'Guest Post (L31-35)'], ['b1000', 'Backlinks 1000 (L36-60)'], ['cluster', 'Cluster (L18-20)'], ['network', 'Network sites (150)'], ['public', 'Public platforms'], ['missing', 'Without numbers'], ['stale', 'From an earlier month']].map(function(o){ return '<option value="' + o[0] + '"' + (masterState.group === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
       '</select><input type="text" id="msQ" placeholder="Search site" value="' + e(masterState.q) + '" style="min-width:200px"><span class="muted">' + rows.length + ' shown</span></div>' +
       '<div style="overflow:auto;max-height:560px"><table class="tbl"><thead><tr><th>#</th><th>Site</th><th>Type</th><th title="Domain authority">DA</th><th title="Page authority">PA</th><th title="Spam score">SS</th><th>TB</th><th>QB</th><th>Month</th><th>Layers</th></tr></thead><tbody>' +
       rows.map(function(x){ return '<tr><td>' + x.no + '</td><td><b>' + e(x.host) + '</b>' + (x.via ? '<br><span class="muted">numbers of ' + e(x.via) + '</span>' : '') + '</td><td>' + e(x.kind) + '</td><td>' + v(x.da) + '</td><td>' + v(x.pa) + '</td><td>' + v(x.ss) + '</td><td>' + e(x.tb || '-') + '</td><td>' + e(x.qb || '-') + '</td><td' + (x.stale && x.da !== null ? ' style="color:#9a2a2a"' : '') + '>' + e(x.month || '-') + '</td><td title="' + e(x.use.join(' | ')) + '">' + e(x.layersText || '-') + '</td></tr>'; }).join('') +

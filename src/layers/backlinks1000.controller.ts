@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@n
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Backlinks1000Service } from './backlinks1000.service';
 
-// Backlinks 1000 (Layers 35-59), admin side: plan check, plan of the month, blogs of one Layer.
+// Backlinks 1000 (Layers 36-60), admin side: plan check, plan of the month, blogs of one Layer.
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/backlinks1000')
 export class Backlinks1000Controller {

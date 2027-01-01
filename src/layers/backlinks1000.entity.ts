@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 
-// Backlinks 1000 (Layers 35-59): one row per blog of the month (990 tier blogs + 10 master blogs). The plan columns come from the rules in backlinks1000.ts;
+// Backlinks 1000 (Layers 36-60): one row per blog of the month (990 tier blogs + 10 master blogs). The plan columns come from the rules in backlinks1000.ts;
 // the keyword / anchor / target columns are filled from the customer's registration (Tier 1, master) and from the Topical Authority sheet (Tier 2-4).
 @Entity('bl1000_slots')
 @Unique('bl1000_slot', ['projectId', 'blogNo'])

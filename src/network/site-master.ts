@@ -13,7 +13,7 @@ export interface MasterSite {
   layers: number[]; use: string[];
 }
 
-const GUEST_NAME: Record<number, string> = { 31: 'International Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 30', 34: 'Guest Post 60' };
+const GUEST_NAME: Record<number, string> = { 31: 'International Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 30', 34: 'Guest Post 60', 35: 'Guest Post 5' };
 const rangeText = (ls: number[]): string => { const s = [...ls].sort((a, b) => a - b); return s.length > 1 ? `${s[0]}-${s[s.length - 1]}` : String(s[0]); };
 
 export function buildMaster(): MasterSite[] {
@@ -52,7 +52,7 @@ export function buildMaster(): MasterSite[] {
       if (layers.length) mark(u, layers, `Backlinks 1000 · ${t.label} · site ${i + 1} (Layer ${rangeText(layers)})`);
     });
   }
-  // Backlinks 500 uses the same sites with its own Layer numbers (35-47), so it is listed as a use only (the Layers column stays the Backlinks 1000 one).
+  // Backlinks 500 uses the same sites with its own Layer numbers (36-48), so it is listed as a use only (the Layers column stays the Backlinks 1000 one).
   for (const t of V500.tiers) {
     (B1000_SITES[t.tier] || []).forEach((u, i) => {
       const layers = [...new Set(tierBlocks(t, V500).filter((b) => i >= b.siteFrom && i < b.siteTo).map((b) => b.layer))];

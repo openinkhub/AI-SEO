@@ -121,7 +121,7 @@ export class PortalController {
   @Get('me')
   me(@Req() req: any) { return this.service.me(req.customerId); }
 
-  // Layers 1-59 for the signed-in customer: one month (?month=M3, default = the current month). Only Layers the customer's
+  // Layers 1-60 for the signed-in customer: one month (?month=M3, default = the current month). Only Layers the customer's
   // plan includes are returned (planHidden and admin-only Layers are never sent).
   @UseGuards(CustomerAuthGuard)
   @Get('layers')
@@ -138,7 +138,7 @@ export class PortalController {
     const gate = await this.billing.state(id, cur.monthIndex).catch(() => null);
     const locked = gate && !gate.open ? this.billing.lockedPayload(gate) : null;
     const layers = rows
-      .filter((r: any) => r.layer >= 1 && r.layer <= 59 && r.visibility === 'customer' && !r.planHidden)
+      .filter((r: any) => r.layer >= 1 && r.layer <= 60 && r.visibility === 'customer' && !r.planHidden)
       .map((r: any) => { const hold = !!locked && r.layer > 3; return { layer: r.layer, name: r.name, section: r.section, sectionLabel: r.sectionLabel, subsection: r.subsection, dayLabel: r.dayLabel, scheduledDate: r.scheduledDate, applicable: r.applicable, status: hold ? 'pending' : r.status, completedAt: hold ? null : r.completedAt, built: r.built }; });
     return { months: projects.map((p) => ({ code: p.monthCode, index: p.monthIndex, start: p.monthStartDate, end: p.monthEndDate })), month: cur.monthCode, layers, locked };
   }

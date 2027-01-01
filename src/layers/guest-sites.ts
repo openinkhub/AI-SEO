@@ -1,4 +1,4 @@
-// The predefined guest-post sites: Layer 31 = International Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 60. Only these are ever used by these Layers.
+// The predefined guest-post sites: Layer 31 = International Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 60, 35 = Guest Post 5. Only these are ever used by these Layers.
 // Layer 31: 9 WordPress network sites (network article API) + openinkhub.io, which is published through its own direct call (Publish on openinkhub.io), not the network API.
 export const GUEST_SITES: string[] = [
   'https://openinkhub.blog', 'https://openinkhub.eu.com', 'https://openinkhub.ae.org', 'https://openinkhub.asia', 'https://openinkhub.us',
@@ -27,12 +27,10 @@ const PREVIOUS_40: string[] = [
   'https://app.nexorapress.blog', 'https://app.nextreach.blog', 'https://app.startupstack.blog', 'https://app.growthscript.blog', 'https://app.worldbuzz.wiki',
   'https://app.crazyshots.co.in', 'https://app.hitenneotia.online', 'https://app.worldbuzz.co.in', 'https://app.openinkhub.io', 'https://app.epanipuricart.com',
 ];
-// Guest Post 5 (plan guest_post_5, 299): no Layer of its own (Layers 30-59 are all taken): it runs on the Layer 31 screen with its own five sites.
+// Guest Post 5 (plan guest_post_5, 299): Layer 35.
 export const GUEST_SITES_5: string[] = [
   'https://blog.epanipuricart.com', 'https://web.openinkhub.io', 'https://blog.openinkhub.cloud', 'https://web.openinkhub.cloud', 'https://web.epanipuricart.com',
 ];
-// Plans that run on a Layer with a site list of their own (the customer's plan decides the list).
-export const PLAN_GUEST_LISTS: Record<string, string[]> = { guest_post_5: GUEST_SITES_5 };
 // Layer 33 is now Guest Post 30 (the former Guest Post 40 plan, same price).
 export const GUEST_SITES_30: string[] = [
   'https://trendnest.buzz', 'https://buzzchronicle.forum', 'https://wisdomtrack.study', 'https://futurebytes.cyou', 'https://storyforum.sbs',
@@ -47,5 +45,5 @@ export const LEGACY_GUEST_LISTS: Record<number, string[]> = { 31: PREVIOUS_10, 3
 // Guest Post 60 = every site of Guest Post 10 (international), 20 and 30: 10 + 20 + 30 = 60.
 export const GUEST_SITES_60: string[] = [...GUEST_SITES, ...GUEST_SITES_20, ...GUEST_SITES_30];
 
-// Layer 31 = International Guest Post 10, 32 = 20, 33 = 30, 34 = 60. Kept apart from the services so the network code can use it too.
-export const GUEST_SITE_LISTS: Record<number, string[]> = { 31: GUEST_SITES, 32: GUEST_SITES_20, 33: GUEST_SITES_30, 34: GUEST_SITES_60 };
+// Layer 31 = International Guest Post 10, 32 = 20, 33 = 30, 34 = 60, 35 = 5. Kept apart from the services so the network code can use it too.
+export const GUEST_SITE_LISTS: Record<number, string[]> = { 31: GUEST_SITES, 32: GUEST_SITES_20, 33: GUEST_SITES_30, 34: GUEST_SITES_60, 35: GUEST_SITES_5 };

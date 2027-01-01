@@ -38,7 +38,7 @@ export class LayersService {
     private readonly billing: BillingGateService,
   ) {}
 
-  // ---- Backlinks plan (Layers 30-59): the Admin chooses Business Profile, one Guest Post Layer (31-34) or 1000 Backlinks ----
+  // ---- Backlinks plan (Layers 30-60): the Admin chooses Business Profile, one Guest Post Layer (31-35) or 1000 Backlinks ----
   async getBacklinkPlan(customerId: string) {
     const c = await this.customerRepo.findOne({ where: { id: customerId } });
     if (!c) throw new NotFoundException('Customer not found');
@@ -53,7 +53,7 @@ export class LayersService {
     let gl: number | null = null;
     if (plan === 'guest_post') {
       gl = Number(body?.guestPostLayer);
-      if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (10 sites), 32 (20), 33 (40) or 34 (60).');
+      if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (International 10 sites), 32 (20), 33 (30), 34 (60) or 35 (5).');
     }
     c.backlinkPlan = plan; c.guestPostLayer = gl;
     // Keep the service in step when it is a backlink service (SEO and GMB services are left alone: the backlink plan is an add-on there).
@@ -79,7 +79,7 @@ export class LayersService {
     return { servicePlan: c.servicePlan, backlinkPlan: c.backlinkPlan, guestPostLayer: c.guestPostLayer };
   }
 
-  // True when this customer's plan allows the Layer (Layers outside 30-59 always).
+  // True when this customer's plan allows the Layer (Layers outside 30-60 always).
   async layerSelected(customerId: string, layerNo: number): Promise<boolean> {
     if (!isBacklinkLayer(layerNo)) return true;
     const p = await this.getBacklinkPlan(customerId);
@@ -206,7 +206,7 @@ export class LayersService {
         monthIndex: r.monthIndex,
         monthCode: codes.get(r.projectId) || 'M' + r.monthIndex,
         layer: d.layer,
-        name: plan.plan === 'backlinks_500' && d.layer >= 35 && d.layer <= 47 ? layerLabel(V500, d.layer).name : d.name,
+        name: plan.plan === 'backlinks_500' && d.layer >= 36 && d.layer <= 48 ? layerLabel(V500, d.layer).name : d.name,
         section: d.section,
         sectionLabel: SECTION_LABELS[d.section] || d.section,
         subsection: d.subsection,
@@ -216,13 +216,13 @@ export class LayersService {
         toMonth: d.toMonth,
         scheduledDate: r.scheduledDate,
         applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
-        // Layers 30-59 the Admin did not choose for this customer are not shown at all.
+        // Layers 30-60 the Admin did not choose for this customer are not shown at all.
         planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
         status: inherited ? base!.status : r.status,
         completedAt: inherited ? base!.completedAt : r.completedAt,
         inheritedFromM0: inherited,
         built: BUILT_LAYERS.includes(d.layer),
-        expected: plan.plan === 'backlinks_500' && d.layer >= 35 && d.layer <= 47 ? layerLabel(V500, d.layer).expected : d.expected,
+        expected: plan.plan === 'backlinks_500' && d.layer >= 36 && d.layer <= 48 ? layerLabel(V500, d.layer).expected : d.expected,
       });
     }
     return out;

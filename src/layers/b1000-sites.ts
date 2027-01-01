@@ -77,7 +77,7 @@ export const B1000_SITES: Record<1 | 2 | 3 | 4, string[]> = {
     'https://blogspace.cyou',
     'https://shopstories.sbs',
   ],
-  // Tier 4 (100), as pasted by the Admin 2026-12-23: the first 50 ("app", Layers 48-53) and the last 50 ("site", Layers 54-59). Tiers 2-4 together are exactly the 150 network sites.
+  // Tier 4 (100), as pasted by the Admin 2026-12-23: the first 50 ("app", Layers 49-54) and the last 50 ("site", Layers 55-60). Tiers 2-4 together are exactly the 150 network sites.
   4: [
     'https://app.trendnest.buzz',
     'https://app.buzzchronicle.forum',

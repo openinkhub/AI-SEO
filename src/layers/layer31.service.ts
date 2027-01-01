@@ -18,7 +18,7 @@ import { hasLinkTo } from './docx-article';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
-import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60, LEGACY_GUEST_LISTS, PLAN_GUEST_LISTS } from './guest-sites';
+import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_5, GUEST_SITES_60, LEGACY_GUEST_LISTS } from './guest-sites';
 import { GuestInput, WebsitePublishService } from '../website-publish/website-publish.service';
 
 export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60 };
@@ -45,12 +45,13 @@ export function fmtScreening(sc: any): string {
   if (Array.isArray(sc.links) && sc.links.length) out.push('Links: ' + sc.links.map((l: any) => `${l.type || '?'} ${String(l.url || l.href || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)}`).join('; ') + '.');
   return out.join(' ');
 }
-// Layer 31 = Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 40, 34 = Guest Post 60: same engine, different predefined site list and ref prefix.
+// Layer 31 = International Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 60, 35 = Guest Post 5: same engine, different predefined site list and ref prefix.
 export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
   31: { sites: GUEST_SITES, prefix: 'gp10' },
   32: { sites: GUEST_SITES_20, prefix: 'gp20' },
   33: { sites: GUEST_SITES_30, prefix: 'gp40' }, // Guest Post 30; the prefix stays gp40 (refs of the earlier customers)
   34: { sites: GUEST_SITES_60, prefix: 'gp60' },
+  35: { sites: GUEST_SITES_5, prefix: 'gp5' },
 };
 // openinkhub.io is not a network WordPress site: its post goes through the direct website call (Publish on openinkhub.io), never through the network article API.
 export const EXTERNAL_SITES = new Set(['https://openinkhub.io']);
@@ -105,7 +106,7 @@ export class Layer31Service {
     return p;
   }
 
-  // Guest Post is "one of 31-34": a Layer that is not the customer's chosen one cannot be written or published.
+  // Guest Post is "one of 31-35": a Layer that is not the customer's chosen one cannot be written or published.
   async mustBeSelected(layer: number, customerId: string) {
     if (!(await this.layers.layerSelected(customerId, layer))) throw new BadRequestException('This Guest Post Layer is not the one selected for this customer (Off Page SEO > Backlinks).');
   }
@@ -130,9 +131,7 @@ export class Layer31Service {
       if (earlier.length) list = this.orderRows(layer, earlier.filter((r) => r.monthIndex === earlier[0].monthIndex)).map((r) => r.site);
       else {
         const c = await this.customers.findOne({ where: { id: project.customerId } });
-        const planList = c?.servicePlan ? PLAN_GUEST_LISTS[c.servicePlan] : undefined; // Guest Post 5 has its own five sites
-        if (planList) list = planList;
-        else if (c?.createdAt && c.createdAt < LEGACY_BEFORE && LEGACY_GUEST_LISTS[layer]) list = LEGACY_GUEST_LISTS[layer];
+        if (c?.createdAt && c.createdAt < LEGACY_BEFORE && LEGACY_GUEST_LISTS[layer]) list = LEGACY_GUEST_LISTS[layer];
       }
       const add = list.map((site) =>
         this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
@@ -149,7 +148,7 @@ export class Layer31Service {
 
   // Rows in the order of the list they belong to (the current list, or the customer's earlier list when that fits the rows better).
   private orderRows(layer: number, rows: Layer31Post[]): Layer31Post[] {
-    const cands = [cfg(layer).sites, LEGACY_GUEST_LISTS[layer], ...(layer === 31 ? Object.values(PLAN_GUEST_LISTS) : [])].filter(Boolean) as string[][];
+    const cands = [cfg(layer).sites, LEGACY_GUEST_LISTS[layer]].filter(Boolean) as string[][];
     let best = cands[0]; let hit = -1;
     for (const c of cands) { const n = rows.filter((r) => c.includes(r.site)).length; if (n > hit) { hit = n; best = c; } }
     const ix = (s: string) => { const i = best.indexOf(s); return i < 0 ? 9999 : i; };

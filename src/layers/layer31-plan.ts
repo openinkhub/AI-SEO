@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique, UpdateDateColumn } from 'typeorm';
 import { jsonText } from '../database/json-column';
 
-// Guest Post plan details of ONE blog (Layers 31-34), kept in their own table: the permanent, readable copy of what the Admin uploaded in the Excel sheet
+// Guest Post plan details of ONE blog (Layers 31-35), kept in their own table: the permanent, readable copy of what the Admin uploaded in the Excel sheet
 // (and the text of the Word file). The post row also carries it (row.sheet) for the publishing code; if that ever comes back empty it is rebuilt from here.
 @Entity('layer31_plans')
 @Unique('layer31_plan_slot', ['projectId', 'layerNo', 'site'])

@@ -20,7 +20,7 @@ const asPlan = (r: Bl1000Slot): B1000Slot => ({
   keywordRole: r.keywordRole, targetKind: r.targetKind as 'customer_page' | 'upper_tier', outbound: r.outbound as 'authority' | 'website', parentNo: r.parentNo,
 });
 
-// Backlinks 1000 (Layers 35-59), admin side. This part: the plan of the month (which blog goes on which site, line, Layer and day, with its word target and the blog it
+// Backlinks 1000 (Layers 36-60), admin side. This part: the plan of the month (which blog goes on which site, line, Layer and day, with its word target and the blog it
 // links to) and the plan check. Writing, uploading, auditing and publishing the Word files comes next.
 @Injectable()
 export class Backlinks1000Service {
