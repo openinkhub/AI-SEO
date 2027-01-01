@@ -42,6 +42,18 @@ export class LayersController {
     return this.service.setServicePlan(customerId, body?.plan);
   }
 
+  // Several services per customer: the first is the main one; the Layers of all of them open.
+  @Put('customers/:customerId/services')
+  setServices(@Param('customerId') customerId: string, @Body() body: { services?: string[] | null }) {
+    return this.service.setServices(customerId, body?.services);
+  }
+
+  // Layers hidden from this customer's panel.
+  @Put('customers/:customerId/hidden-layers')
+  setHiddenLayers(@Param('customerId') customerId: string, @Body() body: { layers?: number[] | null }) {
+    return this.service.setHiddenLayers(customerId, body?.layers);
+  }
+
   @Post('customers/:customerId/layers/sync')
   async sync(@Param('customerId') customerId: string) {
     const changed = await this.service.syncForCustomer(customerId);

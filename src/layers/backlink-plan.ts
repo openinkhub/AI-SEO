@@ -1,5 +1,6 @@
 
 import { B1000_VARIANTS, variantOfPlan } from './backlinks1000';
+import { planById } from '../portal/service-plans';
 
 // Off Page SEO > Backlinks: which of Layers 30-55 a customer uses. The Admin chooses one plan per customer.
 export const BACKLINK_PLANS = ['business_profile', 'guest_post', 'backlinks_250', 'backlinks_500', 'backlinks_750', 'backlinks_1000'] as const;
@@ -19,14 +20,24 @@ export const PLAN_LABEL: Record<BacklinkPlan, string> = {
 
 export function isBacklinkLayer(layerNo: number): boolean { return layerNo >= BACKLINK_FIRST && layerNo <= BACKLINK_LAST; }
 
-// Layers outside 30-55 are never affected. Inside, only the chosen plan's Layers are allowed (none when nothing is chosen).
-// service = the plan chosen at sign-up (null for customers set up by the Admin): a backlink-only or GMB service hides the research Layers 1-29.
-export function layerAllowed(plan: string | null | undefined, guestLayer: number | null | undefined, layerNo: number, service?: string | null): boolean {
-  if (service && layerNo < BACKLINK_FIRST) return service.startsWith('seo_');
+// A customer can hold several services (plan = the Backlinks plan mirrored on the customer, service = the main service, more.services = the other services):
+// the Layers of every service he holds are open. Layers 1-3 (profile, settings, pages) are common to every customer; Layers 4-29 belong to the SEO plans
+// (a customer with no service chosen keeps them all); Layers 30-55 only when one of his services (or the Backlinks plan the admin set) includes them.
+// Hiding a Layer from a customer's panel is a separate setting (hiddenLayers), not decided here.
+export function layerAllowed(plan: string | null | undefined, guestLayer: number | null | undefined, layerNo: number, service?: string | null, more?: { services?: string[] | null }): boolean {
+  if (layerNo <= 3) return true;
+  const ids = [service, ...(more?.services ?? [])].filter(Boolean) as string[];
+  const plans = ids.map((id) => planById(id)).filter((p): p is NonNullable<ReturnType<typeof planById>> => !!p);
+  if (layerNo < BACKLINK_FIRST) return !ids.length || plans.some((p) => p.group === 'seo');
   if (!isBacklinkLayer(layerNo)) return true;
-  if (plan === 'business_profile') return layerNo === 30;
-  if (plan === 'guest_post') return !!guestLayer && layerNo === guestLayer;
-  const v = variantOfPlan(plan);
-  return !!v && layerNo >= v.firstLayer && layerNo <= v.lastLayer;
+  const bl = new Set<string>();
+  const gl = new Set<number>();
+  if (plan) bl.add(plan);
+  if (guestLayer) gl.add(Number(guestLayer));
+  for (const p of plans) { if (p.backlinkPlan) bl.add(p.backlinkPlan); if (p.guestPostLayer) gl.add(p.guestPostLayer); }
+  if (bl.has('business_profile') && layerNo === 30) return true;
+  if (bl.has('guest_post') && gl.has(layerNo)) return true;
+  for (const b of bl) { const v = variantOfPlan(b); if (v && layerNo >= v.firstLayer && layerNo <= v.lastLayer) return true; }
+  return false;
 }
 export const BACKLINK_VARIANT_IDS: string[] = B1000_VARIANTS.map((v) => v.id);

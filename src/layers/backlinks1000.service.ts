@@ -7,6 +7,7 @@ import { LayersService } from './layers.service';
 import { Layer31Service } from './layer31.service';
 import { LAYER_REGISTRY } from './layers.registry';
 import { Bl1000Slot } from './backlinks1000.entity';
+import { backlinksPlanOf } from '../portal/service-plans';
 import { B1000_SITE_TOTAL, B1000Slot, B1000Variant, V1000, blogsOfTier, checkSlots, daysOf, layerLabel, pairProblems, planSlots, variantBlogs, variantOfPlan } from './backlinks1000';
 import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
@@ -35,7 +36,7 @@ export class Backlinks1000Service {
     // Onboarding complete (customer or admin) on a Backlinks plan (1000 / 750 / 500 / 250): the plan of the month is made at once (Day 1), no admin click needed.
     onOnboardingComplete('backlinks1000-plan', async (customerId) => {
       const c = await this.customers.findOne({ where: { id: customerId } });
-      if (!c || !variantOfPlan(c.backlinkPlan)) return;
+      if (!c || !variantOfPlan(backlinksPlanOf(c))) return;
       await this.generate(customerId);
     });
   }
@@ -47,7 +48,7 @@ export class Backlinks1000Service {
   }
 
   // Backlinks 1000 / 750 / 500 / 250, by the plan chosen for the customer.
-  private variantOf(c: Customer): B1000Variant { return variantOfPlan(c.backlinkPlan) ?? V1000; }
+  private variantOf(c: Customer): B1000Variant { return variantOfPlan(backlinksPlanOf(c)) ?? V1000; }
 
   // What the customer registered: the keyword + page pairs (6 for 1000, 3 for 500), and whatever is still wrong with them.
   private registration(c: Customer, v: B1000Variant) {
@@ -67,7 +68,7 @@ export class Backlinks1000Service {
   async overview(customerId: string, month?: string) {
     const c = await this.customer(customerId);
     const v = this.variantOf(c);
-    const selected = !!variantOfPlan(c.backlinkPlan) && (await this.layers.layerSelected(customerId, v.planLayer));
+    const selected = !!variantOfPlan(backlinksPlanOf(c)) && (await this.layers.layerSelected(customerId, v.planLayer));
     const p = await this.gp.monthOf(customerId, month);
     const reg = this.registration(c, v);
     const sites = checkB1000Sites();
@@ -91,7 +92,7 @@ export class Backlinks1000Service {
   async generate(customerId: string, month?: string) {
     const c = await this.customer(customerId);
     const v = this.variantOf(c);
-    if (!variantOfPlan(c.backlinkPlan) || !(await this.layers.layerSelected(customerId, v.planLayer))) throw new BadRequestException('A Backlinks plan (1000 / 750 / 500 / 250) is not the plan selected for this customer (Off Page SEO > Backlinks).');
+    if (!variantOfPlan(backlinksPlanOf(c)) || !(await this.layers.layerSelected(customerId, v.planLayer))) throw new BadRequestException('A Backlinks plan (1000 / 750 / 500 / 250) is not the plan selected for this customer (Off Page SEO > Backlinks).');
     const reg = this.registration(c, v);
     if (reg.problems.length) throw new BadRequestException(`The registration details are not complete (${reg.problems.slice(0, 5).join('; ')}${reg.problems.length > 5 ? '; …' : ''}). The customer must give ${v.lines} different keywords and ${v.lines} different website pages first.`);
     const p = await this.gp.monthOf(customerId, month);

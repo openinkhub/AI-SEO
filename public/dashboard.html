@@ -730,7 +730,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     if (method === 'GET' || typeof state === 'undefined' || !state.cid) return '';
     var m = /^\/customers\/([^/?]+)(\/[^?]*)?/.exec(String(path));
     if (!m || m[1] !== state.cid || !m[2]) return '';
-    if (/^\/(invoices|logo|login-block|backlink-plan|service-plan|onboarding|projects|network|pages|profile|layers\/sync)(\/|$)/.test(m[2])) return '';
+    if (/^\/(invoices|logo|login-block|backlink-plan|service-plan|services|hidden-layers|onboarding|projects|network|pages|profile|layers\/sync)(\/|$)/.test(m[2])) return '';
     var a = monthAlarm();
     return a && a.wrong ? a.text : '';
   }
@@ -3589,7 +3589,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   // Profile > Settings = Layer 2 (Business Resolution mapping + Google + Hosting). Only the admin edits it.
   function renderProfileSettings(cust) {
     var html = pageHead('Profile · Settings', 'Layer 2 · ' + contextLine(cust));
-    if (PLAN_LIGHT[effPlan(cust)]) {
+    if (lightInfo(cust)) {
       html += '<section class="card"><p class="lead">Not required for ' + escapeHtml(planText(cust)) + '. Google &amp; Analytics IDs and Hosting &amp; DNS details are only needed for the SEO plans.</p></section>';
       document.getElementById('page').innerHTML = html;
       return;
@@ -3614,7 +3614,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   // Profile > Website Pages = Layer 3 (Website Pages & Image Mapping) + the admin-only SEO Audit
   function renderProfilePages(cust) {
     var html = pageHead('Profile · Website Pages', 'Layer 3 · ' + contextLine(cust));
-    if (PLAN_LIGHT[effPlan(cust)]) {
+    if (lightInfo(cust)) {
       var pr = cust.profile || {}, pgs = Array.isArray(pr.target_pages) ? pr.target_pages : [], kws = Array.isArray(pr.seed_keywords) ? pr.seed_keywords : [];
       html += '<section class="card"><h2>Pages and keywords for ' + escapeHtml(planText(cust)) + '</h2>' +
         '<p class="lead">Given in the short onboarding (edit them under Profile · Account).</p>' +
@@ -3648,7 +3648,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     var box = document.getElementById('billDetails');
     if (!box) return;
     var profile = cust.profile || {};
-    if (PLAN_LIGHT[effPlan(cust)]) { box.style.display = 'none'; return; } // short plans: invoices only, no billing details form
+    if (lightInfo(cust)) { box.style.display = 'none'; return; } // short plans: invoices only, no billing details form
     var ctx = { companyName: cust.companyName || '', getAddress: function(){ return ProfileFields.composeAddress(cust.profile || {}); } };
     box.innerHTML = '<h2><span class="layer-tag">Billing</span>Billing details</h2>' +
       '<p class="lead">Filled by the customer on the onboarding form. The admin can correct them here.</p>' +
@@ -3912,7 +3912,21 @@ tr.clickable:hover td{background:var(--accent-soft)}
     if (cust.backlinkPlan === 'guest_post') return ({ 31: 'guest_post_10', 32: 'guest_post_20', 33: 'guest_post_40', 34: 'guest_post_50', 35: 'guest_post_5', 36: 'guest_post_intl_10' })[cust.guestPostLayer] || '';
     return /^backlinks_(250|500|750|1000)$/.test(cust.backlinkPlan || '') ? cust.backlinkPlan : '';
   }
-  function planText(cust) { var id = effPlan(cust); return id ? (PLAN_NAMES[id] || id) : 'not chosen yet'; }
+  // Every service the customer holds (the first is the main one): servicePlan, then extraServices - same order as the Engine.
+  function svcIds(cust) {
+    var a = []; var main = effPlan(cust); if (main) a.push(main);
+    (cust.extraServices || []).forEach(function(id){ if (id && a.indexOf(id) === -1) a.push(id); });
+    return a;
+  }
+  // Short form only when every service that has a form is a Guest Post / Backlinks plan (GMB has none); same rule as formModeOf in service-plans.ts.
+  function lightInfo(cust) {
+    var ids = svcIds(cust).filter(function(id){ return id !== 'gmb'; });
+    if (!ids.length || ids.some(function(id){ return !PLAN_LIGHT[id]; })) return null;
+    var slots = 0; ids.forEach(function(id){ if (PLAN_LIGHT[id] > slots) slots = PLAN_LIGHT[id]; });
+    return { slots: slots, unique: ids.some(function(id){ return /^backlinks_/.test(id); }) };
+  }
+  function hasGuestSvc(cust) { return svcIds(cust).some(function(id){ return /^guest_post_|^backlinks_(250|500|750|1000)$/.test(id); }); }
+  function planText(cust) { var ids = svcIds(cust); return ids.length ? ids.map(function(id){ return PLAN_NAMES[id] || id; }).join(' + ') : 'not chosen yet'; }
   function renderActRegistration(cust) {
     var reg = cust.actDate || cust.registeredAt || '';
     var accountEmail = cust.accountEmail || cust.contactEmail || '';
@@ -3922,7 +3936,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     var ctx = monthContextText();
     var pp = cust.profile || {};
     var shownPhone = cust.contactPhone || (pp.contact_whatsapp ? String(pp.contact_whatsapp) : '') || (pp.phone ? String(pp.phone) : '');
-    var light = !!PLAN_LIGHT[effPlan(cust)]; // short-plan customers: no WP user reference
+    var light = !!lightInfo(cust); // short-plan customers: no WP user reference
     var filled = [light ? 1 : cust.wpUserId, userName, accountEmail, effective, reg, ctx].filter(Boolean).length;
     var pct = Math.round(filled / 6 * 100);
     var needsSetup = (!light && !cust.wpUserId) || !reg;
@@ -3953,7 +3967,8 @@ tr.clickable:hover td{background:var(--accent-soft)}
       '<label>Registered Email<input id="accEmail" type="email" value="' + escapeHtml(cust.accountEmail || '') + '" placeholder="' + escapeHtml(cust.contactEmail || '') + '"></label>' +
       '<label>Phone Number (mobile / WhatsApp, with country code)<input id="accPhone" type="tel" value="' + escapeHtml(cust.contactPhone || '') + '" placeholder="+91 98765 43210"></label>' +
       '<label>Registration Date<input id="accRegDate" type="date" value="' + escapeHtml(String(reg).slice(0, 10)) + '"></label>' +
-      '<label>Service plan<select id="accPlan"><option value="">' + (cust.servicePlan ? '— none —' : '— not chosen —') + '</option></select></label>' +
+      '<div style="grid-column:1/-1;"><b>Services</b> <span class="muted" style="font-size:12px;">Tick every service this customer has; the Layers of all of them open. The first (main) one stays first. One SEO plan and one Backlinks 250/500/750/1000 plan at most.</span><div id="accSvc" style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;"><span class="muted">loading...</span></div></div>' +
+      '<label style="grid-column:1/-1;">Hidden Layers (customer panel only; the Layers of his services are open, Layers 1-3 are common to all)<input id="accHidden" value="' + escapeHtml((cust.hiddenLayers || []).join(', ')) + '" placeholder="e.g. 1, 2, 3 (empty = none hidden)"></label>' +
       '</div><div class="notif-edit"><button type="button" class="primary" id="accSaveBtn">Save account details</button>' +
       '<span id="accMsg" class="muted" style="font-size:12px;"></span></div>' +
       '<p class="muted" style="font-size:12px;margin:8px 0 0;">New signups fill these automatically. Manual entry is for customers created before the WP sync. Saving a registration date recalculates the month cycle (M0–M12).</p>' +
@@ -3984,12 +3999,18 @@ tr.clickable:hover td{background:var(--accent-soft)}
     document.getElementById('notifResetBtn').addEventListener('click', function(){ saveNotif(''); });
 
     // Service plan choices (same list and prices as the customer panel). Fill the select, then keep the saved value selected.
+    var curSvc = [cust.servicePlan].concat(cust.extraServices || []).filter(Boolean).map(function(id){ return id === 'guest_post_60' ? 'guest_post_50' : id; });
+    var svcLoaded = false;
     api('/service-plans').then(function(list){
-      var sel = document.getElementById('accPlan'); if (!sel) return;
+      var box = document.getElementById('accSvc'); if (!box) return;
+      box.innerHTML = '';
       list.forEach(function(p){
-        var o = document.createElement('option'); o.value = p.id; o.textContent = p.label + ' · ₹' + p.price.toLocaleString('en-IN');
-        if (cust.servicePlan === p.id) o.selected = true; sel.appendChild(o);
+        var lab = document.createElement('label'); lab.style.cssText = 'display:inline-flex;gap:6px;align-items:center;font-size:13px;';
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = p.id; cb.checked = curSvc.indexOf(p.id) !== -1;
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(p.label + ' \u00b7 \u20b9' + p.price.toLocaleString('en-IN')));
+        box.appendChild(lab);
       });
+      svcLoaded = true;
     }).catch(function(){});
 
     document.getElementById('accSaveBtn').addEventListener('click', function(){
@@ -4004,15 +4025,23 @@ tr.clickable:hover td{background:var(--accent-soft)}
       if (body.accountEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.accountEmail)) { msg.textContent = 'Enter a valid email address.'; msg.style.color = 'var(--fail)'; return; }
       if (body.contactPhone && !/^\+?[0-9][0-9\s\-()]{6,20}$/.test(body.contactPhone)) { msg.textContent = 'Enter the phone number with its country code, e.g. +91 98765 43210.'; msg.style.color = 'var(--fail)'; return; }
       btn.disabled = true; msg.textContent = 'Saving…'; msg.style.color = '';
-      var planSel = document.getElementById('accPlan');
-      var planNew = planSel ? planSel.value : '';
-      var planChanged = !!planSel && planSel.options.length > 1 && planNew !== (cust.servicePlan || '');
+      var picked = []; var boxEl = document.getElementById('accSvc');
+      if (boxEl) Array.prototype.forEach.call(boxEl.querySelectorAll('input[type=checkbox]'), function(x){ if (x.checked) picked.push(x.value); });
+      var ordered = curSvc.filter(function(id){ return picked.indexOf(id) !== -1; }).concat(picked.filter(function(id){ return curSvc.indexOf(id) === -1; }));
+      var planChanged = svcLoaded && JSON.stringify(ordered) !== JSON.stringify(curSvc);
+      var hidNew = (document.getElementById('accHidden').value || '').split(/[,\s]+/).filter(Boolean).map(Number);
+      if (hidNew.some(function(n){ return !isFinite(n) || n < 1 || n > 99 || Math.floor(n) !== n; })) { msg.textContent = 'Hidden Layers: whole numbers from 1 to 99, separated by commas.'; msg.style.color = 'var(--fail)'; btn.disabled = false; return; }
+      hidNew = hidNew.filter(function(n, i, arr){ return arr.indexOf(n) === i; }).sort(function(x, y){ return x - y; });
+      var hidChanged = JSON.stringify(hidNew) !== JSON.stringify((cust.hiddenLayers || []).slice().sort(function(x, y){ return x - y; }));
       api('/customers/' + cid, { method: 'PATCH', body: body }).then(function(updated){
         if (!planChanged) return updated;
-        return api('/customers/' + cid + '/service-plan', { method: 'PUT', body: { plan: planNew || null } }).then(function(r){
-          updated.servicePlan = r.servicePlan; updated.backlinkPlan = r.backlinkPlan; updated.guestPostLayer = r.guestPostLayer;
+        return api('/customers/' + cid + '/services', { method: 'PUT', body: { services: ordered } }).then(function(r){
+          updated.servicePlan = r.servicePlan; updated.extraServices = r.extraServices; updated.backlinkPlan = r.backlinkPlan; updated.guestPostLayer = r.guestPostLayer;
           return updated;
         });
+      }).then(function(updated){
+        if (!hidChanged) return updated;
+        return api('/customers/' + cid + '/hidden-layers', { method: 'PUT', body: { layers: hidNew } }).then(function(r){ updated.hiddenLayers = r.hiddenLayers; return updated; });
       }).then(function(updated){
         var idx = state.customers.findIndex(function(c){ return c.id === cid; });
         if (idx !== -1) state.customers[idx] = updated;
@@ -4035,11 +4064,11 @@ tr.clickable:hover td{background:var(--accent-soft)}
   function renderLayer1(cust) {
     var profile = cust.profile || {};
     var link = onboardingLink(cust);
-    var lightSlots = PLAN_LIGHT[effPlan(cust)] || 0;
-    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, /^guest_post_|^backlinks_(250|500|750|1000)$/.test(effPlan(cust)), /^backlinks_/.test(effPlan(cust)), (!effPlan(cust) && !cust.backlinkPlan) || effPlan(cust) === 'business_profile' || cust.backlinkPlan === 'business_profile');
+    var lightSlots = (lightInfo(cust) || {}).slots || 0;
+    ProfileFields.setMode(lightSlots ? 'light' : 'full', lightSlots, hasGuestSvc(cust), !!(lightInfo(cust) && lightInfo(cust).unique), (!svcIds(cust).length && !cust.backlinkPlan) || svcIds(cust).indexOf('business_profile') !== -1 || cust.backlinkPlan === 'business_profile');
     var groups = ProfileFields.groups();
     var h = '<section class="card"><h2><span class="layer-tag">Layer 1 · Day 1</span>' + escapeHtml(LAYER_TITLES[1]) + '</h2>' +
-      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (/^guest_post_|^backlinks_(250|500|750|1000)$/.test(effPlan(cust)) ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((/^backlinks_/.test(effPlan(cust))) ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
+      (lightSlots ? '<p class="lead"><b>Short onboarding (' + escapeHtml(planText(cust)) + ').</b> Verified Author details, ' + (hasGuestSvc(cust) ? 'business details (industry, domain, sector, categories, model, location), ' : '') + lightSlots + ' website page' + (lightSlots === 1 ? '' : 's') + ' and ' + lightSlots + ' seed keyword' + (lightSlots === 1 ? '' : 's') + ((lightInfo(cust) && lightInfo(cust).unique) ? ' (all different, no repeats).' : ' (duplicates allowed).') + ' The customer fills it from the onboarding link, or you fill it here and press <b>Mark onboarding complete</b>. When every field is valid, onboarding is complete and the next process starts. Each section saves on its own.</p>' :
       '<p class="lead">The company profile. The customer fills it from the onboarding link; the admin can edit any section here. Each section saves on its own and its button shows “Saved ✓” once saved. The primary contact (NAP &amp; Primary Contact) also becomes the Verified Author; Google &amp; Analytics IDs and Hosting &amp; DNS are admin-only and live in Profile · Settings (Layer 3). Fields marked <b class="req">*</b> are mandatory: a section saves only when every mandatory field in the whole profile is filled. Use “Send again” to let the customer finish or update it; the form opens pre-filled with everything already saved. When every mandatory field is filled you can also press <b>Mark onboarding complete</b> here, on the customer\'s behalf.</p>');
     h += '<dl class="kv">' +
       '<dt>Onboarding</dt><dd>' + (cust.onboardingCompletedAt
@@ -4050,7 +4079,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       '<dt>Onboarding link</dt><dd>' + (link
         ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Open form</a> · <button type="button" id="copyLinkBtn" style="padding:3px 10px;font-size:12px;">Copy link</button> <span id="copyMsg" class="muted" style="font-size:12px;"></span>'
         : '—') + '</dd>' +
-      (PLAN_LIGHT[effPlan(cust)] ? '<dt>Registration update</dt><dd id="gpUpdRow"><span class="muted">checking…</span></dd>' : '') + '</dl>';
+      (lightInfo(cust) ? '<dt>Registration update</dt><dd id="gpUpdRow"><span class="muted">checking…</span></dd>' : '') + '</dl>';
     h += '<div id="profileForm" style="margin-top:18px">';
     groups.forEach(function(group, gi){
       h += '<div class="profile-group" data-group-index="' + gi + '"><h3>' + escapeHtml(group.title) +

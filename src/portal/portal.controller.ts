@@ -113,8 +113,8 @@ export class PortalController {
 
   @UseGuards(CustomerAuthGuard)
   @Post('plan')
-  choosePlan(@Req() req: any, @Body() body: { plan?: string }) {
-    return this.plans.choose(req.customerId, String(body?.plan ?? ''));
+  choosePlan(@Req() req: any, @Body() body: { plan?: string; plans?: string[] }) {
+    return this.plans.choose(req.customerId, Array.isArray(body?.plans) && body.plans.length ? body.plans.map(String) : [String(body?.plan ?? '')]);
   }
 
   @UseGuards(CustomerAuthGuard)
@@ -138,7 +138,7 @@ export class PortalController {
     const gate = await this.billing.state(id, cur.monthIndex).catch(() => null);
     const locked = gate && !gate.open ? this.billing.lockedPayload(gate) : null;
     const layers = rows
-      .filter((r: any) => r.layer >= 1 && r.layer <= 60 && r.visibility === 'customer' && !r.planHidden)
+      .filter((r: any) => r.layer >= 1 && r.layer <= 60 && r.visibility === 'customer' && !r.planHidden && !r.hiddenFromCustomer)
       .map((r: any) => { const hold = !!locked && r.layer > 3; return { layer: r.layer, name: r.name, section: r.section, sectionLabel: r.sectionLabel, subsection: r.subsection, dayLabel: r.dayLabel, scheduledDate: r.scheduledDate, applicable: r.applicable, status: hold ? 'pending' : r.status, completedAt: hold ? null : r.completedAt, built: r.built }; });
     return { months: projects.map((p) => ({ code: p.monthCode, index: p.monthIndex, start: p.monthStartDate, end: p.monthEndDate })), month: cur.monthCode, layers, locked };
   }

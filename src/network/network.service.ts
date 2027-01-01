@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, Inject, OnApplicationBootstrap, forwardRef } from '@nestjs/common';
+import { guestLayersOf, servicesOf } from '../portal/service-plans';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CustomersService } from '../customers/customers.service';
@@ -71,9 +72,13 @@ export class NetworkService implements OnApplicationBootstrap {
   // Guest Post 10/20/40/60 customers get their account, Verified Author and publishing key only on the predefined sites of their plan
   // (Layers 31-35), never on the other network sites. Everyone else: null = no restriction.
   guestSitesOf(cust: any): string[] | null {
-    if (!cust || cust.backlinkPlan !== 'guest_post') return null;
-    const list = GUEST_SITE_LISTS[Number(cust.guestPostLayer)];
-    return list ? list.filter((u) => NETWORK_SITES.some((n) => n.site === u)) : null;
+    if (!cust) return null;
+    const layers = guestLayersOf(cust);
+    if (!layers.length) return null;
+    // Business Profile or Backlinks 1000/750/500/250 on top of Guest Post: they use the whole network, so no restriction.
+    if (servicesOf(cust).some((p) => p.backlinkPlan === 'business_profile' || !!p.backlinkPlan?.startsWith('backlinks_'))) return null;
+    const urls = [...new Set(layers.flatMap((l) => GUEST_SITE_LISTS[l] || []))];
+    return urls.length ? urls.filter((u) => NETWORK_SITES.some((n) => n.site === u)) : null;
   }
 
   private credential(): Credential {
@@ -128,7 +133,7 @@ export class NetworkService implements OnApplicationBootstrap {
     const group = (cid: string, kind: string) => rows.filter((r) => r.customerId === cid && r.kind === kind).map(shape);
     const job = (key: string) => this.jobs.get(key) ?? null;
     const baseCfg = this.config();
-    const cfg = guest ? { ...baseCfg, sites: guest.length, liveSites: NETWORK_SITES.filter((n) => n.live && guest.includes(n.site)).length, guestLayer: Number(cust.guestPostLayer), guestSites: guest.length } : baseCfg;
+    const cfg = guest ? { ...baseCfg, sites: guest.length, liveSites: NETWORK_SITES.filter((n) => n.live && guest.includes(n.site)).length, guestLayer: Number(guestLayersOf(cust)[0] ?? cust.guestPostLayer), guestSites: guest.length } : baseCfg;
     return {
       config: cfg,
       loginEmail: (cust.accountEmail || cust.contactEmail || '').trim(),

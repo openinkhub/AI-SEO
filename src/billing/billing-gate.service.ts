@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
-import { onboardingPlanOf } from '../portal/service-plans';
+import { billOf } from '../portal/service-plans';
 import { BillingGate } from './billing-gate.entity';
 import { Invoice } from './invoice.entity';
 import { onOnboardingComplete } from '../onboarding/completion-hooks';
@@ -107,7 +107,7 @@ export class BillingGateService implements OnApplicationBootstrap {
     if (!cust) return 0;
     const projs = await this.projects.find({ where: { customerId }, order: { monthIndex: 'ASC' } });
     const limit = new Date(Date.parse(todayInTz() + 'T00:00:00Z') + DRAFT_DAYS_AHEAD * 86400000).toISOString().slice(0, 10);
-    const price = onboardingPlanOf(cust)?.price ?? 0;
+    const firstIdx = projs.length ? projs[0].monthIndex : 0;
     let made = 0;
     for (const p of projs) {
       if (!p.monthStartDate || p.monthStartDate > limit) continue;
@@ -117,7 +117,7 @@ export class BillingGateService implements OnApplicationBootstrap {
       if (await this.invoices.findOne({ where: { customerId, invoiceNo } })) continue;
       await this.invoices.save(this.invoices.create({
         customerId, monthIndex: p.monthIndex, monthCode: p.monthCode || 'M' + p.monthIndex, cycleStart: p.monthStartDate, cycleEnd: p.monthEndDate,
-        invoiceDate: todayInTz(), invoiceNo, amount: price, currency: 'INR', status: 'unpaid', amountPaid: 0, paidDate: null,
+        invoiceDate: todayInTz(), invoiceNo, amount: billOf(cust, p.monthIndex === firstIdx), currency: 'INR', status: 'unpaid', amountPaid: 0, paidDate: null,
         fileUrl: null, fileName: null, storageKey: null, storedName: null,
       }));
       made++;

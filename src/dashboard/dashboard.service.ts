@@ -5,7 +5,7 @@ import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { Invoice } from '../billing/invoice.entity';
 import { Project } from '../projects/project.entity';
 import { todayInTz } from '../projects/month-cycle';
-import { planById } from '../portal/service-plans';
+import { billOf, servicesLabel, servicesOf } from '../portal/service-plans';
 
 const UPCOMING_DAYS = 45; // look-ahead for the "upcoming bills" list
 const LIST_MAX = 12;
@@ -18,8 +18,8 @@ const nameOf = (c: Customer) => c.companyName || c.contactEmail || c.id;
 // Customers card: SEO = the SEO Basic / Standard / Premium plans. Others = Business Profile, Guest Post, Backlinks, GMB, and customers with no plan
 // chosen (decided 2026-12-30).
 function classify(c: Customer): { group: Group; plan: string } {
-  const p = planById(c.servicePlan);
-  if (p) return { group: p.group === 'seo' ? 'seo' : 'others', plan: p.label };
+  const all = servicesOf(c);
+  if (all.length) return { group: all.some((p) => p.group === 'seo') ? 'seo' : 'others', plan: servicesLabel(c) || all[0].label };
   if (c.backlinkPlan) {
     const names: Record<string, string> = { guest_post: 'Guest Post', business_profile: 'Business Profile Link', backlinks_250: 'Backlinks 250', backlinks_500: 'Backlinks 500', backlinks_750: 'Backlinks 750', backlinks_1000: 'Backlinks 1000' };
     return { group: 'others', plan: names[c.backlinkPlan] || c.backlinkPlan };
@@ -30,8 +30,8 @@ function classify(c: Customer): { group: Group; plan: string } {
 // Business Profile, Guest Post and Backlinks 500/1000 are one-time (M0 only): no monthly bills, so they never show under pending or upcoming bills.
 // Buying one again later counts as that month's cycle, with its own dates (decided 2026-12-30). GMB, SEO plans and customers with no plan stay monthly.
 function isOneTime(c: Customer): boolean {
-  const p = planById(c.servicePlan);
-  if (p) return p.group === 'backlinks';
+  const all = servicesOf(c);
+  if (all.length) return all.every((p) => p.group === 'backlinks');
   return !!c.backlinkPlan;
 }
 
@@ -99,7 +99,7 @@ export class DashboardService {
       const bills = invBy.get(cid + ':' + p.monthIndex) || [];
       if (bills.some((b) => b.status === 'paid')) continue;
       const b = bills[0] || null;
-      upcoming.push({ customerId: cid, customer: nameOf(c), monthCode: p.monthCode, date: p.monthStartDate as string, amount: b ? Number(b.amount) : (planById(c.servicePlan)?.price ?? null), currency: b?.currency || 'INR', status: b ? b.status : 'no bill yet' });
+      upcoming.push({ customerId: cid, customer: nameOf(c), monthCode: p.monthCode, date: p.monthStartDate as string, amount: b ? Number(b.amount) : (servicesOf(c).length ? billOf(c, p.monthIndex === 0) : null), currency: b?.currency || 'INR', status: b ? b.status : 'no bill yet' });
     }
     upcoming.sort((a, b) => a.date.localeCompare(b.date));
 

@@ -6,7 +6,7 @@ import { Repository } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { CustomerAccount } from './customer-account.entity';
 import { hashKindOf, hashPassword, verifyPassword } from './password';
-import { planById, needsBusinessDetails, needsUniquePairs } from './service-plans';
+import { billOf, formModeOf, guestNeeded, servicesLabel, servicesOf, slotsOf, uniqueNeeded } from './service-plans';
 import { onboardingUrlFor } from './plan.service';
 import { parseWpUsersSql } from './wp-users-sql';
 import { normalizeAccountPhone } from '../customers/account-phone';
@@ -116,24 +116,27 @@ export class CustomerAccountsService {
       actDate: cust.actDate, backlinkPlan: cust.backlinkPlan, guestPostLayer: cust.guestPostLayer,
       onboardingCompleted: !!cust.onboardingCompletedAt,
       // Short plans: new required details (business fields, pair counts) an already-registered customer still has to add.
-      updateNeeded: planById(cust.servicePlan)?.onboardingMode === 'light' && !!cust.onboardingCompletedAt
-        ? validateLightProfile(cust.profile ?? {}, false, planById(cust.servicePlan)?.slots ?? 6, needsBusinessDetails(cust.servicePlan), needsUniquePairs(cust.servicePlan)) : [],
+      updateNeeded: formModeOf(cust) === 'light' && !!cust.onboardingCompletedAt
+        ? validateLightProfile(cust.profile ?? {}, false, slotsOf(cust), guestNeeded(cust), uniqueNeeded(cust)) : [],
       // Short plans (Guest Post / 1000 Backlinks): the panel shows only the details they gave (author, pages, keywords) instead of the company profile.
-      shortForm: planById(cust.servicePlan)?.onboardingMode === 'light' ? {
-        slots: planById(cust.servicePlan)?.slots ?? 6,
-        details: ([['Brand name', 'brand_name'], ...(needsBusinessDetails(cust.servicePlan) ? ([['Industry', 'industry'], ['Business domain', 'business_domain'], ['Sector', 'sector'], ['Primary category', 'primary_business_category'], ['Secondary categories', 'secondary_business_categories'], ['Business model', 'business_model'], ['Service area', 'service_area'], ['Areas served', 'areas_served'], ['Country', 'country'], ['State', 'state'], ['Town / city', 'town'] ] as [string, string][]) : []), ['Author name', 'contact_person'], ['Designation', 'contact_designation'], ['Mobile / WhatsApp', 'contact_whatsapp'], ['Qualification', 'contact_qualification'], ['Experience', 'contact_experience'], ['Expertise', 'contact_expertise'], ['LinkedIn', 'contact_linkedin_url'], ['Bio', 'contact_bio'], ['Accuracy of business information confirmed', 'content_responsibility']] as [string, string][])
+      shortForm: formModeOf(cust) === 'light' ? {
+        slots: slotsOf(cust),
+        details: ([['Brand name', 'brand_name'], ...(guestNeeded(cust) ? ([['Industry', 'industry'], ['Business domain', 'business_domain'], ['Sector', 'sector'], ['Primary category', 'primary_business_category'], ['Secondary categories', 'secondary_business_categories'], ['Business model', 'business_model'], ['Service area', 'service_area'], ['Areas served', 'areas_served'], ['Country', 'country'], ['State', 'state'], ['Town / city', 'town'] ] as [string, string][]) : []), ['Author name', 'contact_person'], ['Designation', 'contact_designation'], ['Mobile / WhatsApp', 'contact_whatsapp'], ['Qualification', 'contact_qualification'], ['Experience', 'contact_experience'], ['Expertise', 'contact_expertise'], ['LinkedIn', 'contact_linkedin_url'], ['Bio', 'contact_bio'], ['Accuracy of business information confirmed', 'content_responsibility']] as [string, string][])
           .map(([label, k]) => ({ label, value: Array.isArray(p[k]) ? (p[k] as string[]).join(', ') : String(p[k] ?? '') })),
         pages: Array.isArray(p['target_pages']) ? (p['target_pages'] as string[]) : [],
         keywords: Array.isArray(p['seed_keywords']) ? (p['seed_keywords'] as string[]) : [],
       } : null,
       servicePlan: cust.servicePlan,
-      servicePlanLabel: planById(cust.servicePlan)?.label ?? null,
-      servicePrice: planById(cust.servicePlan)?.price ?? null,
+      servicePlanLabel: servicesLabel(cust),
+      servicePrice: servicesOf(cust).length ? billOf(cust, true) : null,
+      // Every service the customer holds (the first is the main one) and the Layers the Admin hid from his panel.
+      services: servicesOf(cust).map((p) => p.id),
+      hiddenLayers: cust.hiddenLayers ?? [],
       // Customers who signed up here must choose a service on first login; those set up by the Admin never see this.
       needsPlan: cust.source === 'signup' && !cust.servicePlan,
       // Only a customer who signed up on the new site is held at the onboarding step. Older (WordPress) customers already have their profile and go straight to the panel.
-      onboardingPending: cust.source === 'signup' && !!planById(cust.servicePlan)?.onboardingMode && !cust.onboardingCompletedAt,
-      onboardingUrl: planById(cust.servicePlan)?.onboardingMode ? onboardingUrlFor(cust) : null,
+      onboardingPending: cust.source === 'signup' && !!formModeOf(cust) && !cust.onboardingCompletedAt,
+      onboardingUrl: formModeOf(cust) ? onboardingUrlFor(cust) : null,
     };
   }
 }

@@ -99,6 +99,15 @@ export class Customer {
   @Column({ type: 'varchar', length: 30, nullable: true })
   servicePlan: string | null;
 
+  // A customer may take several services. servicePlan is the main one; the rest are listed here (plan ids, see portal/service-plans.ts).
+  // The Layers of every service the customer holds are open for him, in the Admin panel and in the customer panel.
+  @Column({ type: 'simple-json', nullable: true })
+  extraServices: string[] | null;
+
+  // Layers the Admin hides from this customer's panel (Layers 1-3 are common to everyone, the Admin can hide any of them). The Admin panel still shows them.
+  @Column({ type: 'simple-json', nullable: true })
+  hiddenLayers: number[] | null;
+
   // Sign-up audit (panel sign-ups only): where the request came from, so fake accounts can be traced.
   @Column({ type: 'varchar', length: 64, nullable: true })
   signupIp: string | null;

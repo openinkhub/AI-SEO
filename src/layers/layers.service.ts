@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { Customer } from '../customers/customer.entity';
-import { SERVICE_PLANS, planById } from '../portal/service-plans';
+import { SERVICE_PLANS, checkServices, mirrorOf, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
 import { BillingGateService } from '../billing/billing-gate.service';
@@ -41,7 +41,7 @@ export class LayersService {
   async getBacklinkPlan(customerId: string) {
     const c = await this.customerRepo.findOne({ where: { id: customerId } });
     if (!c) throw new NotFoundException('Customer not found');
-    return { plan: c.backlinkPlan ?? null, guestPostLayer: c.guestPostLayer ?? null, service: c.servicePlan ?? null };
+    return { plan: c.backlinkPlan ?? null, guestPostLayer: c.guestPostLayer ?? null, service: c.servicePlan ?? null, services: c.extraServices ?? [], hidden: c.hiddenLayers ?? [] };
   }
 
   async setBacklinkPlan(customerId: string, body: { plan?: string | null; guestPostLayer?: number | null }) {
@@ -72,17 +72,44 @@ export class LayersService {
     const plan = id ? planById(id) : null;
     if (id && !plan) throw new BadRequestException('Choose one of the listed services.');
     c.servicePlan = plan ? plan.id : null;
+    c.extraServices = null;
     if (plan) { c.backlinkPlan = plan.backlinkPlan; c.guestPostLayer = plan.guestPostLayer; }
     await this.customerRepo.save(c);
     await this.syncForCustomer(customerId);
-    return { servicePlan: c.servicePlan, backlinkPlan: c.backlinkPlan, guestPostLayer: c.guestPostLayer };
+    return { servicePlan: c.servicePlan, extraServices: c.extraServices, backlinkPlan: c.backlinkPlan, guestPostLayer: c.guestPostLayer };
+  }
+
+  // Admin: the customer's services (one or several). The first is the main service; the Layers of all of them open. Empty = no service chosen.
+  async setServices(customerId: string, ids?: unknown[] | null) {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    if (!c) throw new NotFoundException('Customer not found');
+    const { list, error } = checkServices(Array.isArray(ids) ? ids : []);
+    if (error) throw new BadRequestException(error);
+    const [main, ...rest] = list;
+    c.servicePlan = main ? main.id : null;
+    c.extraServices = rest.length ? rest.map((p) => p.id) : null;
+    if (main) { const m = mirrorOf(list); c.backlinkPlan = m.backlinkPlan; c.guestPostLayer = m.guestPostLayer; }
+    await this.customerRepo.save(c);
+    await this.syncForCustomer(customerId);
+    return { servicePlan: c.servicePlan, extraServices: c.extraServices, backlinkPlan: c.backlinkPlan, guestPostLayer: c.guestPostLayer };
+  }
+
+  // Admin: Layers hidden from this customer's panel (Layers 1-3 too). The Admin panel still shows them.
+  async setHiddenLayers(customerId: string, layers?: unknown[] | null) {
+    const c = await this.customerRepo.findOne({ where: { id: customerId } });
+    if (!c) throw new NotFoundException('Customer not found');
+    const nums = [...new Set((Array.isArray(layers) ? layers : []).map((x) => Number(x)))];
+    if (nums.some((n) => !Number.isInteger(n) || n < 1 || n > 99)) throw new BadRequestException('Layers must be whole numbers from 1 to 99.');
+    c.hiddenLayers = nums.length ? nums.sort((a, b) => a - b) : null;
+    await this.customerRepo.save(c);
+    return { hiddenLayers: c.hiddenLayers ?? [] };
   }
 
   // True when this customer's plan allows the Layer (Layers outside 30-60 always).
   async layerSelected(customerId: string, layerNo: number): Promise<boolean> {
     if (!isBacklinkLayer(layerNo)) return true;
     const p = await this.getBacklinkPlan(customerId);
-    return layerAllowed(p.plan, p.guestPostLayer, layerNo, p.service);
+    return layerAllowed(p.plan, p.guestPostLayer, layerNo, p.service, p);
   }
 
   registry() {
@@ -111,13 +138,13 @@ export class LayersService {
     const months = projects ?? (await this.projectRepo.find({ where: { customerId } }));
     if (!months.length) return 0;
     const rows = await this.repo.find({ where: { customerId } });
-    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null }));
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null, services: [] as string[], hidden: [] as number[] }));
     const byKey = new Map(rows.map((r) => [r.projectId + ':' + r.layerNo, r]));
     const toSave: ProjectLayer[] = [];
     for (const p of months) {
       for (const def of LAYER_REGISTRY) {
         const date = layerDate(p.monthStartDate, def.day);
-        const applies = appliesToMonth(def, p.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, def.layer, plan.service);
+        const applies = appliesToMonth(def, p.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, def.layer, plan.service, plan);
         const found = byKey.get(p.id + ':' + def.layer);
         if (!found) {
           toSave.push(
@@ -183,7 +210,7 @@ export class LayersService {
       where: idx == null ? { customerId } : { customerId, monthIndex: idx },
       order: { monthIndex: 'ASC', layerNo: 'ASC' },
     });
-    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null }));
+    const plan = await this.getBacklinkPlan(customerId).catch(() => ({ plan: null, guestPostLayer: null, service: null as string | null, services: [] as string[], hidden: [] as number[] }));
     const codes = new Map(projects.map((p) => [p.id, p.monthCode]));
     const defs = new Map(LAYER_REGISTRY.map((d) => [d.layer, d]));
     // Layers 1-3 (profile, settings, pages) are the customer's own data and are the same in every month: a month whose
@@ -214,9 +241,11 @@ export class LayersService {
         fromMonth: d.fromMonth,
         toMonth: d.toMonth,
         scheduledDate: r.scheduledDate,
-        applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
+        applicable: appliesToMonth(d, r.monthIndex) && layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service, plan),
         // Layers 30-60 the Admin did not choose for this customer are not shown at all.
-        planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service),
+        planHidden: !layerAllowed(plan.plan, plan.guestPostLayer, d.layer, plan.service, plan),
+        // Hidden by the Admin from this customer's panel (the Admin panel still lists it).
+        hiddenFromCustomer: plan.hidden.includes(d.layer),
         status: inherited ? base!.status : r.status,
         completedAt: inherited ? base!.completedAt : r.completedAt,
         inheritedFromM0: inherited,
