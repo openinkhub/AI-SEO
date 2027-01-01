@@ -13,7 +13,7 @@ export interface MasterSite {
   layers: number[]; use: string[];
 }
 
-const GUEST_NAME: Record<number, string> = { 31: 'International Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 40', 34: 'Guest Post 60' };
+const GUEST_NAME: Record<number, string> = { 31: 'International Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 30', 34: 'Guest Post 60' };
 const rangeText = (ls: number[]): string => { const s = [...ls].sort((a, b) => a - b); return s.length > 1 ? `${s[0]}-${s[s.length - 1]}` : String(s[0]); };
 
 export function buildMaster(): MasterSite[] {

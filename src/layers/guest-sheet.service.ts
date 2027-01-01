@@ -22,6 +22,8 @@ import { norm, slugWithKeyphrase } from './cluster.plan';
 
 // Keyword + page pairs per plan come from the plan list (Guest Post 10/20/40/60 = 2/4/8/12; repeats allowed).
 const slotsOf = (layer: number): number => SERVICE_PLANS.find((p) => p.guestPostLayer === layer)?.slots ?? 0;
+// The sheet template file of each Layer (Guest Post 30 uses the 40-blog template: its last ten blog rows stay empty).
+const TEMPLATE_SIZE: Record<number, number> = { 31: 10, 32: 20, 33: 40, 34: 60 };
 const MAX_DOC = 8 * 1024 * 1024;
 
 export interface SheetRowResult {
@@ -86,7 +88,7 @@ export class GuestSheetService {
   }
 
   private templatePath(layer: number): string {
-    const n = GUEST_LAYERS[layer]?.sites.length;
+    const n = TEMPLATE_SIZE[layer];
     if (!n) throw new BadRequestException('Unknown guest post layer.');
     const f = join(__dirname, '..', '..', 'assets', 'guest-post-templates', `Guest-Post-${n}_Topical-Authority-Cluster-Template.xlsx`);
     if (!existsSync(f)) throw new BadRequestException('The sheet template is not installed on the server.');
@@ -94,17 +96,17 @@ export class GuestSheetService {
   }
 
   // What the customer gave at onboarding: n seed keywords and n website pages (keyword #k belongs to page #k).
-  private async onboarding(layer: number, customerId: string) {
+  private async onboarding(layer: number, customerId: string, rowCount = 0) {
     const c = await this.customers.findOne({ where: { id: customerId } });
     if (!c) throw new BadRequestException('Customer not found.');
-    const slots = slotsOf(layer);
+    const slots = rowCount ? Math.ceil(rowCount / 5) : slotsOf(layer); // five blogs per keyword + page pair
     const prof = (c.profile || {}) as Record<string, unknown>;
     const kws = list(prof.seed_keywords); const pages = list(prof.target_pages);
     // The same rules as the registration form (author, business details, exact pair counts): an older customer must update first.
     const problems = validateLightProfile(prof, false, slots, true);
     if (problems.length) throw new BadRequestException(`The registration details are not complete (${problems.slice(0, 6).join('; ')}${problems.length > 6 ? '; â€¦' : ''}). Ask the customer to update them (Layer 1, "Send again"), or fill them in Layer 1, then download the sheet.`);
     if (kws.length < slots || pages.length < slots) {
-      throw new BadRequestException(`Onboarding is not complete: Guest Post ${GUEST_LAYERS[layer].sites.length} needs ${slots} seed keyword(s) and ${slots} website page(s) (found ${kws.length} keyword(s), ${pages.length} page(s)). Complete the registration details first.`);
+      throw new BadRequestException(`Onboarding is not complete: Guest Post ${slots * 5} needs ${slots} seed keyword(s) and ${slots} website page(s) (found ${kws.length} keyword(s), ${pages.length} page(s)). Complete the registration details first.`);
     }
     return { c, prof, slots, kws: kws.slice(0, slots), pages: pages.slice(0, slots) };
   }
@@ -112,7 +114,7 @@ export class GuestSheetService {
   async download(layer: number, customerId: string, month?: string): Promise<{ buffer: Buffer; filename: string }> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
-    const { c, prof, slots, kws, pages } = await this.onboarding(layer, customerId);
+    const { c, prof, slots, kws, pages } = await this.onboarding(layer, customerId, (await this.gp.ensure(layer, p)).length);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(this.templatePath(layer));
     const name = String(prof.brand_name || prof.legal_name || c.companyName || '').trim();
@@ -150,11 +152,12 @@ export class GuestSheetService {
     }
     // The template files carry the site list they were made with: write this month's own sites (and their reference formulas) into "03 Blog Master",
     // so a changed site list, or a month that kept its earlier sites, still matches what the import expects.
+    const mine = await this.gp.ensure(layer, p);
     if (bm) {
       let hr = 0; for (let r = 1; r <= 30; r++) { if (txt(bm.getCell(r, 1)) === 'Blog #') { hr = r; break; } }
-      const mine = await this.gp.ensure(layer, p);
       if (hr) {
         const pre = GUEST_LAYERS[layer].prefix;
+        for (let i = mine.length; i < TEMPLATE_SIZE[layer]; i++) { bm.getCell(hr + 1 + i, 2).value = null; bm.getCell(hr + 1 + i, 3).value = null; }
         mine.forEach((row, i) => {
           bm.getCell(hr + 1 + i, 2).value = row.site;
           const sl = row.site.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '').toLowerCase();
@@ -167,7 +170,7 @@ export class GuestSheetService {
     wb.calcProperties.fullCalcOnLoad = true;
     const buffer = Buffer.from(await wb.xlsx.writeBuffer());
     const slug = (name || 'customer').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer';
-    return { buffer, filename: `Guest-Post-${GUEST_LAYERS[layer].sites.length}_${slug}_M${p.monthIndex}.xlsx` };
+    return { buffer, filename: `Guest-Post-${mine.length}_${slug}_M${p.monthIndex}.xlsx` };
   }
 
   // The permanent copy of the plan details (own table, shown to the Admin): written every time the sheet or a Word file is saved.
@@ -245,7 +248,7 @@ export class GuestSheetService {
     const existing = await this.gp.ensure(layer, p);
     const sites = existing.map((r) => r.site);
     if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Blog number must be 1-${sites.length}.`);
-    const { kws, pages } = await this.onboarding(layer, customerId);
+    const { kws, pages } = await this.onboarding(layer, customerId, (await this.gp.ensure(layer, p)).length);
     const row = existing[no - 1];
     if (row.status === 'published' && !live) throw new BadRequestException(`Blog ${no} is already published; it is not changed. To replace the text of a live post, use "Replace (update live)" and then "Update live post".`);
     const sh = row.sheet as Record<string, any> | null;
@@ -288,7 +291,7 @@ export class GuestSheetService {
   async importFiles(layer: number, customerId: string, month: string | undefined, files: { originalname: string; buffer: Buffer }[], live = false): Promise<SheetImportResult> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
-    const { kws, pages } = await this.onboarding(layer, customerId);
+    const { kws, pages } = await this.onboarding(layer, customerId, (await this.gp.ensure(layer, p)).length);
     const sheets = files.filter((f) => /\.xlsx$/i.test(f.originalname));
     const docs = files.filter((f) => /\.docx$/i.test(f.originalname));
     const other = files.filter((f) => !/\.(xlsx|docx)$/i.test(f.originalname));

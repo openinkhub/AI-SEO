@@ -1334,7 +1334,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       opt('business_profile', 'Business Profile Backlink', '· Layer 30 only') +
       opt('guest_post', 'Guest Post', '· exactly one of Layers 31-34') +
       '<div style="margin:0 0 6px 26px"><select id="blGuestSel"' + (plan === 'guest_post' ? '' : ' disabled') + '>' +
-      [[31, 'Layer 31 · International Guest Post 10'], [32, 'Layer 32 · Guest Post 20'], [33, 'Layer 33 · Guest Post 40'], [34, 'Layer 34 · Guest Post 60']].map(function(o){
+      [[31, 'Layer 31 · International Guest Post 10'], [32, 'Layer 32 · Guest Post 20'], [33, 'Layer 33 · Guest Post 30'], [34, 'Layer 34 · Guest Post 60']].map(function(o){
         return '<option value="' + o[0] + '"' + (gl === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       opt('backlinks_500', '500 Backlinks', '· Layers 35-47 · 3 keywords + 3 pages') +
       opt('backlinks_1000', '1000 Backlinks', '· Layers 35-59 · 6 keywords + 6 pages') +
@@ -2019,7 +2019,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
     }).catch(function(e){ el.innerHTML = '<p class="muted">' + escapeHtml(e.message) + '</p>'; });
   }
 
-  // ---- Layer 33 · Guest Post 40: forty predefined blog sites, one post each, published through the network API as the Verified Author ----
+  // ---- Layer 33 · Guest Post 30: thirty predefined blog sites, one post each, published through the network API as the Verified Author ----
   var l33 = { cid: null, month: null, data: null, open: null, timer: null, note: '' };
   function mountLayer33(cust) {
     var cm = currentMonth(), box = document.getElementById('l33Box');
@@ -2044,7 +2044,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   }
   function drawLayer33() {
     var d = l33.data, box = document.getElementById('l33Box'); if (!box || !d) return;
-    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 33 · Day 4</span>Guest Post 40</h2>' +
+    var h = '<section class="card"><div class="page-head" style="margin-bottom:6px"><h2><span class="layer-tag">Layer 33 · Day 4</span>Guest Post 30</h2>' +
       '<span class="progress-chip">' + (d.complete ? 'Complete · ' : 'In Progress · ') + d.published + ' / ' + d.expected + ' published · avg SEO ' + d.avgScore + '</span></div>' +
       '<p class="lead">One post for each of the 40 predefined blog sites, published by API as the customer’s Verified Author. SEO metrics are measured here before publishing (score ' + d.passScore + '+ to publish) and the published URL is re-checked live.</p>' +
       '<div id="gpSheet33"></div><div id="gpBulk33"></div>' + '<p style="margin:0 0 10px"><button type="button" id="l33All"' + (d.publishing ? ' disabled' : '') + '>' + (d.publishing ? 'Publishing…' : 'Publish all ready posts') + '</button> <span class="muted" id="l33Msg"></span></p>';
@@ -3681,9 +3681,9 @@ tr.clickable:hover td{background:var(--accent-soft)}
 
   // After "Save account details" the box stays open, so the "Saved." message and the new values are in view.
   var accKeepOpen = null;
-  var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'International Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 40', guest_post_60: 'Guest Post 60', backlinks_500: 'Backlinks 500', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
+  var PLAN_NAMES = { business_profile: 'Business Profile Link', guest_post_10: 'International Guest Post 10', guest_post_20: 'Guest Post 20', guest_post_40: 'Guest Post 30', guest_post_60: 'Guest Post 60', backlinks_500: 'Backlinks 500', backlinks_1000: 'Backlinks 1000', seo_basic: 'SEO Basic Plan', seo_standard: 'SEO Standard Plan', seo_premium: 'SEO Premium Plan', gmb: 'GMB Profile' };
   // Guest Post / 1000 Backlinks plans use the short onboarding form (pages + keywords per plan; mirrors service-plans.ts). Others use the full profile.
-  var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 8, guest_post_60: 12, backlinks_500: 3, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
+  var PLAN_LIGHT = { guest_post_10: 2, guest_post_20: 4, guest_post_40: 6, guest_post_60: 12, backlinks_500: 3, backlinks_1000: 6 }; // keyword + page pairs per plan (same as slots in service-plans.ts)
   // The plan that decides the form: the service chosen at sign-up, or - for a customer the admin set up - the Backlinks plan the admin picked (same rule as the Engine).
   function effPlan(cust) {
     if (cust.servicePlan) return cust.servicePlan;

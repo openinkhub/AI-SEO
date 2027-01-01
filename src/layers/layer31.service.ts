@@ -18,9 +18,12 @@ import { hasLinkTo } from './docx-article';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
-import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 } from './guest-sites';
+import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60, LEGACY_GUEST_LISTS } from './guest-sites';
+import { GuestInput, WebsitePublishService } from '../website-publish/website-publish.service';
 
-export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_40, GUEST_SITES_60 };
+export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60 };
+// Customers created before this moment keep the site lists their plan had.
+const LEGACY_BEFORE = new Date('2027-01-01T00:00:00Z');
 export const PASS_SCORE = 70;
 const MIN_EDIT_PLUGIN = '4.18.23'; // editing a published article (same ref) and the slug field
 const MIN_PLUGIN = '4.18.21'; // first plugin version with target_url, featured_image_alt, check_only and the detailed screening answer
@@ -46,13 +49,23 @@ export function fmtScreening(sc: any): string {
 export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
   31: { sites: GUEST_SITES, prefix: 'gp10' },
   32: { sites: GUEST_SITES_20, prefix: 'gp20' },
-  33: { sites: GUEST_SITES_40, prefix: 'gp40' },
+  33: { sites: GUEST_SITES_30, prefix: 'gp40' }, // Guest Post 30; the prefix stays gp40 (refs of the earlier customers)
   34: { sites: GUEST_SITES_60, prefix: 'gp60' },
 };
 // openinkhub.io is not a network WordPress site: its post goes through the direct website call (Publish on openinkhub.io), never through the network article API.
 export const EXTERNAL_SITES = new Set(['https://openinkhub.io']);
 const isExternal = (site: string) => EXTERNAL_SITES.has(site);
-const EXTERNAL_MSG = 'openinkhub.io is published through the direct website call (Publish on openinkhub.io), not the network article API.';
+// The featured image goes to the website as WebP (up to 700 KB); another format is sent without a picture.
+async function webpOf(url: string | null): Promise<string | null> {
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return null;
+    const b = Buffer.from(await r.arrayBuffer());
+    if (b.length > 700 * 1024 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return null;
+    return b.toString('base64');
+  } catch { return null; }
+}
 const cfg = (layer: number) => { const c = GUEST_LAYERS[layer]; if (!c) throw new BadRequestException('Unknown guest post layer.'); return c; };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const siteName = (site: string) => NETWORK_SITES.find((s) => s.site === site)?.name || site.replace(/^https?:\/\//, '');
@@ -74,6 +87,7 @@ export class Layer31Service {
     private readonly indexing: IndexStatusService,
     private readonly layers: LayersService,
     private readonly metrics: SiteMetricsService,
+    private readonly web: WebsitePublishService,
   ) {}
 
   async monthOf(customerId: string, month?: string): Promise<Project> {
@@ -106,15 +120,19 @@ export class Layer31Service {
   // The ten slots of a month exist as soon as the Layer is opened.
   async ensure(layer: number, project: Project): Promise<Layer31Post[]> {
     const { sites, prefix } = cfg(layer);
-    let rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
-    // A month that already has work (text, plan details or a published post) keeps exactly the sites it has: nothing is added or removed, so published
-    // addresses are never lost when the site list of a Layer changes. Only an untouched month follows the current list.
-    const started = (r: Layer31Post) => r.status !== 'draft' || !!r.url || !!r.title || !!(r.content && r.content.trim()) || !!r.sheet;
-    if (!rows.some(started)) {
-      const stale = rows.filter((r) => !sites.includes(r.site));
-      if (stale.length) { await this.repo.remove(stale); rows = rows.filter((r) => sites.includes(r.site)); }
-      const have = new Set(rows.map((r) => r.site));
-      const add = sites.filter((s) => !have.has(s)).map((site) =>
+    const rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
+    // A month keeps exactly the sites it has (nothing is added or removed), so published addresses are never lost when a site list changes.
+    // A new month takes the sites of the customer's first month; a customer's first month takes the list its plan had when the customer joined
+    // (customers created before 2027-01-01) or the current list.
+    if (!rows.length) {
+      let list = sites;
+      const earlier = await this.repo.find({ where: { customerId: project.customerId, layerNo: layer }, order: { monthIndex: 'ASC' } });
+      if (earlier.length) list = this.orderRows(layer, earlier.filter((r) => r.monthIndex === earlier[0].monthIndex)).map((r) => r.site);
+      else {
+        const c = await this.customers.findOne({ where: { id: project.customerId } });
+        if (c?.createdAt && c.createdAt < LEGACY_BEFORE && LEGACY_GUEST_LISTS[layer]) list = LEGACY_GUEST_LISTS[layer];
+      }
+      const add = list.map((site) =>
         this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
       if (add.length) rows.push(...(await this.repo.save(add)));
     }
@@ -124,7 +142,15 @@ export class Layer31Service {
       const saved = await this.plans.find({ where: { projectId: project.id, layerNo: layer } });
       for (const r of lost) { const pl = saved.find((x) => x.site === r.site); if (pl) { r.sheet = sheetOf(pl); await this.repo.save(r); } }
     }
-    const ix = (s: string) => { const i = sites.indexOf(s); return i < 0 ? 9999 : i; };
+    return this.orderRows(layer, rows);
+  }
+
+  // Rows in the order of the list they belong to (the current list, or the customer's earlier list when that fits the rows better).
+  private orderRows(layer: number, rows: Layer31Post[]): Layer31Post[] {
+    const cands = [cfg(layer).sites, LEGACY_GUEST_LISTS[layer]].filter(Boolean) as string[][];
+    let best = cands[0]; let hit = -1;
+    for (const c of cands) { const n = rows.filter((r) => c.includes(r.site)).length; if (n > hit) { hit = n; best = c; } }
+    const ix = (s: string) => { const i = best.indexOf(s); return i < 0 ? 9999 : i; };
     return rows.sort((a, b) => ix(a.site) - ix(b.site));
   }
 
@@ -241,6 +267,35 @@ export class Layer31Service {
     };
   }
 
+  // openinkhub.io: the same rules and the same GitHub commit as the admin page "Publish on openinkhub.io" (kind: guest post). The customer is the writer.
+  private async guestInput(row: Layer31Post): Promise<GuestInput> {
+    const c = await this.customers.findOne({ where: { id: row.customerId } });
+    const prof = ((c?.profile || {}) as Record<string, unknown>);
+    const sh = (row.sheet || {}) as Record<string, any>;
+    const s = (k: string) => String(prof[k] ?? '').trim();
+    const brand = s('brand_name') || s('legal_name') || String(c?.companyName || '');
+    let url = String(c?.website || '').trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    const t = `${row.category || ''} ${row.keyword || ''}`.toLowerCase();
+    const topic = /\baeo\b|answer engine/.test(t) ? 'aeo' : /\bgeo\b|generative/.test(t) ? 'geo' : /\baio\b/.test(t) ? 'aio' : /gmb|google business|google maps/.test(t) ? 'gmb' : /backlink|link building/.test(t) ? 'backlinks' : /website develop|web develop/.test(t) ? 'website-development' : /whatsapp/.test(t) ? 'whatsapp-automation' : 'seo-services';
+    return {
+      existingUrl: row.url, slug: String(sh.slug || ''), title: row.title || '', description: row.metaDescription || '', keyphrase: row.keyword || '', topic,
+      html: row.content || '', imageAlt: String(sh.docImageAlt || sh.imageAlt || row.keyword || '').slice(0, 140), image: await webpOf(row.imageUrl),
+      writerName: s('author_name') || s('contact_name') || brand, writerSite: brand, writerUrl: url, writerBio: '',
+      paid: true, reviewed: reviewState(row.sheet).complete, agreed: true, // the customer ordered this guest post; the internal review is signed off by the admin
+    };
+  }
+
+  // The answer in the shape the network call gives, so the publish code below is the same for every site.
+  private async publishDirect(row: Layer31Post): Promise<any> {
+    try {
+      const out = await this.web.publishGuest(await this.guestInput(row), 'layer31');
+      return { ok: true, url: out.url, message: 'Sent to openinkhub.io. The page appears there in a few minutes.', http: 200 };
+    } catch (e: any) {
+      const m = e?.response?.message;
+      return { ok: false, message: String(Array.isArray(m) ? m.join(' ') : m || e?.message || 'openinkhub.io refused the post').slice(0, 500), http: Number(e?.status) || 400 };
+    }
+  }
+
   private basicProblems(row: Layer31Post): string[] {
     const problems: string[] = [];
     if (!row.title) problems.push('Title is required');
@@ -296,9 +351,14 @@ export class Layer31Service {
     const p = await this.monthOf(customerId, month);
     const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
-    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     const problems = this.basicProblems(row);
     if (problems.length) throw new BadRequestException({ message: problems });
+    if (isExternal(row.site)) {
+      const pr = this.web.guestProblems(await this.guestInput(row));
+      const last = { at: new Date().toISOString(), pass: !pr.length, text: (pr.length ? 'Would be rejected: ' + pr.join(' ') : 'Passed the openinkhub.io checks.').slice(0, 700), version: null as string | null, warning: null as string | null };
+      if (row.sheet) { row.sheet = { ...(row.sheet as Record<string, unknown>), lastCheck: last }; await this.repo.save(row); }
+      return { no, ...last };
+    }
     let pass = false; let text = ''; let version: string | null = null;
     try {
       const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row, true), row.site);
@@ -324,7 +384,6 @@ export class Layer31Service {
     const p = await this.monthOf(customerId, month);
     const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
-    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     if (row.status !== 'published') throw new BadRequestException(`Blog ${no} is not published yet: use Publish.`);
     const host = await this.host(row.customerId);
     const m = this.metricsOf(row, host);
@@ -334,7 +393,7 @@ export class Layer31Service {
     // The sheet's slug (Slug column) moves the post to that address (the old one redirects). keepSlug: leave the address as it is.
     const want = keepSlug ? '' : String(((row.sheet || {}) as Record<string, any>).slug || '').trim().toLowerCase();
     const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(want) && want.length <= 200 ? want : '';
-    if (!force) {
+    if (!force && !isExternal(row.site)) {
       let v = await this.network.siteVersion(row.site);
       if (!v || olderThan(v, MIN_EDIT_PLUGIN)) v = await this.network.refreshSiteVersion(row.site); // the site may have been updated after the last "Check all sites"
       if (!v || olderThan(v, MIN_EDIT_PLUGIN)) problems.push(`This guest site ${v ? 'runs plugin ' + v : 'has not been checked yet'}; editing a live post and changing its address need ${MIN_EDIT_PLUGIN}. Run "Check all sites" (Profile > Account > Openink Network), or update anyway.`);
@@ -343,7 +402,7 @@ export class Layer31Service {
     row.metrics = m; row.seoScore = m.score;
     let ok = false; let text = ''; let moved: { oldUrl: string | null; newUrl: string | null } | null = null;
     try {
-      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row, false, slug), row.site);
+      const r: any = isExternal(row.site) ? await this.publishDirect(row) : await this.network.publishArticleToSite(row.customerId, this.articleInput(row, false, slug), row.site);
       ok = r.ok;
       const sc = fmtScreening(r.screening);
       moved = r.slugChange || null;
@@ -366,7 +425,7 @@ export class Layer31Service {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
     const all = await this.ensure(layer, p);
-    const rows = all.filter((r) => r.status !== 'published' && !isExternal(r.site) && r.content && r.title && r.keyword && r.imageUrl);
+    const rows = all.filter((r) => r.status !== 'published' && r.content && r.title && r.keyword && r.imageUrl);
     const out: any[] = [];
     for (const r of rows) {
       const no = all.indexOf(r) + 1;
@@ -376,7 +435,6 @@ export class Layer31Service {
   }
 
   private async publishRow(layer: number, row: Layer31Post, p: Project, no: number, force: boolean) {
-    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     const host = await this.host(row.customerId);
     const m = this.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
@@ -386,10 +444,10 @@ export class Layer31Service {
     if (problems.length) { row.status = 'error'; row.message = problems.join(' | ').slice(0, 600); await this.repo.save(row); throw new BadRequestException({ message: problems }); }
     row.attempts += 1;
     try {
-      const r = await this.network.publishArticleToSite(row.customerId, this.articleInput(row), row.site);
+      const r: any = isExternal(row.site) ? await this.publishDirect(row) : await this.network.publishArticleToSite(row.customerId, this.articleInput(row), row.site);
       if (r.ok) {
         row.status = 'published'; row.url = r.url || row.url; row.publishedAt = row.publishedAt || new Date(); row.message = r.message?.slice(0, 600) || null;
-        if (row.url) row.live = await checkLivePage(row.url, row.title!, host);
+        if (row.url && !isExternal(row.site)) row.live = await checkLivePage(row.url, row.title!, host); // openinkhub.io needs a few minutes to build: "Re-check" later
       } else {
         row.status = 'error';
         const sc = fmtScreening(r.screening);
@@ -430,7 +488,7 @@ export class Layer31Service {
     if (this.running.has(customerId + ':' + layer)) throw new BadRequestException('Publishing is already running for this customer.');
     const p = await this.monthOf(customerId, month);
     const all = await this.ensure(layer, p);
-    const rows = all.filter((r) => r.status !== 'published' && !isExternal(r.site) && r.content && r.title && r.keyword);
+    const rows = all.filter((r) => r.status !== 'published' && r.content && r.title && r.keyword);
     if (!rows.length) throw new BadRequestException('No post is ready: each needs a title, keyword and content.');
     this.running.add(customerId + ':' + layer);
     void (async () => {

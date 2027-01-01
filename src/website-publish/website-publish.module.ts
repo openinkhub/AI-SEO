@@ -19,5 +19,5 @@ export class WebsitePublishController {
   @Delete(':id') remove(@Param('id', ParseUUIDPipe) id: string) { return this.s.remove(id); }
 }
 
-@Module({ imports: [TypeOrmModule.forFeature([WebsitePost]), CustomerApisModule], providers: [WebsitePublishService], controllers: [WebsitePublishController] })
+@Module({ imports: [TypeOrmModule.forFeature([WebsitePost]), CustomerApisModule], providers: [WebsitePublishService], controllers: [WebsitePublishController], exports: [WebsitePublishService] })
 export class WebsitePublishModule {}

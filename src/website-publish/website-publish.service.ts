@@ -16,6 +16,12 @@ function readBody(b: any): any {
   throw new BadRequestException('The form could not be read.');
 }
 
+// A guest post handed over by Layer 31 (International Guest Post 10): the same rules and the same GitHub commit as the admin page "Publish on openinkhub.io".
+export interface GuestInput {
+  slug?: string; existingUrl?: string | null; title: string; description: string; keyphrase: string; topic: string; html: string; imageAlt: string; image: string | null;
+  writerName: string; writerSite: string; writerUrl: string; writerBio: string; paid: boolean; reviewed: boolean; agreed: boolean;
+}
+
 @Injectable()
 export class WebsitePublishService {
   private busy = new Set<string>();
@@ -78,6 +84,34 @@ export class WebsitePublishService {
       r.firstSent = first; r.lastSent = now; r.status = 'sent'; r.changed = false;
       return this.full(await this.repo.save(r));
     });
+  }
+
+  private guestFields(i: GuestInput) {
+    return cleanFields({ title: i.title, description: i.description, keyphrase: i.keyphrase, topic: i.topic, html: i.html, imageAlt: i.imageAlt, writerName: i.writerName, writerSite: i.writerSite, writerUrl: i.writerUrl, writerBio: i.writerBio, paid: i.paid, reviewed: i.reviewed, agreed: i.agreed });
+  }
+  // What would still stop this guest post from going on the website (nothing is sent).
+  guestProblems(i: GuestInput): string[] { return problemsOf('guest-post', this.guestFields(i), !!i.image); }
+
+  // Saves the guest post as an item of the website list and sends it. The address never changes once the page has been sent: a second call updates it.
+  async publishGuest(i: GuestInput, by: string): Promise<{ url: string; id: string }> {
+    const f = this.guestFields(i);
+    const problems = problemsOf('guest-post', f, !!i.image);
+    if (problems.length) throw new BadRequestException(problems);
+    const fromUrl = i.existingUrl ? (/^https:\/\/openinkhub\.io\/([a-z0-9-]+)\/?$/i.exec(i.existingUrl) || [])[1] || '' : '';
+    const slug = fromUrl || slugOf(i.slug || f.title);
+    if (slug.length < 3) throw new BadRequestException('The page address needs at least 3 letters.');
+    let r = await this.repo.findOne({ where: { slug } });
+    if (r && (r.kind !== 'guest-post' || (!fromUrl && r.status !== 'draft'))) throw new ConflictException('Another item already has this page address. Change the title or the slug.');
+    if (!r) r = this.repo.create({ kind: 'guest-post', slug, status: 'draft', image: null });
+    if (i.image) {
+      const buf = Buffer.from(i.image, 'base64');
+      if (buf.length > MAX_IMAGE || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WEBP') throw new BadRequestException('The picture must be a WebP file under 700 KB.');
+      r.image = i.image;
+    } else if (!r.firstSent) r.image = null;
+    r.title = f.title; r.fields = JSON.stringify(f); r.updatedBy = by || ''; r.changed = false;
+    const saved = await this.repo.save(r);
+    await this.publish(saved.id);
+    return { url: addressOf('guest-post', slug), id: saved.id };
   }
 
   // A page or a redirect that already has this address must not be replaced.
