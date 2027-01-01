@@ -1,176 +1,150 @@
-// Backlinks 1000 (Layers 36-60) and Backlinks 500 (Layers 36-48, 3 lines, 5 master blogs, same rules, ends earlier): PURE plan rules (no Nest / DB imports, unit-testable).
-//
-// One customer gives 6 seed keywords + 6 website pages (keyword k belongs to page k; all different). Each pair is one "line". Every line runs through 4 tiers.
-// The Layer table is the Admin's (Bulk_DA_PA_20_sites.xlsx, 2026-12-23): one blog per site per day, so a network site is never asked for two blogs in a day.
-//
-//   Layer 36       Tier 1  15 sites x 6 lines = 90 blogs   1200 words  day 6      published by the team on the public platforms (not through the network API)
-//   Layers 37-42   Tier 2  20 sites, one line a Layer = 20 blogs a Layer   1000 words  anchor = Primary keyword,     links to a Tier 1 blog of the same line
-//   Layers 43-48   Tier 3  30 sites, one line a Layer = 30 blogs a Layer    800 words  anchor = Sub-primary keyword, links to a Tier 2 blog of the same line
-//   Layers 49-54   Tier 4  first 50 sites ("app"), one line a Layer = 50 blogs a Layer  600 words  anchor = Secondary keyword, links to a Tier 3 blog of the same line
-//   Layers 55-60   Tier 4  last 50 sites ("site"), one line a Layer = 50 blogs a Layer  600 words
-//   Day 5          10 master blogs on the customer's own website (1000 words). They are kept in the row of Layer 60 (Layers stop at 60) but are published on Day 5.
-//
-// A blog links to the upper-tier blog of the SAME line, spread evenly (site s -> upper site s mod upperSites), so every upper blog gets at least one inbound link
-// and none gets more than one extra. Month cycle: Day 1 profile setup, Day 2 Topical Authority, Day 3-5 cluster check and updates (Day 5 also publishes the 10 master blogs), Day 6-30 publishing (Layer n on Day n - 29).
 
-export const B1000_LINES = 6;
-export const B1000_FIRST_LAYER = 36;
-export const B1000_LAST_LAYER = 60;
-export const B1000_MASTER_LAYER = 60; // the Layer row that holds them
-export const B1000_MASTER_DAY = 5; // the day they are published
-export const B1000_MASTER_BLOGS = 10;
-export const B1000_MASTER_WORDS = 1000;
+// Backlinks 1000 / 750 / 500 / 250 (Layers 37-55): PURE plan rules (no Nest / DB imports, unit-testable).
+//
+//   Backlinks 1000  Layers 37-42   Layer 37 = Plan, Layers 38-42 = Tier 1..5
+//   Backlinks 750   Layers 43-47   Layer 43 = Plan, Layers 44-47 = Tier 2..5
+//   Backlinks 500   Layers 48-51   Layer 48 = Plan, Layers 49-51 = Tier 3..5
+//   Backlinks 250   Layers 52-55   Layer 52 = Plan, Layers 53-55 = Tier 3..5
+//
+// The Plan Layer plans the month, executes the plan and creates the Topical Authority Cluster Template (one row per blog: site, line, Layer, day, keyword role,
+// the blog it links to). It runs on Days 1-5 and publishes nothing. Every other Layer is one Tier: the blogs of that Tier, published on Day 6 onwards.
+//
+// The Tiers use fixed site lists (b1000-sites.ts): Tier 1 = 15 public platforms (published by the team), Tier 2 = 60 main sites, Tier 3 = 60 "app." sites,
+// Tier 4 = 60 "site." sites, Tier 5 = 5 web / blog sites. Blogs of a Tier = sites x blogs per site; blogs per site = the lines (keyword + page pairs) the Tier uses.
+// One blog per site per day, so a Tier runs for "blogs per site" days and the next Tier starts the day after. The Tier nearest the customer (the first Tier of
+// the plan) links to the customer's page of the line; every other blog links to the blog of the same line one Tier up, spread evenly.
+
+export const B1000_FIRST_LAYER = 37;
+export const B1000_LAST_LAYER = 55;
+export const B1000_START_DAY = 6; // first publishing day (Days 1-5: profile setup, Topical Authority Cluster Template, cluster check)
 
 export type B1000Outbound = 'authority' | 'website';
+export type B1000Role = 'seed' | 'primary' | 'sub_primary' | 'secondary';
 export interface B1000Tier {
-  tier: 1 | 2 | 3 | 4; label: string; sites: number; words: number; layers: number[];
-  keywordRole: 'seed' | 'primary' | 'sub_primary' | 'secondary';
-  roleLabel: string;
+  tier: 1 | 2 | 3 | 4 | 5; label: string; group: string; sites: number; perSite: number; words: number; layer: number; startDay: number; endDay: number;
+  keywordRole: B1000Role; roleLabel: string;
   // customer_page = the anchor points to the customer's page of the line; upper_tier = to a blog of the tier above
   targetKind: 'customer_page' | 'upper_tier';
   outbound: B1000Outbound;
   // manual = the team publishes it on the public platform and enters the URL; network = published through the Openink network API (one blog per site per day)
   publish: 'manual' | 'network';
 }
-const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-
-export const B1000_TIERS: B1000Tier[] = [
-  { tier: 1, label: 'Tier 1', sites: 15, words: 1200, layers: [36], keywordRole: 'seed', roleLabel: 'Seed keyword', targetKind: 'customer_page', outbound: 'authority', publish: 'manual' },
-  { tier: 2, label: 'Tier 2', sites: 20, words: 1000, layers: range(37, 42), keywordRole: 'primary', roleLabel: 'Primary keyword', targetKind: 'upper_tier', outbound: 'website', publish: 'network' },
-  { tier: 3, label: 'Tier 3', sites: 30, words: 800, layers: range(43, 48), keywordRole: 'sub_primary', roleLabel: 'Sub-primary keyword', targetKind: 'upper_tier', outbound: 'website', publish: 'network' },
-  { tier: 4, label: 'Tier 4', sites: 100, words: 600, layers: range(49, 60), keywordRole: 'secondary', roleLabel: 'Secondary keyword', targetKind: 'upper_tier', outbound: 'website', publish: 'network' },
-];
 export interface B1000Variant {
-  id: 'backlinks_1000' | 'backlinks_500'; label: string; lines: number; masterBlogs: number; firstLayer: number; lastLayer: number; masterLayer: number; tiers: B1000Tier[];
+  id: 'backlinks_1000' | 'backlinks_750' | 'backlinks_500' | 'backlinks_250'; label: string; lines: number; planLayer: number; firstLayer: number; lastLayer: number; tiers: B1000Tier[];
 }
-export const V1000: B1000Variant = { id: 'backlinks_1000', label: 'Backlinks 1000', lines: 6, masterBlogs: 10, firstLayer: 36, lastLayer: 60, masterLayer: 60, tiers: B1000_TIERS };
-// Backlinks 500: 3 lines, so each site gets 3 blogs (one per line). Same tiers, sites, words and rules; the Layers are compact (36-48, Day 6-18); the 5 master blogs are on Day 5 (kept in the last Layer row).
-//   Layer 36 Tier 1 (45 blogs) | 37-39 Tier 2 (20 a Layer) | 40-42 Tier 3 (30 a Layer) | 43-45 Tier 4 "app" sites (50 a Layer) | 46-48 Tier 4 "site" sites (50 a Layer, + 5 master blogs on Layer 48)
-export const B500_TIERS: B1000Tier[] = [
-  { ...B1000_TIERS[0], layers: [36] },
-  { ...B1000_TIERS[1], layers: range(37, 39) },
-  { ...B1000_TIERS[2], layers: range(40, 42) },
-  { ...B1000_TIERS[3], layers: range(43, 48) },
-];
-export const V500: B1000Variant = { id: 'backlinks_500', label: 'Backlinks 500', lines: 3, masterBlogs: 5, firstLayer: 36, lastLayer: 48, masterLayer: 48, tiers: B500_TIERS };
-export const variantOfPlan = (plan: string | null | undefined): B1000Variant | null => (plan === 'backlinks_500' ? V500 : plan === 'backlinks_1000' ? V1000 : null);
-export const variantBlogs = (v: B1000Variant): number => v.tiers.reduce((n, t) => n + t.sites * v.lines, 0) + v.masterBlogs;
-export const B1000_SITE_TOTAL = B1000_TIERS.reduce((n, t) => n + t.sites, 0); // 165
-export const B1000_BLOGS = B1000_TIERS.reduce((n, t) => n + t.sites * B1000_LINES, 0) + B1000_MASTER_BLOGS; // 1000
 
-export const daysOf = (v: B1000Variant): { day: number; to?: number; title: string; what: string }[] => v.id === 'backlinks_1000' ? B1000_DAYS : [
-  { day: 1, title: 'Profile setup', what: `Account + Verified Author, ${v.lines} different keywords and ${v.lines} different website pages.` },
-  { day: 2, title: 'Topical Authority', what: 'Cluster sheet: the Primary, Sub-primary and Secondary keywords of every line.' },
-  { day: 3, to: 4, title: 'Blog cluster check and updates', what: 'Errors in the cluster are found and fixed before anything is published.' },
-  { day: 5, title: 'Master blogs', what: `${v.masterBlogs} master blogs (1000 words) on the customer's website; the last cluster check and updates are done the same day.` },
-  { day: 6, to: v.lastLayer - 30, title: `Blog publishing (Layers ${v.firstLayer}-${v.lastLayer})`, what: 'One Layer per day; each Layer is uploaded as one Word file, checked and published.' },
-];
-export const B1000_DAYS: { day: number; to?: number; title: string; what: string }[] = [
-  { day: 1, title: 'Profile setup', what: 'Account + Verified Author, 6 different keywords and 6 different website pages.' },
-  { day: 2, title: 'Topical Authority', what: 'Cluster sheet: the Primary, Sub-primary and Secondary keywords of every line.' },
-  { day: 3, to: 4, title: 'Blog cluster check and updates', what: 'Errors in the cluster are found and fixed before anything is published.' },
-  { day: 5, title: 'Master blogs', what: '10 master blogs (1000 words) on the customer\'s website; the last cluster check and updates are done the same day.' },
-  { day: 6, to: 30, title: 'Blog publishing (Layers 36-60)', what: 'One Layer per day; each Layer is uploaded as one Word file, checked and published.' },
-];
+export const TIER_SITES: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 15, 2: 60, 3: 60, 4: 60, 5: 5 };
+const TIER_WORDS: Record<number, number> = { 1: 1200, 2: 1000, 3: 800, 4: 600, 5: 500 };
+const TIER_GROUP: Record<number, string> = { 1: 'public platforms', 2: 'main sites', 3: 'app sites', 4: 'site sites', 5: 'web / blog sites' };
+const TIER_ROLE: Record<number, B1000Role> = { 1: 'seed', 2: 'primary', 3: 'sub_primary', 4: 'secondary', 5: 'secondary' };
+const ROLE_LABEL: Record<B1000Role, string> = { seed: 'Seed keyword', primary: 'Primary keyword', sub_primary: 'Sub-primary keyword', secondary: 'Secondary keyword' };
 
-export const isB1000Layer = (layer: number, v: B1000Variant = V1000): boolean => layer >= v.firstLayer && layer <= v.lastLayer;
-export const dayOfLayer = (layer: number): number => layer - B1000_FIRST_LAYER + 6;
-export const tierOfLayer = (layer: number, v: B1000Variant = V1000): B1000Tier | null => v.tiers.find((t) => t.layers.includes(layer)) || null;
-export const blogsOfTier = (t: B1000Tier, v: B1000Variant = V1000): number => t.sites * v.lines;
-
-// A block = the blogs of one Layer inside a tier: some lines (0-based) on the sites [siteFrom, siteTo) (0-based).
-export interface B1000Block { layer: number; lines: number[]; siteFrom: number; siteTo: number }
-export function tierBlocks(t: B1000Tier, v: B1000Variant = V1000): B1000Block[] {
-  const all = range(0, v.lines - 1);
-  if (t.tier === 1) return [{ layer: t.layers[0], lines: all, siteFrom: 0, siteTo: t.sites }];
-  if (t.tier === 4) return [
-    ...all.map((l) => ({ layer: t.layers[l], lines: [l], siteFrom: 0, siteTo: 50 })),               // the first 50 sites ("app"), one line a Layer (1000: Layers 49-54, 500: 43-45)
-    ...all.map((l) => ({ layer: t.layers[v.lines + l], lines: [l], siteFrom: 50, siteTo: 100 })),   // the last 50 sites ("site") (1000: Layers 55-60, 500: 46-48)
-  ];
-  return all.map((l) => ({ layer: t.layers[l], lines: [l], siteFrom: 0, siteTo: t.sites }));
+// spec = [tier, blogs in that tier] in publishing order; the plan Layer is firstLayer, the tiers follow on the next Layers, each starting the day after the one before ends.
+function build(id: B1000Variant['id'], label: string, firstLayer: number, spec: [1 | 2 | 3 | 4 | 5, number][]): B1000Variant {
+  let layer = firstLayer + 1; let day = B1000_START_DAY;
+  const tiers = spec.map(([tier, blogs], i): B1000Tier => {
+    const sites = TIER_SITES[tier]; const perSite = blogs / sites;
+    if (!Number.isInteger(perSite) || perSite < 1) throw new Error(`${label} Tier ${tier}: ${blogs} blogs do not divide over ${sites} sites`);
+    const role = i === 0 ? 'seed' : TIER_ROLE[tier];
+    const t: B1000Tier = {
+      tier, label: `Tier ${tier}`, group: TIER_GROUP[tier], sites, perSite, words: TIER_WORDS[tier], layer: layer++, startDay: day, endDay: day + perSite - 1,
+      keywordRole: role, roleLabel: ROLE_LABEL[role], targetKind: i === 0 ? 'customer_page' : 'upper_tier', outbound: i === 0 ? 'authority' : 'website', publish: tier === 1 ? 'manual' : 'network',
+    };
+    day += perSite;
+    return t;
+  });
+  return { id, label, planLayer: firstLayer, firstLayer, lastLayer: layer - 1, lines: Math.max(...tiers.map((t) => t.perSite)), tiers };
 }
-const blockSize = (b: B1000Block): number => b.lines.length * (b.siteTo - b.siteFrom);
-// Tier blogs of one Layer (the master blogs of Layer 60 are counted by blogsPerLayer only).
-export const tierBlogsOfLayer = (layer: number, v: B1000Variant = V1000): number => { const t = tierOfLayer(layer, v); return t ? tierBlocks(t, v).filter((b) => b.layer === layer).reduce((n, b) => n + blockSize(b), 0) : 0; };
-export const blogsPerLayer = (layer: number, v: B1000Variant = V1000): number => tierBlogsOfLayer(layer, v) + (layer === v.masterLayer ? v.masterBlogs : 0);
+export const V1000 = build('backlinks_1000', 'Backlinks 1000', 37, [[1, 75], [2, 300], [3, 300], [4, 300], [5, 25]]);
+export const V750 = build('backlinks_750', 'Backlinks 750', 43, [[2, 240], [3, 240], [4, 240], [5, 30]]);
+export const V500 = build('backlinks_500', 'Backlinks 500', 48, [[3, 240], [4, 240], [5, 20]]);
+export const V250 = build('backlinks_250', 'Backlinks 250', 52, [[3, 120], [4, 120], [5, 10]]);
+export const B1000_VARIANTS: B1000Variant[] = [V1000, V750, V500, V250];
+
+export const variantOfPlan = (plan: string | null | undefined): B1000Variant | null => B1000_VARIANTS.find((v) => v.id === plan) || null;
+export const variantOfLayer = (layer: number): B1000Variant | null => B1000_VARIANTS.find((v) => layer >= v.firstLayer && layer <= v.lastLayer) || null;
+export const isB1000Layer = (layer: number, v?: B1000Variant): boolean => (v ? layer >= v.firstLayer && layer <= v.lastLayer : layer >= B1000_FIRST_LAYER && layer <= B1000_LAST_LAYER);
+export const isPlanLayer = (layer: number): boolean => B1000_VARIANTS.some((v) => v.planLayer === layer);
+export const tierOfLayer = (layer: number, v: B1000Variant = V1000): B1000Tier | null => v.tiers.find((t) => t.layer === layer) || null;
+export const blogsOfTier = (t: B1000Tier): number => t.sites * t.perSite;
+export const variantBlogs = (v: B1000Variant): number => v.tiers.reduce((n, t) => n + blogsOfTier(t), 0);
+export const B1000_SITE_TOTAL = (Object.values(TIER_SITES) as number[]).reduce((a, b) => a + b, 0); // 200
+export const tierBlogsOfLayer = (layer: number, v: B1000Variant = V1000): number => { const t = tierOfLayer(layer, v); return t ? blogsOfTier(t) : 0; };
+export const blogsPerLayer = tierBlogsOfLayer;
 export const wordsOfLayer = (layer: number, v: B1000Variant = V1000): number => tierOfLayer(layer, v)?.words ?? 0;
-
-// First blog number of each tier: Tier 1 = 1..90, Tier 2 = 91..210, Tier 3 = 211..390, Tier 4 = 391..990, Master = 991..1000. Inside a tier the blogs follow the Layers.
-export function tierOffset(tier: number, v: B1000Variant = V1000): number { let n = 0; for (const t of v.tiers) { if (t.tier === tier) return n; n += blogsOfTier(t, v); } return n; }
-export const masterOffset = (v: B1000Variant = V1000): number => v.tiers.reduce((n, t) => n + blogsOfTier(t, v), 0);
-export const MASTER_OFFSET = masterOffset(V1000);
+export const dayOfBlog = (t: B1000Tier, line: number): number => t.startDay + line - 1; // line 1 on the first day of the Tier, line 2 on the next ...
 
 export interface B1000Slot {
   blogNo: number; kind: 'tier' | 'master'; tier: number; layerNo: number; day: number;
-  line: number; // 1..6 (keyword + page pair)
-  siteNo: number | null; // 1..sites of the tier (null for master blogs)
+  line: number; // 1..perSite of the Tier (keyword + page pair)
+  siteNo: number | null; // 1..sites of the tier
   wordTarget: number; keywordRole: string; targetKind: 'customer_page' | 'upper_tier'; outbound: B1000Outbound;
   parentNo: number | null; // blog number of the upper-tier blog this one links to
 }
 
+// The upper blog of (line, site): the same line (a line beyond the upper tier's lines wraps round and moves one site on), the site spread evenly over the upper sites.
+function upperOf(t: B1000Tier, up: B1000Tier, line: number, site: number): { line: number; site: number } {
+  const s0 = site - 1;
+  const base = t.sites < up.sites ? s0 * Math.floor(up.sites / t.sites) : s0 % up.sites;
+  const wrap = Math.floor((line - 1) / up.perSite);
+  return { line: ((line - 1) % up.perSite) + 1, site: ((base + wrap) % up.sites) + 1 };
+}
+
 export function planSlots(v: B1000Variant = V1000): B1000Slot[] {
   const out: B1000Slot[] = [];
-  const noOf = new Map<string, number>(); // tier:line:site (0-based) -> blog number
-  for (const t of v.tiers) {
-    let n = tierOffset(t.tier, v);
-    for (const b of tierBlocks(t, v)) for (const line of b.lines) for (let site = b.siteFrom; site < b.siteTo; site++) { n++; noOf.set(`${t.tier}:${line}:${site}`, n); }
-  }
-  for (const t of v.tiers) {
-    const up = v.tiers.find((x) => x.tier === t.tier - 1) || null;
-    for (const b of tierBlocks(t, v)) for (const line of b.lines) for (let site = b.siteFrom; site < b.siteTo; site++) {
+  const noOf = new Map<string, number>(); // tier:line:site -> blog number (inside a tier the blogs follow the lines, then the sites)
+  let n = 0;
+  for (const t of v.tiers) for (let line = 1; line <= t.perSite; line++) for (let site = 1; site <= t.sites; site++) noOf.set(`${t.tier}:${line}:${site}`, ++n);
+  v.tiers.forEach((t, i) => {
+    const up = i > 0 ? v.tiers[i - 1] : null;
+    for (let line = 1; line <= t.perSite; line++) for (let site = 1; site <= t.sites; site++) {
+      const u = up ? upperOf(t, up, line, site) : null;
       out.push({
-        blogNo: noOf.get(`${t.tier}:${line}:${site}`)!, kind: 'tier', tier: t.tier, layerNo: b.layer, day: dayOfLayer(b.layer), line: line + 1, siteNo: site + 1, wordTarget: t.words,
-        keywordRole: t.keywordRole, targetKind: t.targetKind, outbound: t.outbound, parentNo: up ? noOf.get(`${up.tier}:${line}:${site % up.sites}`)! : null,
+        blogNo: noOf.get(`${t.tier}:${line}:${site}`)!, kind: 'tier', tier: t.tier, layerNo: t.layer, day: dayOfBlog(t, line), line, siteNo: site, wordTarget: t.words,
+        keywordRole: t.keywordRole, targetKind: t.targetKind, outbound: t.outbound, parentNo: u && up ? noOf.get(`${up.tier}:${u.line}:${u.site}`)! : null,
       });
     }
-  }
-  for (let i = 0; i < v.masterBlogs; i++) {
-    out.push({ blogNo: masterOffset(v) + i + 1, kind: 'master', tier: 0, layerNo: v.masterLayer, day: B1000_MASTER_DAY, line: (i % v.lines) + 1, siteNo: null, wordTarget: B1000_MASTER_WORDS, keywordRole: 'seed', targetKind: 'customer_page', outbound: 'authority', parentNo: null });
-  }
+  });
   return out.sort((a, b) => a.blogNo - b.blogNo);
 }
 
-// Self-check of a slot list (also run on the stored rows): counts, 6 blogs per site, no line twice on a site, one blog per network site per Layer, links go to the same line one tier up and are spread evenly.
+// Self-check of a slot list (also run on the stored rows): counts, blogs per site, no line twice on a site, one blog per network site per day, links go to the same line one tier up and are spread evenly.
 export function checkSlots(rows: B1000Slot[], v: B1000Variant = V1000): string[] {
   const problems: string[] = [];
   if (rows.length !== variantBlogs(v)) problems.push(`${rows.length} blogs, expected ${variantBlogs(v)}`);
   const byNo = new Map(rows.map((r) => [r.blogNo, r]));
   if (byNo.size !== rows.length) problems.push('a blog number is used twice');
-  for (const t of v.tiers) {
+  v.tiers.forEach((t, i) => {
     const rs = rows.filter((r) => r.tier === t.tier);
-    if (rs.length !== blogsOfTier(t, v)) problems.push(`${t.label} has ${rs.length} blogs, expected ${blogsOfTier(t, v)}`);
+    if (rs.length !== blogsOfTier(t)) problems.push(`${t.label} has ${rs.length} blogs, expected ${blogsOfTier(t)}`);
     const per = new Map<number, Set<number>>();
     for (const r of rs) { if (!per.has(r.siteNo!)) per.set(r.siteNo!, new Set()); per.get(r.siteNo!)!.add(r.line); }
     if (per.size !== t.sites) problems.push(`${t.label} uses ${per.size} sites, expected ${t.sites}`);
-    for (const [s, ls] of per) if (ls.size !== v.lines) problems.push(`${t.label} site ${s} has ${ls.size} different lines, expected ${v.lines}`);
-    for (const l of t.layers) {
-      const here = rs.filter((r) => r.layerNo === l); const n = here.length;
-      if (n !== tierBlogsOfLayer(l, v)) problems.push(`Layer ${l} has ${n} blogs, expected ${tierBlogsOfLayer(l, v)}`);
-      // The network sites take one article per author per site per day: no site twice in a Layer (Tier 1 is published by hand).
-      if (t.publish === 'network' && new Set(here.map((r) => r.siteNo)).size !== n) problems.push(`Layer ${l}: a site has more than one blog on the same day`);
+    for (const [s, ls] of per) if (ls.size !== t.perSite) problems.push(`${t.label} site ${s} has ${ls.size} different lines, expected ${t.perSite}`);
+    if (rs.some((r) => r.layerNo !== t.layer)) problems.push(`${t.label} belongs on Layer ${t.layer}`);
+    if (rs.some((r) => r.day < t.startDay || r.day > t.endDay)) problems.push(`${t.label} runs on Days ${t.startDay}-${t.endDay}`);
+    // The network sites take one article per author per site per day: no site twice on a day (Tier 1 is published by hand).
+    if (t.publish === 'network' && new Set(rs.map((r) => `${r.siteNo}:${r.day}`)).size !== rs.length) problems.push(`${t.label}: a site has more than one blog on the same day`);
+    const up = i > 0 ? v.tiers[i - 1] : null;
+    if (!up) { if (rs.some((r) => r.parentNo !== null || r.targetKind !== 'customer_page')) problems.push(`${t.label} is the first Tier of the plan and links to the customer's page`); return; }
+    const inbound = new Map<number, number>();
+    for (const r of rs) {
+      const p = r.parentNo ? byNo.get(r.parentNo) : undefined;
+      if (!p || p.tier !== up.tier) { problems.push(`blog ${r.blogNo}: no parent in the tier above`); continue; }
+      if (p.line !== ((r.line - 1) % up.perSite) + 1) problems.push(`blog ${r.blogNo}: parent ${p.blogNo} is on another line`);
+      inbound.set(p.blogNo, (inbound.get(p.blogNo) || 0) + 1);
     }
-    if (t.tier > 1) {
-      const inbound = new Map<number, number>();
-      for (const r of rs) {
-        const p = r.parentNo ? byNo.get(r.parentNo) : undefined;
-        if (!p || p.tier !== t.tier - 1) { problems.push(`blog ${r.blogNo}: no parent in the tier above`); continue; }
-        if (p.line !== r.line) problems.push(`blog ${r.blogNo}: parent ${p.blogNo} is on another line`);
-        inbound.set(p.blogNo, (inbound.get(p.blogNo) || 0) + 1);
-      }
-      const up = rows.filter((r) => r.tier === t.tier - 1);
-      const counts = up.map((u) => inbound.get(u.blogNo) || 0);
+    const counts = rows.filter((r) => r.tier === up.tier).map((u) => inbound.get(u.blogNo) || 0);
+    if (blogsOfTier(t) >= blogsOfTier(up)) {
+      // a wider tier feeds the one above it: every upper blog gets a link and the links are spread evenly
       if (counts.some((c) => c === 0)) problems.push(`${t.label}: ${counts.filter((c) => c === 0).length} blog(s) of the tier above get no link`);
       if (counts.length && Math.max(...counts) - Math.min(...counts) > 1) problems.push(`${t.label}: links are not spread evenly (${Math.min(...counts)}-${Math.max(...counts)} per blog)`);
-    }
-  }
-  const masters = rows.filter((r) => r.kind === 'master');
-  if (masters.length !== v.masterBlogs) problems.push(`Master blogs: expected ${v.masterBlogs}`);
-  if (masters.some((r) => r.layerNo !== v.masterLayer)) problems.push(`Master blogs belong on Layer ${v.masterLayer}`);
-  if (masters.some((r) => r.day !== B1000_MASTER_DAY)) problems.push(`Master blogs are published on Day ${B1000_MASTER_DAY}`);
+    } else if (counts.length && Math.max(...counts) > 1) problems.push(`${t.label}: a blog of the tier above gets more than one link`);
+  });
   return problems.slice(0, 20);
 }
 
-// ---- the registration rule: 6 different keywords and 6 different pages ----
+// ---- the registration rule: one keyword + page pair per line, every keyword and every page different ----
 export const normKeyword = (s: string): string => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const normPage = (s: string): string => String(s ?? '').trim().toLowerCase().replace(/#.*$/, '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
 export function repeated(list: string[], key: (s: string) => string): string[] {
@@ -178,7 +152,7 @@ export function repeated(list: string[], key: (s: string) => string): string[] {
   for (const x of list) { const k = key(x); if (!k) continue; if (seen.has(k) && !rep.some((r) => key(r) === k)) rep.push(x); seen.add(k); }
   return rep;
 }
-export function pairProblems(keywords: string[], pages: string[], lines = B1000_LINES): string[] {
+export function pairProblems(keywords: string[], pages: string[], lines = V1000.lines): string[] {
   const out: string[] = [];
   if (keywords.length !== lines) out.push(`needs exactly ${lines} seed keywords (found ${keywords.length})`);
   if (pages.length !== lines) out.push(`needs exactly ${lines} website pages (found ${pages.length})`);
@@ -187,11 +161,35 @@ export function pairProblems(keywords: string[], pages: string[], lines = B1000_
   return out;
 }
 
-// Name and blog count of a Layer for one plan (the registry rows describe Backlinks 1000; Backlinks 500 uses the same Layer numbers for different tiers).
-export function layerLabel(v: B1000Variant, layer: number): { name: string; expected: number } {
+// What a month looks like, for the overview and the customer text.
+export const daysOf = (v: B1000Variant): { day: number; to?: number; title: string; what: string }[] => [
+  { day: 1, title: 'Profile setup', what: `Account + Verified Author, ${v.lines} different keywords and ${v.lines} different website pages.` },
+  { day: 2, title: `Plan Layer ${v.planLayer}: Topical Authority Cluster Template`, what: 'The plan is made and run, and the Topical Authority Cluster Template is created: every blog with its site, line, Layer, day, keyword role and the blog it links to.' },
+  { day: 3, to: 5, title: 'Cluster check and updates', what: 'Errors in the cluster are found and fixed before anything is published.' },
+  ...v.tiers.map((t) => ({ day: t.startDay, to: t.endDay > t.startDay ? t.endDay : undefined, title: `${t.label} (Layer ${t.layer})`, what: `${blogsOfTier(t)} blogs, ${t.perSite} on each of ${t.sites} ${t.group}, ${t.words} words, one blog per site per day.` })),
+];
+
+// Name, blog count, first day and day text of a Layer of any Backlinks plan. Each plan has its own Layers, so the registry rows and these labels always agree.
+export function layerLabel(v: B1000Variant, layer: number): { name: string; expected: number; day: number; dayLabel: string; note: string } {
+  if (layer === v.planLayer) return {
+    name: `${v.label} - Plan (Topical Authority Cluster Template)`, expected: 0, day: 1, dayLabel: 'Days 1-5',
+    note: `Plan Layer of ${v.label}: plans the month, runs the plan and creates the Topical Authority Cluster Template (${variantBlogs(v)} blogs: site, line, Layer, day, keyword role, link target). Publishes nothing. ${v.lines} different keywords and ${v.lines} different website pages from the customer.`,
+  };
   const t = tierOfLayer(layer, v);
-  if (!t) return { name: `${v.label} — Layer ${layer}`, expected: 0 };
-  const i = t.layers.indexOf(layer);
-  const part = t.tier === 1 ? '' : t.tier === 4 ? ` ${i < v.lines ? 'app' : 'site'} (${(i % v.lines) + 1} of ${v.lines})` : ` (${i + 1} of ${v.lines})`;
-  return { name: `${v.label} — ${t.label}${part}${layer === v.masterLayer ? ' + Master Blogs' : ''}`, expected: blogsPerLayer(layer, v) };
+  if (!t) return { name: `${v.label} - Layer ${layer}`, expected: 0, day: 1, dayLabel: '', note: '' };
+  const days = t.endDay > t.startDay ? `Days ${t.startDay}-${t.endDay}` : `Day ${t.startDay}`;
+  const how = t.publish === 'manual' ? 'One Word file; checked, then published by the team on the public platforms and the URLs are entered in the table (not through the network API).' : 'One Word file per Layer; checked, then published through the network article API.';
+  return {
+    name: `${v.label} - ${t.label} (${t.group})`, expected: blogsOfTier(t), day: t.startDay, dayLabel: days,
+    note: `${blogsOfTier(t)} blogs (${t.perSite} on each of the ${t.sites} ${t.group}), ${t.words} words each, ${days}: ${t.roleLabel} as anchor, links to ${t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up'}. ${how}`,
+  };
+}
+// Rows for the Layer registry (Layers 37-55).
+export function backlinkLayerRows(): { layer: number; key: string; name: string; expected: number; day: number; dayLabel: string; note: string }[] {
+  const out: { layer: number; key: string; name: string; expected: number; day: number; dayLabel: string; note: string }[] = [];
+  for (const v of B1000_VARIANTS) for (let l = v.firstLayer; l <= v.lastLayer; l++) {
+    const x = layerLabel(v, l); const t = tierOfLayer(l, v);
+    out.push({ layer: l, key: `${v.id}_${l === v.planLayer ? 'plan' : 'tier_' + t!.tier}`, ...x });
+  }
+  return out;
 }

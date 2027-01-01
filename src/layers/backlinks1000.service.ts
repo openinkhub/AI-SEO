@@ -7,7 +7,7 @@ import { LayersService } from './layers.service';
 import { Layer31Service } from './layer31.service';
 import { LAYER_REGISTRY } from './layers.registry';
 import { Bl1000Slot } from './backlinks1000.entity';
-import { B1000_FIRST_LAYER, B1000_SITE_TOTAL, B1000Slot, B1000Variant, V1000, blogsPerLayer, checkSlots, daysOf, layerLabel, pairProblems, planSlots, tierOfLayer, variantBlogs, variantOfPlan } from './backlinks1000';
+import { B1000_SITE_TOTAL, B1000Slot, B1000Variant, V1000, blogsOfTier, checkSlots, daysOf, layerLabel, pairProblems, planSlots, variantBlogs, variantOfPlan } from './backlinks1000';
 import { checkB1000Sites, siteOf, B1000_SITES } from './b1000-sites';
 import { SiteMetricsService } from '../network/site-metrics.service';
 import { IndexStatusService } from '../network/index-status.service';
@@ -20,8 +20,8 @@ const asPlan = (r: Bl1000Slot): B1000Slot => ({
   keywordRole: r.keywordRole, targetKind: r.targetKind as 'customer_page' | 'upper_tier', outbound: r.outbound as 'authority' | 'website', parentNo: r.parentNo,
 });
 
-// Backlinks 1000 (Layers 36-60), admin side. This part: the plan of the month (which blog goes on which site, line, Layer and day, with its word target and the blog it
-// links to) and the plan check. Writing, uploading, auditing and publishing the Word files comes next.
+// Backlinks 1000 / 750 / 500 / 250 (Layers 37-55), admin side. This part is the Plan Layer: the plan of the month = the Topical Authority Cluster Template (which blog goes on which
+// site, line, Layer and day, with its word target and the blog it links to) and the plan check. Writing, uploading, auditing and publishing the Word files comes next.
 @Injectable()
 export class Backlinks1000Service {
   constructor(
@@ -32,9 +32,10 @@ export class Backlinks1000Service {
     private readonly metrics: SiteMetricsService,
     private readonly indexing: IndexStatusService,
   ) {
-    // Onboarding complete (customer or admin) on the Backlinks 1000 service: the plan of the month is made at once (Day 1), no admin click needed.
+    // Onboarding complete (customer or admin) on a Backlinks plan (1000 / 750 / 500 / 250): the plan of the month is made at once (Day 1), no admin click needed.
     onOnboardingComplete('backlinks1000-plan', async (customerId) => {
-      if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) return;
+      const c = await this.customers.findOne({ where: { id: customerId } });
+      if (!c || !variantOfPlan(c.backlinkPlan)) return;
       await this.generate(customerId);
     });
   }
@@ -45,7 +46,7 @@ export class Backlinks1000Service {
     return c;
   }
 
-  // Backlinks 1000 (6 lines) or Backlinks 500 (3 lines), by the plan chosen for the customer.
+  // Backlinks 1000 / 750 / 500 / 250, by the plan chosen for the customer.
   private variantOf(c: Customer): B1000Variant { return variantOfPlan(c.backlinkPlan) ?? V1000; }
 
   // What the customer registered: the keyword + page pairs (6 for 1000, 3 for 500), and whatever is still wrong with them.
@@ -58,39 +59,39 @@ export class Backlinks1000Service {
 
   // Average DA / PA / SS of the sites loaded for a tier (SS only over the sites that have one).
   private tierMetrics(tier: number) {
-    const ms = (B1000_SITES[tier as 1 | 2 | 3 | 4] || []).map((u) => this.metrics.of(u)).filter((m) => !!m && m.da !== null);
+    const ms = (B1000_SITES[tier as 1 | 2 | 3 | 4 | 5] || []).map((u) => this.metrics.of(u)).filter((m) => !!m && m.da !== null);
     const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === 'number'); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
     return { avgDa: avg(ms.map((m) => m!.da)), avgPa: avg(ms.map((m) => m!.pa)), avgSs: avg(ms.map((m) => m!.ss)), measured: ms.length };
   }
 
   async overview(customerId: string, month?: string) {
     const c = await this.customer(customerId);
-    const selected = await this.layers.layerSelected(customerId, B1000_FIRST_LAYER);
-    const p = await this.gp.monthOf(customerId, month);
     const v = this.variantOf(c);
+    const selected = !!variantOfPlan(c.backlinkPlan) && (await this.layers.layerSelected(customerId, v.planLayer));
+    const p = await this.gp.monthOf(customerId, month);
     const reg = this.registration(c, v);
     const sites = checkB1000Sites();
     const rows = await this.repo.find({ where: { projectId: p.id } });
     const done = (r: Bl1000Slot) => (r.status === 'published' ? 'published' : r.status === 'written' ? 'written' : 'planned');
     const perLayer = LAYER_REGISTRY.filter((d) => d.layer >= v.firstLayer && d.layer <= v.lastLayer).map((d) => {
-      const t = tierOfLayer(d.layer, v); const mine = rows.filter((r) => r.layerNo === d.layer);
-      return { layer: d.layer, name: v.id === 'backlinks_500' ? layerLabel(v, d.layer).name : d.name, day: d.day, expected: blogsPerLayer(d.layer, v), tier: t?.tier ?? 0, label: (t ? t.label + (t.tier === 4 ? (t.layers.indexOf(d.layer) < v.lines ? ' · app sites' : ' · site sites') : '') : 'Master blogs') + (d.layer === v.masterLayer ? ` + ${v.masterBlogs} master blogs (Day 5)` : ''), words: t?.words ?? 1000, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
+      const t = v.tiers.find((x) => x.layer === d.layer) || null; const mine = rows.filter((r) => r.layerNo === d.layer);
+      return { layer: d.layer, name: layerLabel(v, d.layer).name, day: d.day, dayLabel: d.dayLabel, expected: t ? blogsOfTier(t) : 0, tier: t?.tier ?? 0, label: t ? `${t.label} \u00b7 ${t.group}` : 'Plan Layer \u00b7 Topical Authority Cluster Template', words: t?.words ?? 0, blogs: mine.length, written: mine.filter((r) => done(r) !== 'planned').length, published: mine.filter((r) => r.status === 'published').length };
     });
     const stored = checkSlots(rows.map(asPlan), v);
     return {
-      selected, plan: v.id, planLabel: v.label, lines: v.lines, masterBlogs: v.masterBlogs, firstLayer: v.firstLayer, lastLayer: v.lastLayer, month: p.monthIndex, days: daysOf(v), expectedBlogs: variantBlogs(v), siteTotal: B1000_SITE_TOTAL,
-      tiers: v.tiers.map((t) => ({ tier: t.tier, label: t.label, publish: t.publish, ...this.tierMetrics(t.tier), sites: t.sites, blogs: t.sites * v.lines, words: t.words, layers: t.layers, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
+      selected, plan: v.id, planLabel: v.label, lines: v.lines, planLayer: v.planLayer, firstLayer: v.firstLayer, lastLayer: v.lastLayer, month: p.monthIndex, days: daysOf(v), expectedBlogs: variantBlogs(v), siteTotal: B1000_SITE_TOTAL,
+      tiers: v.tiers.map((t) => ({ tier: t.tier, label: t.label, publish: t.publish, ...this.tierMetrics(t.tier), sites: t.sites, blogsPerSite: t.perSite, blogs: blogsOfTier(t), words: t.words, layer: t.layer, layers: [t.layer], days: [t.startDay, t.endDay], group: t.group, role: t.roleLabel, links: t.targetKind === 'customer_page' ? "the customer's page of the line" : 'a blog of the same line one tier up' })),
       registration: { keywords: reg.keywords, pages: reg.pages, problems: reg.problems.slice(0, 12), ok: reg.problems.length === 0 },
       sites, generated: rows.length, planProblems: rows.length ? stored : [], perLayer,
       ready: selected && reg.problems.length === 0,
     };
   }
 
-  // Creates (or refreshes) the 1000 blog rows of the month. Rows that already hold written / published work are left alone.
+  // Creates (or refreshes) the blog rows of the month (the Topical Authority Cluster Template). Rows that already hold written / published work are left alone.
   async generate(customerId: string, month?: string) {
-    if (!(await this.layers.layerSelected(customerId, B1000_FIRST_LAYER))) throw new BadRequestException('Backlinks 500 / 1000 is not the plan selected for this customer (Off Page SEO > Backlinks).');
     const c = await this.customer(customerId);
     const v = this.variantOf(c);
+    if (!variantOfPlan(c.backlinkPlan) || !(await this.layers.layerSelected(customerId, v.planLayer))) throw new BadRequestException('A Backlinks plan (1000 / 750 / 500 / 250) is not the plan selected for this customer (Off Page SEO > Backlinks).');
     const reg = this.registration(c, v);
     if (reg.problems.length) throw new BadRequestException(`The registration details are not complete (${reg.problems.slice(0, 5).join('; ')}${reg.problems.length > 5 ? '; …' : ''}). The customer must give ${v.lines} different keywords and ${v.lines} different website pages first.`);
     const p = await this.gp.monthOf(customerId, month);

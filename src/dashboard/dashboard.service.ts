@@ -21,7 +21,7 @@ function classify(c: Customer): { group: Group; plan: string } {
   const p = planById(c.servicePlan);
   if (p) return { group: p.group === 'seo' ? 'seo' : 'others', plan: p.label };
   if (c.backlinkPlan) {
-    const names: Record<string, string> = { guest_post: 'Guest Post', business_profile: 'Business Profile Link', backlinks_500: 'Backlinks 500', backlinks_1000: 'Backlinks 1000' };
+    const names: Record<string, string> = { guest_post: 'Guest Post', business_profile: 'Business Profile Link', backlinks_250: 'Backlinks 250', backlinks_500: 'Backlinks 500', backlinks_750: 'Backlinks 750', backlinks_1000: 'Backlinks 1000' };
     return { group: 'others', plan: names[c.backlinkPlan] || c.backlinkPlan };
   }
   return { group: 'others', plan: 'No plan chosen' };

@@ -5,7 +5,6 @@ import { Project } from '../projects/project.entity';
 import { Customer } from '../customers/customer.entity';
 import { SERVICE_PLANS, planById } from '../portal/service-plans';
 import { BACKLINK_PLANS, GUEST_POST_LAYERS, isBacklinkLayer, layerAllowed } from './backlink-plan';
-import { V500, layerLabel } from './backlinks1000';
 import { LAYER_STATUSES, ProjectLayer } from './project-layer.entity';
 import { BillingGateService } from '../billing/billing-gate.service';
 import { BUILT_LAYERS, LAYER_REGISTRY, LayerDef, SECTION_LABELS } from './layers.registry';
@@ -38,7 +37,7 @@ export class LayersService {
     private readonly billing: BillingGateService,
   ) {}
 
-  // ---- Backlinks plan (Layers 30-60): the Admin chooses Business Profile, one Guest Post Layer (31-35) or 1000 Backlinks ----
+  // ---- Backlinks plan (Layers 30-55): the Admin chooses Business Profile, one Guest Post Layer (31-36) or a Backlinks plan (1000 / 750 / 500 / 250) ----
   async getBacklinkPlan(customerId: string) {
     const c = await this.customerRepo.findOne({ where: { id: customerId } });
     if (!c) throw new NotFoundException('Customer not found');
@@ -53,12 +52,12 @@ export class LayersService {
     let gl: number | null = null;
     if (plan === 'guest_post') {
       gl = Number(body?.guestPostLayer);
-      if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (International 10 sites), 32 (20), 33 (30), 34 (60) or 35 (5).');
+      if (!(GUEST_POST_LAYERS as readonly number[]).includes(gl)) throw new BadRequestException('Choose exactly one Guest Post Layer: 31 (10 sites), 32 (20), 33 (30), 34 (50), 35 (5) or 36 (International 10).');
     }
     c.backlinkPlan = plan; c.guestPostLayer = gl;
     // Keep the service in step when it is a backlink service (SEO and GMB services are left alone: the backlink plan is an add-on there).
     const cur = planById(c.servicePlan);
-    if (cur?.group === 'backlinks') c.servicePlan = cur.backlinkPlan === plan && cur.guestPostLayer === gl ? cur.id : SERVICE_PLANS.find((p) => p.backlinkPlan === plan && p.guestPostLayer === gl)?.id ?? null; // Guest Post 5 and 10 share Layer 31: the chosen one stays
+    if (cur?.group === 'backlinks') c.servicePlan = cur.backlinkPlan === plan && cur.guestPostLayer === gl ? cur.id : SERVICE_PLANS.find((p) => p.backlinkPlan === plan && p.guestPostLayer === gl)?.id ?? null; // every Guest Post plan has its own Layer: the chosen one stays
     await this.customerRepo.save(c);
     await this.syncForCustomer(customerId);
     return { plan, guestPostLayer: gl };
@@ -206,7 +205,7 @@ export class LayersService {
         monthIndex: r.monthIndex,
         monthCode: codes.get(r.projectId) || 'M' + r.monthIndex,
         layer: d.layer,
-        name: plan.plan === 'backlinks_500' && d.layer >= 36 && d.layer <= 48 ? layerLabel(V500, d.layer).name : d.name,
+        name: d.name,
         section: d.section,
         sectionLabel: SECTION_LABELS[d.section] || d.section,
         subsection: d.subsection,
@@ -222,7 +221,7 @@ export class LayersService {
         completedAt: inherited ? base!.completedAt : r.completedAt,
         inheritedFromM0: inherited,
         built: BUILT_LAYERS.includes(d.layer),
-        expected: plan.plan === 'backlinks_500' && d.layer >= 36 && d.layer <= 48 ? layerLabel(V500, d.layer).expected : d.expected,
+        expected: d.expected,
       });
     }
     return out;

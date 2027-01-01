@@ -1,5 +1,5 @@
-// The predefined guest-post sites: Layer 31 = International Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 60, 35 = Guest Post 5. Only these are ever used by these Layers.
-// Layer 31: 9 WordPress network sites (network article API) + openinkhub.io, which is published through its own direct call (Publish on openinkhub.io), not the network API.
+// The predefined guest-post sites: Layer 31 = Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 50, 35 = Guest Post 5, 36 = International Guest Post 10. Only these are ever used by these Layers.
+// GUEST_SITES (Layer 36, International Guest Post 10): 9 WordPress network sites (network article API) + openinkhub.io, which is published through its own direct call (Publish on openinkhub.io), not the network API.
 export const GUEST_SITES: string[] = [
   'https://openinkhub.blog', 'https://openinkhub.eu.com', 'https://openinkhub.ae.org', 'https://openinkhub.asia', 'https://openinkhub.us',
   'https://openinkhub.uk', 'https://openinkhub.wiki', 'https://openinkhub.com', 'https://openinkhub.io', 'https://openinkhub.cloud',
@@ -27,6 +27,8 @@ const PREVIOUS_40: string[] = [
   'https://app.nexorapress.blog', 'https://app.nextreach.blog', 'https://app.startupstack.blog', 'https://app.growthscript.blog', 'https://app.worldbuzz.wiki',
   'https://app.crazyshots.co.in', 'https://app.hitenneotia.online', 'https://app.worldbuzz.co.in', 'https://app.openinkhub.io', 'https://app.epanipuricart.com',
 ];
+// Guest Post 10 (Layer 31, 1499) = the list Guest Post 10 had before the International plan, so the customers who already have it keep their sites and published addresses.
+export const GUEST_SITES_10: string[] = PREVIOUS_10;
 // Guest Post 5 (plan guest_post_5, 299): Layer 35.
 export const GUEST_SITES_5: string[] = [
   'https://blog.epanipuricart.com', 'https://web.openinkhub.io', 'https://blog.openinkhub.cloud', 'https://web.openinkhub.cloud', 'https://web.epanipuricart.com',
@@ -42,8 +44,8 @@ export const GUEST_SITES_30: string[] = [
 ];
 // Customers who existed before 2027-01-01 keep the lists their plan had (their published addresses stay), see Layer31Service.ensure.
 export const LEGACY_GUEST_LISTS: Record<number, string[]> = { 31: PREVIOUS_10, 32: PREVIOUS_20, 33: PREVIOUS_40 };
-// Guest Post 60 = every site of Guest Post 10 (international), 20 and 30: 10 + 20 + 30 = 60.
-export const GUEST_SITES_60: string[] = [...GUEST_SITES, ...GUEST_SITES_20, ...GUEST_SITES_30];
+// Guest Post 50 (Layer 34) = every site of Guest Post 20 and 30: 20 + 30 = 50.
+export const GUEST_SITES_50: string[] = [...GUEST_SITES_20, ...GUEST_SITES_30];
 
-// Layer 31 = International Guest Post 10, 32 = 20, 33 = 30, 34 = 60, 35 = 5. Kept apart from the services so the network code can use it too.
-export const GUEST_SITE_LISTS: Record<number, string[]> = { 31: GUEST_SITES, 32: GUEST_SITES_20, 33: GUEST_SITES_30, 34: GUEST_SITES_60, 35: GUEST_SITES_5 };
+// Layer 31 = Guest Post 10, 32 = 20, 33 = 30, 34 = 50, 35 = 5, 36 = International 10. Kept apart from the services so the network code can use it too.
+export const GUEST_SITE_LISTS: Record<number, string[]> = { 31: GUEST_SITES_10, 32: GUEST_SITES_20, 33: GUEST_SITES_30, 34: GUEST_SITES_50, 35: GUEST_SITES_5, 36: GUEST_SITES };

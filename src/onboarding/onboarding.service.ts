@@ -182,11 +182,11 @@ export class OnboardingService {
 
   slotsFor(customer: Customer): number { return onboardingPlanOf(customer)?.slots ?? 6; }
   // Guest Post plans also ask for the business classification and location.
-  guestFor(customer: Customer): boolean { const b = onboardingPlanOf(customer)?.backlinkPlan; return b === 'guest_post' || b === 'backlinks_500' || b === 'backlinks_1000'; }
+  guestFor(customer: Customer): boolean { const b = onboardingPlanOf(customer)?.backlinkPlan; return b === 'guest_post' || !!b?.startsWith('backlinks_'); }
   // 1000 Backlinks: the 6 keywords and the 6 pages must all be different.
   taglineFor(customer: Customer): boolean { return needsTagline(customer); }
 
-  uniqueFor(customer: Customer): boolean { const b = onboardingPlanOf(customer)?.backlinkPlan; return b === 'backlinks_500' || b === 'backlinks_1000'; }
+  uniqueFor(customer: Customer): boolean { return !!onboardingPlanOf(customer)?.backlinkPlan?.startsWith('backlinks_'); }
 
   async findByToken(token: string): Promise<Customer> {
     const customer = await this.customers.findOne({

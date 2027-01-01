@@ -20,7 +20,7 @@ export class LayersController {
     return this.service.listForCustomer(customerId, month);
   }
 
-  // Off Page SEO > Backlinks: Business Profile (L30) / Guest Post (one of L31-35) / 1000 Backlinks (L36-60).
+  // Off Page SEO > Backlinks: Business Profile (L30) / Guest Post (one of L31-36) / Backlinks 1000 (L37-42), 750 (L43-47), 500 (L48-51), 250 (L52-55).
   @Get('customers/:customerId/backlink-plan')
   backlinkPlan(@Param('customerId') customerId: string) {
     return this.service.getBacklinkPlan(customerId);

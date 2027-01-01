@@ -18,10 +18,10 @@ import { hasLinkTo } from './docx-article';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
-import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_5, GUEST_SITES_60, LEGACY_GUEST_LISTS } from './guest-sites';
+import { GUEST_SITES, GUEST_SITES_10, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_5, GUEST_SITES_50, LEGACY_GUEST_LISTS } from './guest-sites';
 import { GuestInput, WebsitePublishService } from '../website-publish/website-publish.service';
 
-export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60 };
+export { GUEST_SITES, GUEST_SITES_10, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_50 };
 // Customers created before this moment keep the site lists their plan had.
 const LEGACY_BEFORE = new Date('2027-01-01T00:00:00Z');
 export const PASS_SCORE = 70;
@@ -45,13 +45,14 @@ export function fmtScreening(sc: any): string {
   if (Array.isArray(sc.links) && sc.links.length) out.push('Links: ' + sc.links.map((l: any) => `${l.type || '?'} ${String(l.url || l.href || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)}`).join('; ') + '.');
   return out.join(' ');
 }
-// Layer 31 = International Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 60, 35 = Guest Post 5: same engine, different predefined site list and ref prefix.
+// Layer 31 = Guest Post 10, 32 = Guest Post 20, 33 = Guest Post 30, 34 = Guest Post 50, 35 = Guest Post 5, 36 = International Guest Post 10: same engine, different predefined site list and ref prefix.
 export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> = {
-  31: { sites: GUEST_SITES, prefix: 'gp10' },
+  31: { sites: GUEST_SITES_10, prefix: 'gp10' },
   32: { sites: GUEST_SITES_20, prefix: 'gp20' },
   33: { sites: GUEST_SITES_30, prefix: 'gp40' }, // Guest Post 30; the prefix stays gp40 (refs of the earlier customers)
-  34: { sites: GUEST_SITES_60, prefix: 'gp60' },
+  34: { sites: GUEST_SITES_50, prefix: 'gp50' },
   35: { sites: GUEST_SITES_5, prefix: 'gp5' },
+  36: { sites: GUEST_SITES, prefix: 'gpi10' },
 };
 // openinkhub.io is not a network WordPress site: its post goes through the direct website call (Publish on openinkhub.io), never through the network article API.
 export const EXTERNAL_SITES = new Set(['https://openinkhub.io']);
@@ -106,7 +107,7 @@ export class Layer31Service {
     return p;
   }
 
-  // Guest Post is "one of 31-35": a Layer that is not the customer's chosen one cannot be written or published.
+  // Guest Post is "one of 31-36": a Layer that is not the customer's chosen one cannot be written or published.
   async mustBeSelected(layer: number, customerId: string) {
     if (!(await this.layers.layerSelected(customerId, layer))) throw new BadRequestException('This Guest Post Layer is not the one selected for this customer (Off Page SEO > Backlinks).');
   }

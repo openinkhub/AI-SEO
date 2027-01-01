@@ -1,4 +1,4 @@
-// Pre-publish audit of an article (Guest Post layers 31-35 now; Backlinks 1000, Website Blogs, SEO Blogs and future Layers pass `type`).
+// Pre-publish audit of an article (Guest Post layers 31-36 now; Backlinks 1000, Website Blogs, SEO Blogs and future Layers pass `type`).
 // Every check carries the id(s) of the final checklist (audit-checklist.ts, 346 items) and the "Openink audit target" numbers (audit-settings.ts).
 // Fixed rules only, no AI. Items that need the live page (canonical, Open Graph, schema, speed, accessibility, indexing ...) are the site's after publishing.
 import { fetchPage, pool, isPublicHost } from '../audits/sources/crawl-http';

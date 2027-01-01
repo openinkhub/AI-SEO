@@ -3,7 +3,7 @@ import { NETWORK_SITES } from './sites';
 import { hostOf, rootOf } from './site-metrics';
 import { GUEST_SITE_LISTS } from '../layers/guest-sites';
 import { B1000_SITES } from '../layers/b1000-sites';
-import { B1000_TIERS, V500, tierBlocks } from '../layers/backlinks1000';
+import { B1000_VARIANTS } from '../layers/backlinks1000';
 import { SITE_COUNTS, siteFor } from '../layers/cluster.sites';
 
 export interface MasterSite {
@@ -13,8 +13,7 @@ export interface MasterSite {
   layers: number[]; use: string[];
 }
 
-const GUEST_NAME: Record<number, string> = { 31: 'International Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 30', 34: 'Guest Post 60', 35: 'Guest Post 5' };
-const rangeText = (ls: number[]): string => { const s = [...ls].sort((a, b) => a - b); return s.length > 1 ? `${s[0]}-${s[s.length - 1]}` : String(s[0]); };
+const GUEST_NAME: Record<number, string> = { 31: 'Guest Post 10', 32: 'Guest Post 20', 33: 'Guest Post 30', 34: 'Guest Post 50', 35: 'Guest Post 5', 36: 'International Guest Post 10' };
 
 export function buildMaster(): MasterSite[] {
   const by = new Map<string, MasterSite>();
@@ -42,23 +41,10 @@ export function buildMaster(): MasterSite[] {
   for (let n = 1; n <= SITE_COUNTS.tier1; n++) { const s = siteFor(1, n); if (s) mark(s.url, [18], `Layer 18 · Tier 1 site ${n}`, s.name); }
   for (let n = 1; n <= SITE_COUNTS.tier2; n++) { const s = siteFor(2, n); if (s) mark(s.url, [19], `Layer 19 · Tier 2 site ${n}`, s.name); }
   for (let n = 1; n <= SITE_COUNTS.tier3; n++) { const s = siteFor(3, n); if (s) mark(s.url, [20], `Layer 20 · Tier 3 site ${n}`, s.name); }
-  // Guest Post: the 10 / 20 / 40 / 60 lists (each list contains the one before it).
+  // Guest Post: the 10 / 20 / 30 / 50 / 5 lists and the International 10 list.
   for (const [layer, list] of Object.entries(GUEST_SITE_LISTS)) list.forEach((u, i) => mark(u, [Number(layer)], `Layer ${layer} · ${GUEST_NAME[Number(layer)]} · site ${i + 1}`));
-  // Backlinks 1000.
-  for (const t of B1000_TIERS) {
-    const list = B1000_SITES[t.tier] || [];
-    list.forEach((u, i) => {
-      const layers = [...new Set(tierBlocks(t).filter((b) => i >= b.siteFrom && i < b.siteTo).map((b) => b.layer))];
-      if (layers.length) mark(u, layers, `Backlinks 1000 · ${t.label} · site ${i + 1} (Layer ${rangeText(layers)})`);
-    });
-  }
-  // Backlinks 500 uses the same sites with its own Layer numbers (36-48), so it is listed as a use only (the Layers column stays the Backlinks 1000 one).
-  for (const t of V500.tiers) {
-    (B1000_SITES[t.tier] || []).forEach((u, i) => {
-      const layers = [...new Set(tierBlocks(t, V500).filter((b) => i >= b.siteFrom && i < b.siteTo).map((b) => b.layer))];
-      if (layers.length) get(u).use.push(`Backlinks 500 · ${t.label} · site ${i + 1} (Layer ${rangeText(layers)})`);
-    });
-  }
+  // Backlinks 1000 / 750 / 500 / 250: each plan has its own Layers (37-55), one Layer per Tier.
+  for (const v of B1000_VARIANTS) for (const t of v.tiers) (B1000_SITES[t.tier] || []).forEach((u, i) => mark(u, [t.layer], `${v.label} \u00b7 ${t.label} \u00b7 site ${i + 1} (Layer ${t.layer})`));
   const all = [...by.values()];
   for (const m of all) m.layers.sort((a, b) => a - b);
   return all;

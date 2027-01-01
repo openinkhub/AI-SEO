@@ -10,7 +10,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const BULK = AnyFilesInterceptor({ limits: { fileSize: 8 * 1024 * 1024, files: 70, fields: 14 } });
 const UPLOAD = AnyFilesInterceptor({ limits: { fileSize: 8 * 1024 * 1024, files: 70, fields: 5 } });
 
-// Layers 31 (Guest Post 10), 32 (Guest Post 20), 33 (Guest Post 30), 34 (Guest Post 60) and 35 (Guest Post 5), admin side: predefined sites, one post each, published through the network article API.
+// Layers 31 (Guest Post 10), 32 (Guest Post 20), 33 (Guest Post 30), 34 (Guest Post 50), 35 (Guest Post 5) and 36 (International Guest Post 10), admin side: predefined sites, one post each, published through the network article API.
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/customers/:customerId/layer31')
 export class Layer31Controller {
@@ -260,4 +260,54 @@ export class WpLayer35Controller {
   constructor(private readonly service: Layer31Service) {}
 
   @Get() get(@Param('wpUserId') wpUserId: string, @Query('month') month?: string) { return this.service.customerView(35, wpUserId, month); }
+}
+
+@UseGuards(JwtAuthGuard)
+@Controller('api/v1/customers/:customerId/layer36')
+export class Layer36Controller {
+  constructor(private readonly service: Layer31Service, private readonly sheet: GuestSheetService, private readonly bulk: GuestBulkService) {}
+
+  // Plan sheet with the customer's seed keywords and website pages filled in; the Admin writes the articles from it.
+  @Get('sheet') async download(@Param('customerId') id: string, @Query('month') month?: string) {
+    const f = await this.sheet.download(36, id, month);
+    return new StreamableFile(f.buffer, { type: XLSX, disposition: `attachment; filename="${f.filename}"` });
+  }
+  // The finished sheet (.xlsx) together with the Word files (.docx): checks every article and saves it for publishing.
+  @Post('import') @UseInterceptors(UPLOAD) upload(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string, @Query('live') live?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the sheet (.xlsx) and the Word files (.docx).');
+    return this.sheet.importFiles(36, id, month, files, live === '1');
+  }
+  // One Word file for one blog (the Upload button in the blog's row); the sheet must be uploaded first.
+  @Post('posts/:no/doc') @UseInterceptors(UPLOAD) uploadDoc(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @UploadedFiles() files: Express.Multer.File[], @Query('month') month?: string, @Query('live') live?: string) {
+    if (!files?.length) throw new BadRequestException('Choose the Word file (.docx).');
+    return this.sheet.importDoc(36, id, month, no, files[0], live === '1');
+  }
+
+  @Get() view(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.view(36, id, month); }
+  @Post('analyze') analyze(@Param('customerId') id: string, @Body() body: any) { return this.service.analyze(id, body); }
+  @Post('publish-all') publishAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.publishAll(36, id, month); }
+  @Get('posts/:no') one(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.get(36, id, month, no); }
+  @Put('posts/:no') save(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.save(36, id, month, no, body); }
+  @Post('posts/:no/publish') publish(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.publish(36, id, month, no, !!body?.force); }
+  @Post('posts/:no/recheck') recheck(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.recheck(36, id, month, no); }
+  @Post('posts/:no/update-live') updateLive(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.updateLive(36, id, month, no, !!body?.force, !!body?.keepSlug); }
+  @Post('posts/:no/check') check(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.check(36, id, month, no); }
+  @Post('posts/:no/audit') audit(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Query('month') month?: string) { return this.service.audit(36, id, month, no); }
+  @Post('posts/:no/review') review(@Param('customerId') id: string, @Param('no', ParseIntPipe) no: number, @Body() body: any, @Query('month') month?: string) { return this.service.review(36, id, month, no, body); }
+  @Post('check-all') checkAll(@Param('customerId') id: string, @Query('month') month?: string) { return this.service.checkAll(36, id, month); }
+  // Bulk run in the background: upload (sheet and/or Word files), audit, internal review sign-off, update live posts, publish. Gates are never forced.
+  @Post('bulk') @UseInterceptors(BULK) bulkStart(@Param('customerId') id: string, @UploadedFiles() files: Express.Multer.File[], @Body() body: any, @Query('month') month?: string) { return this.bulk.start(36, id, month, files || [], body || {}); }
+  @Get('bulk') bulkStatus(@Param('customerId') id: string) { return this.bulk.status(36, id); }
+  // Moves every blog that points to one Target Website Page over to another page (article link, Word text, sheet and plan values). Nothing is sent to a guest site.
+  @Post('retarget') retarget(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.retarget(36, id, month, body || {}); }
+  @Post('reslug') reslug(@Param('customerId') id: string, @Body() body: any, @Query('month') month?: string) { return this.sheet.reslug(36, id, month, body || {}); }
+}
+
+// Customer panel (same x-api-key contract as the other wp-sync Layer endpoints): site, date, published URL and SEO metrics.
+@UseGuards(WpApiKeyGuard)
+@Controller('api/v1/wp-sync/customers/:wpUserId/layers/36')
+export class WpLayer36Controller {
+  constructor(private readonly service: Layer31Service) {}
+
+  @Get() get(@Param('wpUserId') wpUserId: string, @Query('month') month?: string) { return this.service.customerView(36, wpUserId, month); }
 }
