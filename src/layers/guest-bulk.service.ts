@@ -46,7 +46,7 @@ export class GuestBulkService {
     if (options.review && !flag(body?.confirmReview)) throw new BadRequestException('To sign off the internal review in bulk, tick "I have checked every item of the internal review for these blogs".');
     if (options.review && !options.reviewer) throw new BadRequestException('Write the reviewer name: it is saved with the sign-off.');
     const p = await this.layers.monthOf(customerId, month);
-    const sites = GUEST_LAYERS[layer].sites;
+    const sites = (await this.layers.ensure(layer, p)).map((r) => r.site); // the month's own sites (a month that already has work keeps its sites)
     const job: BulkJob = {
       layer, customerId, month, options, startedAt: new Date().toISOString(), finishedAt: null, phase: 'starting', done: 0, total: 0, error: null, notes: [],
       rows: sites.map((site, i) => ({ no: i + 1, site, steps: [], result: 'waiting' as const })),
@@ -101,7 +101,7 @@ export class GuestBulkService {
     files = null; filesIn.length = 0; // the buffers are not needed any more
     // Which blogs go on: the ones just uploaded; without any file, every blog that already has an article.
     let rows = await this.layers.ensure(layer, await this.layers.monthOf(customerId, month));
-    const noOf = (site: string) => GUEST_LAYERS[layer].sites.indexOf(site) + 1;
+    const noOf = (site: string) => rows.findIndex((x) => x.site === site) + 1;
     const targets = rows.filter((r) => (touched.size ? touched.has(noOf(r.site)) : !!(r.content && r.content.trim()))).map((r) => noOf(r.site)).filter((n) => this.row(job, n).result !== 'stopped');
     if (!touched.size && !targets.length) { job.notes.push('There is no article to work on. Upload the Word files first.'); return; }
     job.total = targets.length;

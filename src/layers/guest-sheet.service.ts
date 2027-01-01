@@ -102,7 +102,7 @@ export class GuestSheetService {
     const kws = list(prof.seed_keywords); const pages = list(prof.target_pages);
     // The same rules as the registration form (author, business details, exact pair counts): an older customer must update first.
     const problems = validateLightProfile(prof, false, slots, true);
-    if (problems.length) throw new BadRequestException(`The registration details are not complete (${problems.slice(0, 6).join('; ')}${problems.length > 6 ? '; …' : ''}). Ask the customer to update them (Layer 1, "Send again"), or fill them in Layer 1, then download the sheet.`);
+    if (problems.length) throw new BadRequestException(`The registration details are not complete (${problems.slice(0, 6).join('; ')}${problems.length > 6 ? '; â€¦' : ''}). Ask the customer to update them (Layer 1, "Send again"), or fill them in Layer 1, then download the sheet.`);
     if (kws.length < slots || pages.length < slots) {
       throw new BadRequestException(`Onboarding is not complete: Guest Post ${GUEST_LAYERS[layer].sites.length} needs ${slots} seed keyword(s) and ${slots} website page(s) (found ${kws.length} keyword(s), ${pages.length} page(s)). Complete the registration details first.`);
     }
@@ -148,6 +148,20 @@ export class GuestSheetService {
       }
       for (const c of [12, 14, 15, 16]) lp.getColumn(c).hidden = true;
     }
+    // The template files carry the site list they were made with: write this month's own sites (and their reference formulas) into "03 Blog Master",
+    // so a changed site list, or a month that kept its earlier sites, still matches what the import expects.
+    if (bm) {
+      let hr = 0; for (let r = 1; r <= 30; r++) { if (txt(bm.getCell(r, 1)) === 'Blog #') { hr = r; break; } }
+      const mine = await this.gp.ensure(layer, p);
+      if (hr) {
+        const pre = GUEST_LAYERS[layer].prefix;
+        mine.forEach((row, i) => {
+          bm.getCell(hr + 1 + i, 2).value = row.site;
+          const sl = row.site.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '').toLowerCase();
+          bm.getCell(hr + 1 + i, 3).value = { formula: '"' + pre + '-m"&Dashboard!$B$7&"-' + sl + '"' };
+        });
+      }
+    }
     const meta = wb.addWorksheet('Meta'); meta.state = 'veryHidden';
     meta.getRow(1).values = ['AISEO-GP', layer, customerId, p.monthIndex];
     wb.calcProperties.fullCalcOnLoad = true;
@@ -181,7 +195,7 @@ export class GuestSheetService {
     for (const row of rows) {
       const sh = (row.sheet || {}) as Record<string, any>;
       if (!row.sheet || n(String(sh.targetUrl || '')) !== n(from)) continue;
-      const no = GUEST_LAYERS[layer].sites.indexOf(row.site) + 1;
+      const no = rows.indexOf(row) + 1;
       const a1 = row.content ? swap(row.content) : { out: row.content, c: 0 };
       const d1 = typeof sh.docHtml === 'string' ? swap(sh.docHtml) : { out: sh.docHtml, c: 0 };
       row.content = a1.out || null;
@@ -207,7 +221,7 @@ export class GuestSheetService {
     const out: { no: number; from: string; to: string; live: boolean }[] = [];
     for (const row of rows) {
       const sh = (row.sheet || {}) as Record<string, any>;
-      const no = GUEST_LAYERS[layer].sites.indexOf(row.site) + 1;
+      const no = rows.indexOf(row) + 1;
       if (!row.sheet || !row.title || !row.keyword || (only && !only.includes(no))) continue;
       const cur = String(sh.slug || '').trim().toLowerCase();
       const toks = norm(row.keyword).split(' ').filter((w) => w && !stop.has(w));
@@ -228,11 +242,11 @@ export class GuestSheetService {
   async importDoc(layer: number, customerId: string, month: string | undefined, no: number, file: { originalname: string; buffer: Buffer }, live = false): Promise<SheetRowResult> {
     await this.gp.mustBeSelected(layer, customerId);
     const p = await this.gp.monthOf(customerId, month);
-    const sites = GUEST_LAYERS[layer].sites;
+    const existing = await this.gp.ensure(layer, p);
+    const sites = existing.map((r) => r.site);
     if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Blog number must be 1-${sites.length}.`);
     const { kws, pages } = await this.onboarding(layer, customerId);
-    const existing = await this.gp.ensure(layer, p);
-    const row = existing.find((r) => r.site === sites[no - 1])!;
+    const row = existing[no - 1];
     if (row.status === 'published' && !live) throw new BadRequestException(`Blog ${no} is already published; it is not changed. To replace the text of a live post, use "Replace (update live)" and then "Update live post".`);
     const sh = row.sheet as Record<string, any> | null;
     if (!sh) throw new BadRequestException(`Blog ${no} has no plan details yet. Upload the sheet (Excel) above first, then upload the Word file here.`);
@@ -267,7 +281,7 @@ export class GuestSheetService {
     if (row.status === 'published') res.warnings.push('Saved, but not on the guest site yet: sign off the internal review, then press "Update live post".');
     if (im.warning) res.warnings.push(im.warning);
     if (!row.imageUrl) res.warnings.push(this.noImageWarning(dnote));
-    if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
+    if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so â€œPublish all ready postsâ€ will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
     return res;
   }
 
@@ -317,15 +331,15 @@ export class GuestSheetService {
       if (!docByNo.has(k)) docByNo.set(k, []);
       docByNo.get(k)!.push(d);
     }
-    const sites = GUEST_LAYERS[layer].sites;
-    for (const k of docByNo.keys()) if (k < 1 || k > sites.length) notes.push(`A Word file starts with ${k}, but this plan has blogs 1-${sites.length}. Not used.`);
     const existing = await this.gp.ensure(layer, p);
+    const sites = existing.map((r) => r.site);
+    for (const k of docByNo.keys()) if (k < 1 || k > sites.length) notes.push(`A Word file starts with ${k}, but this plan has blogs 1-${sites.length}. Not used.`);
     const out: SheetImportResult = { saved: 0, partial: 0, blocked: 0, skipped: 0, rows: [], notes };
     let touchedDraft = false;
     const host = await this.gp.host(customerId);
     for (let no = 1; no <= sites.length; no++) {
       const site = sites[no - 1];
-      const row = existing.find((r) => r.site === site)!;
+      const row = existing[no - 1];
       const mr = mh + no; const lr = lh + no;
       const mTxt = (col: number) => txt(master.getCell(mr, col)); const lTxt = (col: number) => txt(link.getCell(lr, col));
       if (parseInt(txt(master.getCell(mr, 1)), 10) !== no || mTxt(2) !== site) {
@@ -391,7 +405,7 @@ export class GuestSheetService {
       row.metrics = m; row.seoScore = m.score;
       if (haveDoc) {
         res.score = m.score; res.words = m.words; res.result = 'saved';
-        if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so “Publish all ready posts” will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
+        if (m.score < 70) res.warnings.push(`SEO score ${m.score} is below 70, so â€œPublish all ready postsâ€ will not send it. Fix the checks marked red in the editor, or use Publish anyway.`);
         out.saved++;
       } else { res.result = 'partial'; out.partial++; }
       row.message = null; if (row.status === 'error') row.status = 'draft';

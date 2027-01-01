@@ -49,6 +49,10 @@ export const GUEST_LAYERS: Record<number, { sites: string[]; prefix: string }> =
   33: { sites: GUEST_SITES_40, prefix: 'gp40' },
   34: { sites: GUEST_SITES_60, prefix: 'gp60' },
 };
+// openinkhub.io is not a network WordPress site: its post goes through the direct website call (Publish on openinkhub.io), never through the network article API.
+export const EXTERNAL_SITES = new Set(['https://openinkhub.io']);
+const isExternal = (site: string) => EXTERNAL_SITES.has(site);
+const EXTERNAL_MSG = 'openinkhub.io is published through the direct website call (Publish on openinkhub.io), not the network article API.';
 const cfg = (layer: number) => { const c = GUEST_LAYERS[layer]; if (!c) throw new BadRequestException('Unknown guest post layer.'); return c; };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const siteName = (site: string) => NETWORK_SITES.find((s) => s.site === site)?.name || site.replace(/^https?:\/\//, '');
@@ -92,27 +96,36 @@ export class Layer31Service {
     if (!(await this.layers.layerSelected(customerId, layer))) throw new BadRequestException('This Guest Post Layer is not the one selected for this customer (Off Page SEO > Backlinks).');
   }
 
-  private async site(layer: number, no: number): Promise<string> {
-    const sites = cfg(layer).sites;
-    if (!Number.isInteger(no) || no < 1 || no > sites.length) throw new BadRequestException(`Site number must be 1-${sites.length}.`);
-    return sites[no - 1];
+  // Site number = position in the month's own rows (a month that already has work keeps the sites it had, see ensure).
+  private async site(layer: number, no: number, p: Project): Promise<string> {
+    const rows = await this.ensure(layer, p);
+    if (!Number.isInteger(no) || no < 1 || no > rows.length) throw new BadRequestException(`Site number must be 1-${rows.length}.`);
+    return rows[no - 1].site;
   }
 
   // The ten slots of a month exist as soon as the Layer is opened.
   async ensure(layer: number, project: Project): Promise<Layer31Post[]> {
     const { sites, prefix } = cfg(layer);
-    const rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
-    const have = new Set(rows.map((r) => r.site));
-    const add = sites.filter((s) => !have.has(s)).map((site) =>
-      this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
-    if (add.length) rows.push(...(await this.repo.save(add)));
+    let rows = await this.repo.find({ where: { projectId: project.id, layerNo: layer } });
+    // A month that already has work (text, plan details or a published post) keeps exactly the sites it has: nothing is added or removed, so published
+    // addresses are never lost when the site list of a Layer changes. Only an untouched month follows the current list.
+    const started = (r: Layer31Post) => r.status !== 'draft' || !!r.url || !!r.title || !!(r.content && r.content.trim()) || !!r.sheet;
+    if (!rows.some(started)) {
+      const stale = rows.filter((r) => !sites.includes(r.site));
+      if (stale.length) { await this.repo.remove(stale); rows = rows.filter((r) => sites.includes(r.site)); }
+      const have = new Set(rows.map((r) => r.site));
+      const add = sites.filter((s) => !have.has(s)).map((site) =>
+        this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
+      if (add.length) rows.push(...(await this.repo.save(add)));
+    }
     // The plan details also live in their own table: if a post lost them, they are put back from there (nothing the Admin uploaded is ever lost).
     const lost = rows.filter((r) => !r.sheet);
     if (lost.length) {
       const saved = await this.plans.find({ where: { projectId: project.id, layerNo: layer } });
       for (const r of lost) { const pl = saved.find((x) => x.site === r.site); if (pl) { r.sheet = sheetOf(pl); await this.repo.save(r); } }
     }
-    return rows.sort((a, b) => sites.indexOf(a.site) - sites.indexOf(b.site));
+    const ix = (s: string) => { const i = sites.indexOf(s); return i < 0 ? 9999 : i; };
+    return rows.sort((a, b) => ix(a.site) - ix(b.site));
   }
 
   async host(customerId: string): Promise<string | null> {
@@ -138,7 +151,7 @@ export class Layer31Service {
   async view(layer: number, customerId: string, month?: string) {
     const p = await this.monthOf(customerId, month);
     const rows = await this.ensure(layer, p);
-    const posts: any[] = rows.map((r) => this.shape(r, cfg(layer).sites.indexOf(r.site) + 1, false));
+    const posts: any[] = rows.map((r, i) => this.shape(r, i + 1, false));
     // The site's own SEO audit of the published article (plugin 4.18.21+), collected by the Engine.
     try {
       const reps = await this.netReports.detailForRefs(rows.filter((r) => r.status === 'published').map((r) => r.ref));
@@ -175,7 +188,7 @@ export class Layer31Service {
 
   async get(layer: number, customerId: string, month: string | undefined, no: number) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     return this.shape(row, no, true);
   }
@@ -183,7 +196,7 @@ export class Layer31Service {
   async save(layer: number, customerId: string, month: string | undefined, no: number, body: any) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     this.apply(row, body);
     const m = this.metricsOf(row, await this.host(customerId));
@@ -211,7 +224,7 @@ export class Layer31Service {
   async publish(layer: number, customerId: string, month: string | undefined, no: number, force = false) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     return this.publishRow(layer, row, p, no, force);
   }
@@ -248,7 +261,7 @@ export class Layer31Service {
   async review(layer: number, customerId: string, month: string | undefined, no: number, body: { kpi?: string; ok?: boolean; all?: boolean; by?: string }) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     if (!row.sheet) throw new BadRequestException('Upload the sheet and the Word file of this blog first.');
     row.sheet = applyReview(row.sheet as Record<string, unknown>, body || {});
@@ -260,7 +273,7 @@ export class Layer31Service {
   async audit(layer: number, customerId: string, month: string | undefined, no: number): Promise<AuditResult> {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const rows = await this.ensure(layer, p);
     const row = rows.find((r) => r.site === site)!;
     if (!row.content || row.content.trim().length < 50) throw new BadRequestException('Upload the Word file of this blog first: there is nothing to audit yet.');
@@ -281,8 +294,9 @@ export class Layer31Service {
   async check(layer: number, customerId: string, month: string | undefined, no: number) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     const problems = this.basicProblems(row);
     if (problems.length) throw new BadRequestException({ message: problems });
     let pass = false; let text = ''; let version: string | null = null;
@@ -308,8 +322,9 @@ export class Layer31Service {
   async updateLive(layer: number, customerId: string, month: string | undefined, no: number, force = false, keepSlug = false) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
+    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     if (row.status !== 'published') throw new BadRequestException(`Blog ${no} is not published yet: use Publish.`);
     const host = await this.host(row.customerId);
     const m = this.metricsOf(row, host);
@@ -350,16 +365,18 @@ export class Layer31Service {
   async checkAll(layer: number, customerId: string, month?: string) {
     await this.mustBeSelected(layer, customerId);
     const p = await this.monthOf(customerId, month);
-    const rows = (await this.ensure(layer, p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword && r.imageUrl);
+    const all = await this.ensure(layer, p);
+    const rows = all.filter((r) => r.status !== 'published' && !isExternal(r.site) && r.content && r.title && r.keyword && r.imageUrl);
     const out: any[] = [];
     for (const r of rows) {
-      const no = cfg(layer).sites.indexOf(r.site) + 1;
+      const no = all.indexOf(r) + 1;
       try { out.push(await this.check(layer, customerId, month, no)); } catch (e: any) { out.push({ no, pass: false, text: String(e?.response?.message?.join?.('; ') || e.message || 'Failed') }); }
     }
     return { checked: out.length, passed: out.filter((x) => x.pass).length, results: out };
   }
 
   private async publishRow(layer: number, row: Layer31Post, p: Project, no: number, force: boolean) {
+    if (isExternal(row.site)) throw new BadRequestException(EXTERNAL_MSG);
     const host = await this.host(row.customerId);
     const m = this.metricsOf(row, host);
     row.metrics = m; row.seoScore = m.score;
@@ -412,13 +429,14 @@ export class Layer31Service {
     await this.mustBeSelected(layer, customerId);
     if (this.running.has(customerId + ':' + layer)) throw new BadRequestException('Publishing is already running for this customer.');
     const p = await this.monthOf(customerId, month);
-    const rows = (await this.ensure(layer, p)).filter((r) => r.status !== 'published' && r.content && r.title && r.keyword);
+    const all = await this.ensure(layer, p);
+    const rows = all.filter((r) => r.status !== 'published' && !isExternal(r.site) && r.content && r.title && r.keyword);
     if (!rows.length) throw new BadRequestException('No post is ready: each needs a title, keyword and content.');
     this.running.add(customerId + ':' + layer);
     void (async () => {
       try {
         for (const r of rows) {
-          try { await this.publishRow(layer, r, p, cfg(layer).sites.indexOf(r.site) + 1, false); } catch (e: any) { this.log.warn(`${r.site}: ${e.message}`); }
+          try { await this.publishRow(layer, r, p, all.indexOf(r) + 1, false); } catch (e: any) { this.log.warn(`${r.site}: ${e.message}`); }
         }
       } finally { this.running.delete(customerId + ':' + layer); }
     })();
@@ -427,7 +445,7 @@ export class Layer31Service {
 
   async recheck(layer: number, customerId: string, month: string | undefined, no: number) {
     const p = await this.monthOf(customerId, month);
-    const site = await this.site(layer, no);
+    const site = await this.site(layer, no, p);
     const row = (await this.ensure(layer, p)).find((r) => r.site === site)!;
     if (!row.url) throw new BadRequestException('This post is not published yet.');
     row.live = await checkLivePage(row.url, row.title || '', await this.host(customerId));

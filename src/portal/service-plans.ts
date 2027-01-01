@@ -17,7 +17,7 @@ export interface ServicePlan {
 
 export const SERVICE_PLANS: ServicePlan[] = [
   { id: 'business_profile', label: 'Business Profile Link', price: 999, group: 'backlinks', onboardingMode: 'full', onboarding: true, backlinkPlan: 'business_profile', guestPostLayer: null, blurb: 'Your business profile link placed on our network sites (Layer 30).' },
-  { id: 'guest_post_10', label: 'Guest Post 10', price: 1499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 2, backlinkPlan: 'guest_post', guestPostLayer: 31, blurb: 'One guest post on each of 10 sites (Layer 31).' },
+  { id: 'guest_post_10', label: 'International Guest Post 10', price: 1499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 2, backlinkPlan: 'guest_post', guestPostLayer: 31, blurb: 'One guest post on each of 10 international sites: 9 Openink network sites and openinkhub.io (Layer 31).' },
   { id: 'guest_post_20', label: 'Guest Post 20', price: 1999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 4, backlinkPlan: 'guest_post', guestPostLayer: 32, blurb: 'One guest post on each of 20 sites (Layer 32).' },
   { id: 'guest_post_40', label: 'Guest Post 40', price: 2499, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 8, backlinkPlan: 'guest_post', guestPostLayer: 33, blurb: 'One guest post on each of 40 sites (Layer 33).' },
   { id: 'guest_post_60', label: 'Guest Post 60', price: 2999, group: 'backlinks', onboardingMode: 'light', onboarding: true, slots: 12, backlinkPlan: 'guest_post', guestPostLayer: 34, blurb: 'One guest post on each of 60 sites (Layer 34).' },
