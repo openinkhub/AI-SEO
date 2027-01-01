@@ -56,7 +56,7 @@ export class EmailMarketingController {
   @Get('template/:category')
   async template(@Param('category') category: string, @Query('base') base?: string) {
     if (String(category).toLowerCase() !== 'startup') throw new BadRequestException('Only the Startup template exists so far.');
-    const origin = /^https:\/\/[a-z0-9.\-]+(:\d+)?$/i.test(String(base || '')) ? String(base) : 'https://app.openinkhub.cloud';
+    const origin = /^https:\/\/[a-z0-9.\-]+(:\d+)?$/i.test(String(base || '')) ? String(base) : 'https://engine.openinkhub.cloud';
     const reportUrl = origin + (await this.share.get()).path;
     const picks: any[] = (await this.service.urls()).picks || [];
     return startupTemplate({ reportUrl, links: linksFromPicks(picks) });
@@ -90,7 +90,7 @@ export class PublicLiveReportController {
   async get() {
     const s = await this.share.current();
     if (!s) throw new NotFoundException('No live report link yet');
-    return { url: 'https://app.openinkhub.cloud' + s.path, createdAt: s.createdAt };
+    return { url: 'https://engine.openinkhub.cloud' + s.path, createdAt: s.createdAt };
   }
 }
 

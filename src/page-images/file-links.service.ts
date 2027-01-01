@@ -37,7 +37,7 @@ export class FileLinksService {
     const body = b64(JSON.stringify({ k: storageKey, n: (fileName || 'document').slice(0, 200), e: Math.floor(Date.now() / 1000) + ttlSeconds } as Payload));
     const path = `/api/v1/files/${body}.${this.mac(body)}`;
     if (!absolute) return path;
-    const base = process.env.ENGINE_PUBLIC_URL?.replace(/\/+$/, '') || 'https://app.openinkhub.cloud';
+    const base = process.env.ENGINE_PUBLIC_URL?.replace(/\/+$/, '') || 'https://engine.openinkhub.cloud';
     return `${base}${path}`;
   }
 

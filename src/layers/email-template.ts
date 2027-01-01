@@ -47,7 +47,7 @@ export function footerHtml(): string {
     `<tr><td class="pad" bgcolor="${C.blue}" style="background:${C.blue};background-image:linear-gradient(120deg,${C.blue} 0%,#0758ad 55%,#0b7a78 130%);padding:40px 32px;font-family:${FONT}">` +
     `<div style="font-size:24px;line-height:1.25;font-weight:700;color:#ffffff;margin:0 0 8px">Ready to be found on Google <i style="color:#a7f3f0">and</i> in AI answers?</div>` +
     `<div style="font-size:15.5px;line-height:1.6;color:#dbeafe;margin:0 0 20px">Talk to the Openink Hub team about SEO, AEO, GEO, AIO and automation for your business.</div>` +
-    button('https://openinkhub.cloud/signup', 'Sign up for AI SEO \u2192', '#ffffff', C.blue, '#ffffff') +
+    button('https://portal.openinkhub.cloud/signup', 'Sign up for AI SEO \u2192', '#ffffff', C.blue, '#ffffff') +
     button('https://calendly.com/openinkhub/30min/', 'Schedule a Free Demo', C.blue, '#ffffff', '#9cc7f1') +
     button('https://wa.me/917366904004', 'Chat on WhatsApp', C.blue, '#ffffff', '#9cc7f1') +
     '</td></tr>';

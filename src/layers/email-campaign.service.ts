@@ -70,7 +70,7 @@ export class EmailCampaignService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() { this.timer = setInterval(() => void this.tick(), 30000); this.timer.unref?.(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
-  base(): string { return String(this.config.get<string>('PUBLIC_BASE_URL') || 'https://app.openinkhub.cloud').replace(/\/+$/, ''); }
+  base(): string { return String(this.config.get<string>('PUBLIC_BASE_URL') || 'https://engine.openinkhub.cloud').replace(/\/+$/, ''); }
 
   // ---- campaigns ----
   private async get(id: number): Promise<EmailCampaign> {

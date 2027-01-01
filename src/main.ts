@@ -58,7 +58,7 @@ async function bootstrap() {
     if (req.path !== '/onboarding.html') res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     next();
   });
-  const portalOrigin = process.env.PORTAL_ORIGIN || 'https://openinkhub.cloud';
+  const portalOrigin = process.env.PORTAL_ORIGIN || 'https://portal.openinkhub.cloud https://openinkhub.cloud';
   app.use((req: any, res: any, next: () => void) => {
     if (req.path === '/onboarding.html') {
       res.setHeader('Content-Security-Policy', `frame-ancestors 'self' ${portalOrigin}`);
@@ -76,7 +76,7 @@ async function bootstrap() {
   // which means a cold start (503 page) for whoever comes first and a stop in the middle of background work. A light call to the Engine's
   // own public address every 3 minutes counts as a request for the hosting. Switch off with KEEP_AWAKE=off.
   if ((process.env.KEEP_AWAKE || '').toLowerCase() !== 'off') {
-    const url = `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}/api/v1/health`;
+    const url = `${(process.env.ENGINE_PUBLIC_URL || 'https://engine.openinkhub.cloud').replace(/\/+$/, '')}/api/v1/health`;
     const ping = () => { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000); fetch(url, { signal: ctl.signal }).catch(() => undefined).finally(() => clearTimeout(t)); };
     const timer = setInterval(ping, 3 * 60 * 1000); timer.unref();
   }

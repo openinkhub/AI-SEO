@@ -59,7 +59,7 @@ export class PortalController {
   async login(@Req() req: any, @Body() body: { identifier?: string; password?: string; clientIp?: string; cfToken?: string; skipCheck?: boolean }) {
     const panel = this.fromPanel(req);
     // With the bot check switched on, a sign-in that does not come from the panel server (and so did not pass the check) is refused.
-    if (this.turnstile.enabled() && !panel) throw new ForbiddenException('Sign in at openinkhub.cloud.');
+    if (this.turnstile.enabled() && !panel) throw new ForbiddenException('Sign in at portal.openinkhub.cloud.');
     const ip = panel && typeof body?.clientIp === 'string' && body.clientIp.trim() ? body.clientIp.trim().slice(0, 64) : String(req.ip || '');
     // skipCheck: the panel signs a visitor in right after a sign-up that has just passed the check (the answer is single-use).
     if (this.turnstile.enabled() && !(panel && body?.skipCheck === true) && !(await this.turnstile.verify(body?.cfToken, ip))) throw new BadRequestException('The security check did not pass. Please reload the page and try again.');
@@ -70,7 +70,7 @@ export class PortalController {
   @Post('signup')
   async signupRequest(@Req() req: any, @Body() body: any) {
     // Only the customer panel server may create accounts: it proves it with the shared key, and only then is its client IP / browser trusted.
-    if (!this.fromPanel(req)) throw new ForbiddenException('Sign-up is only available through openinkhub.cloud.');
+    if (!this.fromPanel(req)) throw new ForbiddenException('Sign-up is only available through portal.openinkhub.cloud.');
     if (this.turnstile.enabled() && !(await this.turnstile.verify(body?.cfToken, typeof body?.clientIp === 'string' ? body.clientIp.trim().slice(0, 64) : undefined))) throw new BadRequestException('The security check did not pass. Please reload the page and try again.');
     return this.signup.request(body);
   }
@@ -82,22 +82,22 @@ export class PortalController {
   // Forgot password: only through the panel server (bot check + visitor address). Always the same answer, whether or not the login exists.
   @Post('password/forgot')
   async forgot(@Req() req: any, @Body() body: { identifier?: string; clientIp?: string; cfToken?: string }) {
-    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use portal.openinkhub.cloud.');
     const ip = this.visitorIp(req, body, true);
     if (this.turnstile.enabled() && !(await this.turnstile.verify(body?.cfToken, ip))) throw new BadRequestException('The security check did not pass. Please try again.');
-    const base = (process.env.PANEL_PUBLIC_URL || 'https://openinkhub.cloud').replace(/\/+$/, '');
+    const base = (process.env.PANEL_PUBLIC_URL || 'https://portal.openinkhub.cloud').replace(/\/+$/, '');
     return this.passwords.forgot(String(body?.identifier ?? ''), ip, base);
   }
 
   @Get('password/link')
   async link(@Req() req: any, @Query('token') token?: string) {
-    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use portal.openinkhub.cloud.');
     return { ok: await this.passwords.linkOk(String(token ?? '')) };
   }
 
   @Post('password/reset')
   reset(@Req() req: any, @Body() body: { token?: string; password?: string; clientIp?: string }) {
-    if (!this.fromPanel(req)) throw new ForbiddenException('Use openinkhub.cloud.');
+    if (!this.fromPanel(req)) throw new ForbiddenException('Use portal.openinkhub.cloud.');
     return this.passwords.reset(String(body?.token ?? ''), String(body?.password ?? ''), this.visitorIp(req, body, true));
   }
 

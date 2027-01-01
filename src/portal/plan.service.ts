@@ -9,7 +9,7 @@ import { ProjectsService } from '../projects/projects.service';
 import { SERVICE_PLANS, planById } from './service-plans';
 
 export const onboardingUrlFor = (c: Customer) =>
-  c.onboardingToken ? `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}/onboarding.html?token=${c.onboardingToken}` : null;
+  c.onboardingToken ? `${(process.env.ENGINE_PUBLIC_URL || 'https://engine.openinkhub.cloud').replace(/\/+$/, '')}/onboarding.html?token=${c.onboardingToken}` : null;
 
 @Injectable()
 export class PlanService {

@@ -59,7 +59,7 @@ export class OnboardingService {
     }
     const base =
       process.env.ENGINE_PUBLIC_URL?.replace(/\/+$/, '') ||
-      'https://app.openinkhub.cloud';
+      'https://engine.openinkhub.cloud';
     const link = `${base}/onboarding.html?token=${customer.onboardingToken}`;
     const sent = await this.email.sendOnboardingEmail(
       customer.contactEmail,
@@ -97,7 +97,7 @@ export class OnboardingService {
     if (!customer.onboardingToken) customer.onboardingToken = this.generateToken();
     const base =
       process.env.ENGINE_PUBLIC_URL?.replace(/\/+$/, '') ||
-      'https://app.openinkhub.cloud';
+      'https://engine.openinkhub.cloud';
     const link = `${base}/onboarding.html?token=${customer.onboardingToken}`;
     const sent = await this.email.sendOnboardingEmail(
       to,

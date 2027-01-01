@@ -11,7 +11,7 @@ const httpsOrOff = (v: string) => (v === 'off' || /^https:\/\/[^\s]+$/i.test(v) 
 const slug = (v: string) => (/^[A-Za-z0-9_]{1,80}$/.test(v) ? null : 'letters, digits and _ only');
 const secret = (v: string) => (v.length >= 6 && v.length <= 400 ? null : 'looks too short');
 
-export const ENGINE_NOTICE_URL = `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}/api/v1/network-notice`;
+export const ENGINE_NOTICE_URL = `${(process.env.ENGINE_PUBLIC_URL || 'https://engine.openinkhub.cloud').replace(/\/+$/, '')}/api/v1/network-notice`;
 
 export const SETTING_FIELDS: SettingField[] = [
   { name: 'smtp_password', label: 'Mailbox password (hPanel → Emails)', site: 'smtp_password', secret: true, required: true, check: secret },

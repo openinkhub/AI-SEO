@@ -74,7 +74,7 @@ export class GuestSheetService {
       // Descriptive file name (the audit checks it): words of the slug/keyword, then the blog number.
       const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '');
       const put = await this.storage.put(customerId, `${base ? base + '-' : 'guest-blog-'}${no}.${img.ext}`, img.buffer, img.contentType, 'guest-images');
-      const url = put.url.startsWith('/') ? `${(process.env.ENGINE_PUBLIC_URL || 'https://app.openinkhub.cloud').replace(/\/+$/, '')}${put.url}` : put.url;
+      const url = put.url.startsWith('/') ? `${(process.env.ENGINE_PUBLIC_URL || 'https://engine.openinkhub.cloud').replace(/\/+$/, '')}${put.url}` : put.url;
       return { url: url.slice(0, 500), warning: null };
     } catch (e: any) {
       return { url: null, warning: `The picture in the Word file could not be stored: ${String(e?.response?.message || e?.message || e).slice(0, 200)}` };
