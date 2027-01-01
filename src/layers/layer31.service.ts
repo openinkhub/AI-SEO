@@ -18,7 +18,7 @@ import { hasLinkTo } from './docx-article';
 import { AuditResult, linkAndImageChecks, prePublishChecks, summarize } from './prepublish-audit';
 import { LayersService } from './layers.service';
 import { analyzeSeo, checkLivePage, SeoMetrics } from './seo-metrics';
-import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60, LEGACY_GUEST_LISTS } from './guest-sites';
+import { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60, LEGACY_GUEST_LISTS, PLAN_GUEST_LISTS } from './guest-sites';
 import { GuestInput, WebsitePublishService } from '../website-publish/website-publish.service';
 
 export { GUEST_SITES, GUEST_SITES_20, GUEST_SITES_30, GUEST_SITES_60 };
@@ -130,7 +130,9 @@ export class Layer31Service {
       if (earlier.length) list = this.orderRows(layer, earlier.filter((r) => r.monthIndex === earlier[0].monthIndex)).map((r) => r.site);
       else {
         const c = await this.customers.findOne({ where: { id: project.customerId } });
-        if (c?.createdAt && c.createdAt < LEGACY_BEFORE && LEGACY_GUEST_LISTS[layer]) list = LEGACY_GUEST_LISTS[layer];
+        const planList = c?.servicePlan ? PLAN_GUEST_LISTS[c.servicePlan] : undefined; // Guest Post 5 has its own five sites
+        if (planList) list = planList;
+        else if (c?.createdAt && c.createdAt < LEGACY_BEFORE && LEGACY_GUEST_LISTS[layer]) list = LEGACY_GUEST_LISTS[layer];
       }
       const add = list.map((site) =>
         this.repo.create({ customerId: project.customerId, projectId: project.id, monthIndex: project.monthIndex, layerNo: layer, site, ref: `${prefix}-m${project.monthIndex}-${slug(site)}`, status: 'draft' }));
@@ -147,7 +149,7 @@ export class Layer31Service {
 
   // Rows in the order of the list they belong to (the current list, or the customer's earlier list when that fits the rows better).
   private orderRows(layer: number, rows: Layer31Post[]): Layer31Post[] {
-    const cands = [cfg(layer).sites, LEGACY_GUEST_LISTS[layer]].filter(Boolean) as string[][];
+    const cands = [cfg(layer).sites, LEGACY_GUEST_LISTS[layer], ...(layer === 31 ? Object.values(PLAN_GUEST_LISTS) : [])].filter(Boolean) as string[][];
     let best = cands[0]; let hit = -1;
     for (const c of cands) { const n = rows.filter((r) => c.includes(r.site)).length; if (n > hit) { hit = n; best = c; } }
     const ix = (s: string) => { const i = best.indexOf(s); return i < 0 ? 9999 : i; };
@@ -201,8 +203,8 @@ export class Layer31Service {
     const published = rows.filter((r) => r.status === 'published').length;
     const scored = rows.filter((r) => !!(r.content && r.content.trim()));
     return {
-      layer, month: p.monthCode, monthIndex: p.monthIndex, expected: cfg(layer).sites.length, published,
-      complete: published === cfg(layer).sites.length, passScore: PASS_SCORE, publishing: this.running.has(customerId + ':' + layer),
+      layer, month: p.monthCode, monthIndex: p.monthIndex, expected: rows.length, published,
+      complete: rows.length > 0 && published === rows.length, passScore: PASS_SCORE, publishing: this.running.has(customerId + ':' + layer),
       avgScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.seoScore, 0) / scored.length) : 0, audit, posts,
       internalReview: {
         article: { when: INTERNAL_REVIEW.article.when, items: reviewItems('article') },
@@ -479,7 +481,7 @@ export class Layer31Service {
   private async syncLayer(layer: number, customerId: string, p: Project) {
     const rows = await this.repo.find({ where: { projectId: p.id, layerNo: layer } });
     const done = rows.filter((r) => r.status === 'published').length;
-    if (done === cfg(layer).sites.length) await this.layers.setByMonth(customerId, p.monthIndex, layer, 'done');
+    if (rows.length && done === rows.length) await this.layers.setByMonth(customerId, p.monthIndex, layer, 'done');
     else if (done > 0) await this.layers.markInProgress(customerId, p.monthIndex, layer);
   }
 
@@ -518,8 +520,8 @@ export class Layer31Service {
     if (!c) throw new NotFoundException(`No customer synced for WP user ${wpUserId}`);
     const p = await this.monthOf(c.id, month);
     if (!(await this.layers.layerSelected(c.id, layer))) return { layer, month: p.monthCode, published: 0, expected: cfg(layer).sites.length, complete: false, items: [], notSelected: true };
-    const rows = (await this.repo.find({ where: { projectId: p.id, layerNo: layer } })).filter((r) => r.status === 'published' && r.url)
-      .sort((a, b) => cfg(layer).sites.indexOf(a.site) - cfg(layer).sites.indexOf(b.site));
+    const allRows = await this.repo.find({ where: { projectId: p.id, layerNo: layer } });
+    const rows = this.orderRows(layer, allRows).filter((r) => r.status === 'published' && r.url);
     const items = rows.map((r) => {
       const m = (r.metrics || {}) as Partial<SeoMetrics>;
       const lv = (r.live || {}) as any;
@@ -532,7 +534,7 @@ export class Layer31Service {
     // Google and Bing status of each published link (display only).
     const idx = await this.indexing.forUrls(items.map((x) => x.url)).catch(() => new Map<string, IndexBrief>());
     const withIdx = items.map((x) => ({ ...x, index: this.indexing.briefFor(idx, x.url) }));
-    const base = { layer, month: p.monthCode, published: items.length, expected: cfg(layer).sites.length, complete: items.length === cfg(layer).sites.length, items: withIdx };
+    const base = { layer, month: p.monthCode, published: items.length, expected: allRows.length || cfg(layer).sites.length, complete: allRows.length > 0 && items.length === allRows.length, items: withIdx };
     if (!items.length) return base;
     const dash = (n: number | null | undefined) => (n === null || n === undefined ? '-' : String(n));
     const tick = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : '—');

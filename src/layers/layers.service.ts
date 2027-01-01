@@ -57,7 +57,8 @@ export class LayersService {
     }
     c.backlinkPlan = plan; c.guestPostLayer = gl;
     // Keep the service in step when it is a backlink service (SEO and GMB services are left alone: the backlink plan is an add-on there).
-    if (planById(c.servicePlan)?.group === 'backlinks') c.servicePlan = SERVICE_PLANS.find((p) => p.backlinkPlan === plan && p.guestPostLayer === gl)?.id ?? null;
+    const cur = planById(c.servicePlan);
+    if (cur?.group === 'backlinks') c.servicePlan = cur.backlinkPlan === plan && cur.guestPostLayer === gl ? cur.id : SERVICE_PLANS.find((p) => p.backlinkPlan === plan && p.guestPostLayer === gl)?.id ?? null; // Guest Post 5 and 10 share Layer 31: the chosen one stays
     await this.customerRepo.save(c);
     await this.syncForCustomer(customerId);
     return { plan, guestPostLayer: gl };

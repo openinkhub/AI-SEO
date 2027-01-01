@@ -27,6 +27,12 @@ const PREVIOUS_40: string[] = [
   'https://app.nexorapress.blog', 'https://app.nextreach.blog', 'https://app.startupstack.blog', 'https://app.growthscript.blog', 'https://app.worldbuzz.wiki',
   'https://app.crazyshots.co.in', 'https://app.hitenneotia.online', 'https://app.worldbuzz.co.in', 'https://app.openinkhub.io', 'https://app.epanipuricart.com',
 ];
+// Guest Post 5 (plan guest_post_5, 299): no Layer of its own (Layers 30-59 are all taken): it runs on the Layer 31 screen with its own five sites.
+export const GUEST_SITES_5: string[] = [
+  'https://blog.epanipuricart.com', 'https://web.openinkhub.io', 'https://blog.openinkhub.cloud', 'https://web.openinkhub.cloud', 'https://web.epanipuricart.com',
+];
+// Plans that run on a Layer with a site list of their own (the customer's plan decides the list).
+export const PLAN_GUEST_LISTS: Record<string, string[]> = { guest_post_5: GUEST_SITES_5 };
 // Layer 33 is now Guest Post 30 (the former Guest Post 40 plan, same price).
 export const GUEST_SITES_30: string[] = [
   'https://trendnest.buzz', 'https://buzzchronicle.forum', 'https://wisdomtrack.study', 'https://futurebytes.cyou', 'https://storyforum.sbs',

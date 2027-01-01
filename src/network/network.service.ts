@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { CustomersService } from '../customers/customers.service';
 import { decryptJson, encryptJson } from '../customer-apis/key-crypto';
 import { NETWORK_SITES } from './sites';
-import { GUEST_SITE_LISTS } from '../layers/guest-sites';
+import { GUEST_SITE_LISTS, PLAN_GUEST_LISTS } from '../layers/guest-sites';
 import { Credential, loadCredential } from './network-signer';
 import { getCallGate } from './call-limit';
 import { BATCH_SIZE, callSite, fanout, hostingFamily, NETWORK_PATHS, pausedHostings, pausedUntilOf, SiteResult } from './network-client';
@@ -69,7 +69,7 @@ export class NetworkService implements OnApplicationBootstrap {
   // (Layers 31-34), never on the other network sites. Everyone else: null = no restriction.
   guestSitesOf(cust: any): string[] | null {
     if (!cust || cust.backlinkPlan !== 'guest_post') return null;
-    const list = GUEST_SITE_LISTS[Number(cust.guestPostLayer)];
+    const list = PLAN_GUEST_LISTS[String(cust.servicePlan || '')] || GUEST_SITE_LISTS[Number(cust.guestPostLayer)];
     return list ? list.filter((u) => NETWORK_SITES.some((n) => n.site === u)) : null;
   }
 
