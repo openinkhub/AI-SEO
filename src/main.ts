@@ -58,7 +58,7 @@ async function bootstrap() {
     if (req.path !== '/onboarding.html') res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     next();
   });
-  const portalOrigin = process.env.PORTAL_ORIGIN || 'https://portal.openinkhub.cloud https://openinkhub.cloud';
+  const portalOrigin = process.env.PORTAL_ORIGIN || 'https://portal.openinkhub.cloud';
   app.use((req: any, res: any, next: () => void) => {
     if (req.path === '/onboarding.html') {
       res.setHeader('Content-Security-Policy', `frame-ancestors 'self' ${portalOrigin}`);
