@@ -193,5 +193,11 @@ export const GLOBAL_API_PROVIDERS: ApiProvider[] = [
     fields: [key('SerpApi key')],
     usedBy: 'Layer 4 AI Search Keyword - Google AI.', testable: true, wired: true,
   },
+  {
+    key: 'website_github', label: 'openinkhub.io website (GitHub)', group: 'Company website',
+    description: 'Lets the Engine publish on openinkhub.io. On GitHub, make a fine-grained personal access token for the repository openinkhub.io only, with the permission Contents: Read and write.',
+    fields: [key('GitHub access token')],
+    usedBy: 'Admin > Publish on openinkhub.io.', testable: true, wired: false,
+  },
 ];
 export const findGlobalProvider = (k: string): ApiProvider | undefined => GLOBAL_API_PROVIDERS.find((p) => p.key === k);

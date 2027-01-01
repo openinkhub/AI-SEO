@@ -6,6 +6,7 @@ import { GLOBAL_API_PROVIDERS, ApiProvider, findGlobalProvider, isComplete } fro
 import { decryptJson, encryptJson } from './key-crypto';
 import { SaveApiSettingDto } from './customer-apis.dto';
 import { mozUrlMetrics } from './moz';
+import { testSiteToken } from '../website-publish/github-site';
 import { askPlatform, GLOBAL_AI_KEYS } from '../layers/ai-platforms';
 
 type Values = Record<string, string>;
@@ -129,6 +130,10 @@ export class GlobalApisService {
         ok = false;
         msg = (err instanceof Error ? err.message : 'Test failed').slice(0, 250);
       }
+    }
+    if (p.key === 'website_github') {
+      try { await testSiteToken(vals.apiKey); msg = 'Token works - the Engine can publish on openinkhub.io.'; }
+      catch (err) { ok = false; msg = (err instanceof Error ? err.message : 'Test failed').slice(0, 250); }
     }
     if (GLOBAL_AI_KEYS.includes(p.key)) {
       try {

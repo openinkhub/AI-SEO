@@ -19,6 +19,7 @@ import { StorageAdminModule } from './storage-admin/storage-admin.module';
 import { LogoModule } from './logo/logo.module';
 import { NetworkModule } from './network/network.module';
 import { DiagModule } from './diag';
+import { WebsitePublishModule } from './website-publish/website-publish.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { DiagModule } from './diag';
     LogoModule,
     NetworkModule,
     DiagModule,
+    WebsitePublishModule,
     AuditsModule,
     EmailModule,
     OnboardingModule,
