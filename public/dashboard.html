@@ -717,13 +717,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
       else if (m.monthIndex === real.monthIndex + 1) out.text = 'NEXT MONTH ' + code + ' (starts ' + fmtDay(m.monthStartDate) + '). It has not started yet; the customer is in ' + (real.monthCode || '') + '.';
       else out.text = 'FUTURE MONTH ' + code + ' (starts ' + fmtDay(m.monthStartDate) + '). The customer is in ' + (real.monthCode || '') + '.';
     }
-    var g = state.gate && state.gate[m.monthIndex];
-    if (g && !g.open) {
-      out.level = 'red';
-      out.text += (out.text ? ' ' : '') + (g.reason === 'on-hold'
-        ? 'This account is on hold: the customer sees no Layers and no bills, and nothing runs automatically.'
-        : 'The bill for ' + code + ' is not Paid / Partially paid, so the customer cannot see this month and nothing runs automatically.');
-    }
+    // The billing lock (unpaid bill / account on hold) is a customer-side rule: the Admin panel never shows it as a warning.
     return out.text ? out : null;
   }
   function monthAlarmHtml() {
