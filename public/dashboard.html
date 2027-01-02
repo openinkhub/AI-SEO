@@ -686,10 +686,12 @@ tr.clickable:hover td{background:var(--accent-soft)}
     run(false);
   }
 
+  // Pages that cover all customers (Email Marketing, API Settings, Strategy ...) are not about one customer's month: no month alarm there.
+  function adminWidePage() { try { var r = parseRoute(); return !!(r && r.sec && r.sec.admin); } catch (e) { return false; } }
   function pageHead(title, sub, extra) {
     return '<div class="page-head"><div><h1>' + escapeHtml(title) + '</h1>' +
       (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (extra || '') + '</div>' +
-      (/^Profile/.test(title) ? '' : monthAlarmHtml());
+      (/^Profile/.test(title) || adminWidePage() ? '' : monthAlarmHtml());
   }
 
   // ---- wrong-month alarm (warn only) --------------------------------------------------------------------------------------
@@ -716,7 +718,12 @@ tr.clickable:hover td{background:var(--accent-soft)}
       else out.text = 'FUTURE MONTH ' + code + ' (starts ' + fmtDay(m.monthStartDate) + '). The customer is in ' + (real.monthCode || '') + '.';
     }
     var g = state.gate && state.gate[m.monthIndex];
-    if (g && !g.open) { out.level = 'red'; out.text += (out.text ? ' ' : '') + 'The bill for ' + code + ' is not Paid / Partially paid, so the customer cannot see this month and nothing runs automatically.'; }
+    if (g && !g.open) {
+      out.level = 'red';
+      out.text += (out.text ? ' ' : '') + (g.reason === 'on-hold'
+        ? 'This account is on hold: the customer sees no Layers and no bills, and nothing runs automatically.'
+        : 'The bill for ' + code + ' is not Paid / Partially paid, so the customer cannot see this month and nothing runs automatically.');
+    }
     return out.text ? out : null;
   }
   function monthAlarmHtml() {
