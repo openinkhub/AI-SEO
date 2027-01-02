@@ -4,11 +4,16 @@ import { Repository } from 'typeorm';
 import { Customer, CustomerStatus } from '../customers/customer.entity';
 import { Invoice } from '../billing/invoice.entity';
 import { Project } from '../projects/project.entity';
+import { ProjectLayer } from '../layers/project-layer.entity';
+import { LAYER_REGISTRY } from '../layers/layers.registry';
+import { BillingGateService } from '../billing/billing-gate.service';
 import { todayInTz } from '../projects/month-cycle';
 import { billOf, servicesLabel, servicesOf } from '../portal/service-plans';
 
 const UPCOMING_DAYS = 45; // look-ahead for the "upcoming bills" list
-const LIST_MAX = 12;
+const LIST_MAX = 200; // the dashboard cards scroll, so the lists are long
+const TASK_MAX = 400;
+const LAYER_NAME = new Map<number, string>(LAYER_REGISTRY.map((d) => [d.layer, d.name]));
 
 type Group = 'seo' | 'others';
 interface CustomerRow { id: string; name: string; plan: string; status: string }
@@ -41,10 +46,13 @@ export class DashboardService {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     @InjectRepository(Invoice) private readonly invoices: Repository<Invoice>,
     @InjectRepository(Project) private readonly projects: Repository<Project>,
+    @InjectRepository(ProjectLayer) private readonly layerRows: Repository<ProjectLayer>,
+    private readonly billing: BillingGateService,
   ) {}
 
   async summary(full = false) {
     const max = full ? 5000 : LIST_MAX;
+    const taskMax = full ? 5000 : TASK_MAX;
     const today = todayInTz();
     const horizon = new Date(Date.parse(today + 'T00:00:00Z') + UPCOMING_DAYS * 86400000).toISOString().slice(0, 10);
     const [custs, invs, projs] = await Promise.all([
@@ -110,6 +118,28 @@ export class DashboardService {
     for (const c of custs) {
       if (c.status === CustomerStatus.ONBOARDING) work.push({ type: 'onboarding', customerId: c.id, customer: nameOf(c), text: 'Onboarding not complete: finish the profile or wait for the customer' });
     }
+    // ---- Layer tasks: today's (scheduled today) and pending (scheduled up to yesterday, not done). Only accounts that are not on hold and months whose
+    // bill is paid (a locked month waits for its bill: it shows under pending bills instead).
+    const monthCodeOf = new Map(projs.map((p) => [p.customerId + ':' + p.monthIndex, p.monthCode]));
+    const due = await this.layerRows
+      .createQueryBuilder('l')
+      .where('l.scheduledDate <= :today', { today })
+      .andWhere("l.status NOT IN ('done','not_applicable')")
+      .getMany();
+    const openCache = new Map<string, boolean>();
+    const taskToday: any[] = [];
+    const taskPending: any[] = [];
+    for (const r of due) {
+      const c = byId.get(r.customerId);
+      if (!c || c.status === CustomerStatus.PAUSED) continue;
+      const key = r.customerId + ':' + r.monthIndex;
+      if (!openCache.has(key)) openCache.set(key, await this.billing.isOpen(r.customerId, r.monthIndex).catch(() => false));
+      if (!openCache.get(key)) continue;
+      const row = { customerId: r.customerId, customer: nameOf(c), monthCode: monthCodeOf.get(key) || 'M' + r.monthIndex, layerNo: r.layerNo, task: LAYER_NAME.get(r.layerNo) || 'Layer ' + r.layerNo, status: r.status, date: r.scheduledDate };
+      (r.scheduledDate === today ? taskToday : taskPending).push(row);
+    }
+    taskToday.sort((a, b) => a.customer.localeCompare(b.customer) || a.layerNo - b.layerNo);
+    taskPending.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.customer.localeCompare(b.customer) || a.layerNo - b.layerNo);
     const workCounts: Record<string, number> = {};
     for (const w of work) workCounts[w.type] = (workCounts[w.type] || 0) + 1;
 
@@ -123,6 +153,7 @@ export class DashboardService {
         byStatus: statusCounts,
       },
       pendingWork: { total: work.length, byType: workCounts, items: work.slice(0, 30) },
+      tasks: { todayCount: taskToday.length, today: taskToday.slice(0, taskMax), pendingCount: taskPending.length, pending: taskPending.slice(0, taskMax) },
       pendingBills: {
         amount: byCurrency['INR'] || 0,
         byCurrency,

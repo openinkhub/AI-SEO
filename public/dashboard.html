@@ -144,6 +144,15 @@ body.admin-mode:not(.pick-on) #pickCustomer, body.admin-mode:not(.pick-on) #pick
 .kpi .k-row select{flex:1;min-width:0}
 .dash-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:20px}
 .dash-two .card{margin-bottom:0}
+  .kpis3{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+  .kpis3 .kpi-list{height:262px;display:flex;flex-direction:column;overflow:hidden}
+  .kscroll,.tscroll{overflow:auto;min-height:0}
+  .kpi-list .kscroll{flex:1;margin-top:8px}
+  .tscroll{max-height:340px}
+  .kscroll table,.tscroll table{font-size:12.5px}
+  .kscroll th,.kscroll td,.tscroll th,.tscroll td{padding:5px 8px}
+  .kscroll th,.tscroll th{position:sticky;top:0;background:#fff;z-index:1}
+  @media (max-width:900px){ .kpis3{grid-template-columns:1fr;} }
 @media (max-width:520px){ .dash-two{grid-template-columns:1fr;} }
 tr.clickable{cursor:pointer}
 tr.clickable:hover td{background:var(--accent-soft)}
@@ -571,6 +580,14 @@ tr.clickable:hover td{background:var(--accent-soft)}
     }).join('') + '</tbody></table>';
   }
 
+  function taskTable(list, withMonth, emptyText) {
+    if (!list.length) return '<p class="muted">' + emptyText + '</p>';
+    return '<table><thead><tr><th>Customer</th>' + (withMonth ? '<th>Month</th>' : '') + '<th>Layer</th><th>Task</th></tr></thead><tbody>' + list.map(function(t){
+      return '<tr class="clickable" data-open-cid="' + escapeHtml(t.customerId) + '" data-open-hash="#all-layers"><td>' + escapeHtml(t.customer) + '</td>' + (withMonth ? '<td>' + escapeHtml(t.monthCode) + '</td>' : '') +
+        '<td>Layer ' + t.layerNo + '</td><td>' + escapeHtml(t.task) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
   function workTable(items) {
     if (!items.length) return '<p class="muted">Nothing is waiting for you.</p>';
     return '<table><thead><tr><th>Customer</th><th>What to do</th></tr></thead><tbody>' + items.map(function(w){
@@ -585,26 +602,26 @@ tr.clickable:hover td{background:var(--accent-soft)}
 
   function drawDash(d) {
     var box = document.getElementById('dashBody'); if (!box) return;
-    var c = d.customers, w = d.pendingWork, b = d.pendingBills, u = d.upcomingBills;
+    var c = d.customers, w = d.pendingWork, b = d.pendingBills, u = d.upcomingBills, t = d.tasks || { todayCount: 0, today: [], pendingCount: 0, pending: [] };
     var st = c.byStatus || {};
     var workSub = Object.keys(w.byType || {}).map(function(k){ return w.byType[k] + ' ' + (WORK_LABEL[k] || k); }).join(' \u00b7 ') || 'all clear';
     var curs = Object.keys(b.byCurrency || {}).filter(function(k){ return k !== 'INR'; }).map(function(k){ return dashMoney(b.byCurrency[k], k); });
-    var html = '<div class="kpis">' +
+    var html = '<div class="kpis kpis3">' +
       '<div class="kpi"><div class="k-label">Customers</div><div class="k-num">' + c.total + '</div>' +
         '<div class="k-sub">' + (st.active || 0) + ' active \u00b7 ' + (st.onboarding || 0) + ' onboarding \u00b7 ' + (st.paused || 0) + ' paused</div>' +
         '<div class="k-row"><b>SEO</b><span class="k-n">' + c.seo.count + '</span><select data-dash-pick="seo">' + pickOptions(c.seo.list, 'Select customer') + '</select></div>' +
         '<div class="k-row"><b>Others</b><span class="k-n">' + c.others.count + '</span><select data-dash-pick="others">' + pickOptions(c.others.list, 'Select customers') + '</select></div></div>' +
-      '<div class="kpi"><div class="k-label">Pending work</div><div class="k-num">' + w.total + '</div><div class="k-sub">' + escapeHtml(workSub) + '</div></div>' +
-      '<div class="kpi"><div class="k-label">Pending bill amount</div><div class="k-num">' + dashMoney(b.amount) + '</div>' +
-        '<div class="k-sub">' + b.count + ' bill' + (b.count === 1 ? '' : 's') + ' \u00b7 ' + b.customers + ' customer' + (b.customers === 1 ? '' : 's') + (b.overdueCount ? ' \u00b7 ' + b.overdueCount + ' overdue' : '') + (curs.length ? ' \u00b7 also ' + escapeHtml(curs.join(', ')) : '') + '</div></div>' +
-      '<div class="kpi"><div class="k-label">Upcoming bills</div><div class="k-num">' + escapeHtml(u.next ? fmtDay(u.next) : '\u2014') + '</div>' +
-        '<div class="k-sub">' + u.count + ' due in the next ' + u.windowDays + ' days</div></div>' +
+      '<div class="kpi kpi-list"><div class="k-label">Upcoming bills</div><div class="k-num">' + escapeHtml(u.next ? fmtDay(u.next) : '\u2014') + '</div>' +
+        '<div class="k-sub">' + u.count + ' due in the next ' + u.windowDays + ' days</div>' +
+        '<div class="kscroll">' + upcomingTable(u.list, u.windowDays) + '</div></div>' +
+      '<div class="kpi kpi-list"><div class="k-label">Pending bills</div><div class="k-num">' + dashMoney(b.amount) + '</div>' +
+        '<div class="k-sub">' + b.count + ' bill' + (b.count === 1 ? '' : 's') + ' \u00b7 ' + b.customers + ' customer' + (b.customers === 1 ? '' : 's') + (b.overdueCount ? ' \u00b7 ' + b.overdueCount + ' overdue' : '') + (curs.length ? ' \u00b7 also ' + escapeHtml(curs.join(', ')) : '') + '</div>' +
+        '<div class="kscroll">' + pendingBillsTable(b.list) + '</div></div>' +
       '</div>' +
       '<div class="dash-two">' +
-        '<div class="card"><h2>Pending work</h2><p class="lead">Things only you can do. Click a row to open that customer.</p>' + workTable(w.items) + '</div>' +
-        '<div class="card"><h2>Upcoming bills</h2><p class="lead">The next month of each customer that has not been paid yet.</p>' + upcomingTable(u.list, u.windowDays) + '</div>' +
-      '</div>' +
-      '<div class="card"><h2>Pending bills</h2><p class="lead">Bills not fully paid, oldest first. Click a row to open that customer\u2019s billing.</p>' + pendingBillsTable(b.list) + '</div>';
+        '<div class="card"><h2>Today\u2019s tasks <span class="muted" style="font-size:14px;font-weight:400">\u00b7 ' + t.todayCount + '</span></h2><p class="lead">Layer tasks scheduled for ' + escapeHtml(fmtDay(d.today)) + '. Click a row to open that customer.</p><div class="tscroll">' + taskTable(t.today, false, 'No task is scheduled for today.') + '</div></div>' +
+        '<div class="card"><h2>Pending work <span class="muted" style="font-size:14px;font-weight:400">\u00b7 ' + t.pendingCount + '</span></h2><p class="lead">Tasks due up to yesterday that are not done, oldest first. Click a row to open that customer.</p><div class="tscroll">' + taskTable(t.pending, true, 'No task is overdue.') + '</div></div>' +
+      '</div>';
     box.innerHTML = html;
     dashWire(box);
   }
@@ -687,7 +704,7 @@ tr.clickable:hover td{background:var(--accent-soft)}
   }
 
   // Pages that cover all customers (Email Marketing, API Settings, Strategy ...) are not about one customer's month: no month alarm there.
-  function adminWidePage() { try { var r = parseRoute(); return !!(r && r.sec && r.sec.admin); } catch (e) { return false; } }
+  function adminWidePage() { try { var r = parseRoute(); return !!(r && r.sec && r.sec.admin && !r.sec.needsCustomer); } catch (e) { return false; } }
   function pageHead(title, sub, extra) {
     return '<div class="page-head"><div><h1>' + escapeHtml(title) + '</h1>' +
       (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (extra || '') + '</div>' +
